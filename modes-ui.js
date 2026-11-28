@@ -695,6 +695,20 @@ const ModesUI = (function () {
         <div class="card-foot"><span>${esc(o.foot || '')}</span><span></span></div>
       </div></div></div></div>`;
   }
+  // 73차: 카드 보기에 이 모드(리그·온라인) 역대 시즌 기록 — 연도별 한 줄 + 통산 (진행 중 시즌 포함)
+  function lgHistHTML(lg, id) {
+    const R = (lg.cardRec && lg.cardRec[id]) || { seasons: [] }, s = lg.cur && lg.cur.stats[id];
+    const done = lg.cur.phase === 'done' && R.seasons.some(x => x.season === lg.cur.season);
+    const rows = R.seasons.map(x => ({ year: x.year, b: x.b, p: x.p, champ: x.champ, titles: x.titles || [] }));
+    if (s && !done) rows.push({ year: lg.cur.year, b: s.b, p: s.p, now: true, titles: [] });
+    const tb = {}, tp = {}; for (const r of rows) { if (r.b) addTo(tb, r.b); if (r.p) addTo(tp, r.p); }
+    const ln = (b, pp) => [b && b.PA ? batLine(b) : '', pp && pp.outs ? pitLine(pp) : ''].filter(Boolean).join(' / ');
+    const C = lg.clubRec && lg.clubRec.car[id], old = !R.seasons.length && C && C.to < lg.cur.year;   // 연도별 기록이 없던 예전 시즌 (원래 구단 선수): 구단 기록실 합계로
+    const lines = rows.map(r => `<div><b>${r.year}</b>${r.now ? ' <span class="tiny muted">진행</span>' : ''}${r.champ ? ' 🏆' : ''} ${ln(r.b, r.p) || '<span class="muted">출전 없음</span>'}${r.titles.length ? ` <span class="tiny">🏅${esc(r.titles.join(' · '))}</span>` : ''}</div>`).join('');
+    const tot = rows.length > 1 ? `<div class="x-tot" style="margin-top:4px"><b>통산</b> ${ln(tb, tp) || '-'}</div>` : '';
+    const oldTxt = old ? `<div class="tiny muted" style="margin-top:4px">${C.from}~${C.to} 합계 (연도별 기록 없음): ${ln(C.b, C.p) || '-'}</div>` : '';
+    return `<h4 class="x-h4">${X.mode === 'on' ? '온라인모드' : '리그모드'} 역대 기록</h4><div class="small">${lines || '<span class="muted">아직 이 모드에서 뛴 기록이 없다.</span>'}${tot}${oldTxt}</div>`;
+  }
   function playerSheet(p, slot, stat, note) {
     const vc = p.card ? vault().cards.find(c => c.id === p.card) : null;
     const pitch = M.isPitcher(p) && (/^SP|^MR$|^CL$|^RP$|^SU/.test(slot) || !M.isBatter(p));
@@ -706,7 +720,7 @@ const ModesUI = (function () {
       ${slot && at !== p.pos && ovrAt !== own ? `<div class="tiny muted" style="margin-top:6px">${esc(M.POS_KO[slot] || slot)} 자리 기준 OVR <b>${ovrAt}</b></div>` : ''}
       ${pt ? `<div class="tiny x-warn" style="margin:4px 0 0">${esc(pt)}</div>` : ''}
       ${note ? `<div class="tiny muted" style="margin-top:4px">${note}</div>` : ''}
-      ${stat ? `<h4 class="x-h4">이번 시즌</h4><div class="small">${[batLine(stat.b), pitLine(stat.p)].filter(Boolean).join('<br>') || '출전 기록 없음'}</div>` : ''}
+      ${X.mode && league() ? lgHistHTML(league(), p.id) : stat ? `<h4 class="x-h4">이번 시즌</h4><div class="small">${[batLine(stat.b), pitLine(stat.p)].filter(Boolean).join('<br>') || '출전 기록 없음'}</div>` : ''}
       ${vc && !p.filler ? `<h4 class="x-h4">원작</h4><div class="small">통산 WAR <b>${vc.career.war}</b> · ${vc.career.seasons}시즌${vc.career.hof ? ' · <b>명예의 전당</b>' : ''}</div>${vc.career.aw && vc.career.aw.length ? `<div class="stamps sm">${vc.career.aw.map(a => `<span class="stamp ${/MVP|우승|골든/.test(a) ? 'gold' : ''}">${esc(a)}</span>`).join('')}</div>` : ''}` : ''}
       <button class="btn small block" data-act="x-close-btn" style="margin-top:14px">닫기</button>`);
   }
@@ -941,7 +955,7 @@ const ModesUI = (function () {
       if (a.bench && b.bench) { X.msg = '라인업에 있는 투수를 하나 골라야 바꿀 수 있다'; return; }
       if (!a.bench && !b.bench) {
         if (a.slot === "SP" && b.slot === "SP" && !M.canReorderRot(lg)) { X.msg = "선발 순서는 로테이션 한 바퀴가 끝나 1선발이 나올 차례(1선발 등판 전날)에만 바꿀 수 있다. 다른 선발로 교체는 언제든 된다."; return; }
-        if (!(!b.id || M.fitsSlot(P(b.id), a.slot)) || !(!a.id || M.fitsSlot(P(a.id), b.slot))) { X.msg = '선발은 선발끼리, 불펜은 불펜끼리, 마무리는 마무리끼리만 바꿀 수 있다'; return; }
+        if (!(!b.id || M.fitsSlot(P(b.id), a.slot)) || !(!a.id || M.fitsSlot(P(a.id), b.slot))) { X.msg = '투수는 투수끼리만 바꿀 수 있다'; return; }
         const va = a.id, vb = b.id; pkSet(lu, a.k, vb); pkSet(lu, b.k, va);
       } else {
         const L = a.bench ? b : a, B = a.bench ? a : b;

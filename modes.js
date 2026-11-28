@@ -83,12 +83,12 @@ const Modes = (function () {
   }
   // 포지션 불일치: 자기 포지션이 아닌 자리를 맡으면 그 경기 능력치가 떨어진다
   //   수비·어깨가 크게, 타격(컨택·파워·선구안)도 조금. 같은 내야끼리·같은 외야끼리는 절반, 포수는 더 크게.
-  //   불펜투수를 선발로 쓰면 체력이 떨어진다 (선발·이도류를 불펜으로 쓰는 건 감점 없음)
+  //   투수는 선발·불펜·마무리 어느 자리든 감점 없음 (73차)
   const GRP = { C: 'C', '1B': 'IF', '2B': 'IF', '3B': 'IF', SS: 'IF', LF: 'OF', CF: 'OF', RF: 'OF', OF: 'OF', DH: 'DH' };
   function offPenalty(p, slot) {
     if (!p || !slot || p.common) return null;
     const O = MB.offPos;
-    if (slot === 'SP') return simPos(p.pos) === 'RP' && p.role !== 'TW' ? { sta: -O.rpAsSp } : null;
+    if (slot === 'SP') return null;   // 73차: 투수는 어느 자리든 감점 없음 (선발·불펜 차이는 원래 체력 능력치로)
     if (slot === 'RP' || slot === 'CL' || slot === 'SU' || slot === 'MR' || natural(p, slot)) return null;
     if (slot === 'C') return { def: -O.catcher, arm: -O.catcher * 0.6, con: -O.bat, pow: -O.bat, eye: -O.bat };
     const f = GRP[p.pos] && GRP[p.pos] === GRP[slot] ? 0.5 : 1;
@@ -805,9 +805,8 @@ const Modes = (function () {
   function fitsSlot(p, slot) {
     if (!p) return false;
     if (slot === 'DH') return isBatter(p);
-    if (slot === 'SP') return p.pos === 'SP' || p.role === 'TW';
-    if (slot === 'CL') return isPitcher(p) && p.role !== 'TW' && isCloser(p);
-    if (slot === 'RP') return p.pos === 'RP' && !p.closer;
+    if (slot === 'SP') return isPitcher(p) || p.role === 'TW';   // 73차: 투수는 선발·불펜·마무리 어디든 (감점 없음)
+    if (slot === 'CL' || slot === 'RP') return isPitcher(p) && p.role !== 'TW';
     return isBatter(p) && p.pos === slot;
   }
   // 내 구단 자동 편성: 자리마다 제 포지션 선수 중 가장 좋은 선수. 마무리 1(CL) · 불펜1·2(SU) · 불펜3~(MR). 라인업 밖 투수는 남는 불펜으로.
@@ -820,7 +819,7 @@ const Modes = (function () {
     const ranked = nine.slice().sort((a, b) => off(b) - off(a));
     const bat = [ranked[1], ranked[3], ranked[0], ranked[2], ranked[4], ranked[5], ranked[6], ranked[7], ranked[8]].filter(Boolean);
     for (const s of BAT_POS) if (!field[s]) bat.push({ id: null, slot: s });   // 72차: 그 포지션 선수가 없어도 타순은 늘 9칸 (빈 칸은 경기 때 대신 나갈 선수로 메운다)
-    const pick = (slot, n) => pool.filter(p => fitsSlot(p, slot) && !pTaken.has(p.id)).sort((a, b) => S.ovrAt(b.r, slot === 'SP' ? 'SP' : 'RP') - S.ovrAt(a.r, slot === 'SP' ? 'SP' : 'RP')).slice(0, n).map(p => (pTaken.add(p.id), p.id));
+    const pick = (slot, n) => pool.filter(p => fitsSlot(p, slot) && !pTaken.has(p.id)).sort((a, b) => (slot === 'SP' ? (b.pos === 'SP' || b.role === 'TW') - (a.pos === 'SP' || a.role === 'TW') : (a.pos === 'SP') - (b.pos === 'SP') || (slot === 'CL' ? isCloser(b) - isCloser(a) : isCloser(a) - isCloser(b))) || S.ovrAt(b.r, slot === 'SP' ? 'SP' : 'RP') - S.ovrAt(a.r, slot === 'SP' ? 'SP' : 'RP')).slice(0, n).map(p => (pTaken.add(p.id), p.id));
     const pTaken = new Set();
     const sp = pick('SP', 5), cl = pick('CL', 1), rp = pick('RP', nRP || 6);
     const lu = { bat, sp, CL: cl[0] || null, CL2: null, SU: rp.slice(0, 2), MR: rp.slice(2), LR: [], v2: 1 };
@@ -1485,10 +1484,10 @@ const Modes = (function () {
     const sum = leagueSummary(lg, true);
     cur.awards = sum.awards;
     // 보관함 카드 모드별 기록 (원작 기록과 별개)
-    for (const id in lg.cards) {
+    for (const id of Object.keys(lg.cards).concat((lg.own || []).filter(x => !lg.cards[x]))) {   // 73차: 원래 구단 선수도 시즌 기록을 남긴다
       const s = cur.stats[id], ps = cur.post && cur.post.stats && cur.post.stats[id], fs = cur.fut && cur.fut.stats[id];
       if (!s && !ps && !fs) continue;
-      const c = lg.cards[id];
+      const c = lg.cards[id] || lg.players[id]; if (!c) continue;
       const rec = lg.cardRec[id] || (lg.cardRec[id] = { name: c.name, pos: c.pos, seasons: [] });
       const e = s && sum.stats.bat.concat(sum.stats.pit).find(x => x.n === c.name && x.t === s.t);
       rec.seasons.push({ season: cur.season, year: cur.year, b: s ? s.b : null, p: s ? s.p : null, pb: ps ? ps.b : null, pp: ps ? ps.p : null, fb: fs ? fs.b : undefined, fp: fs ? fs.p : undefined, titles: awardsOf(sum.awards, id), war: e ? e.war : null, champ: cur.champion === lg.my });
