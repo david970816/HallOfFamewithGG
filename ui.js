@@ -1352,7 +1352,7 @@
     const isAm = res.stage !== 'pro';
     let html = '';
     const batRow = (s, war, label) => `${label ? `<div class="tiny muted" style="margin:6px 0 4px">${label}</div>` : ''}<div class="statline">${box(r3(Sim.AVG(s)), '타율')}${box(s.HR, '홈런')}${box(s.RBI, '타점')}${box(r3(Sim.OPS(s)), 'OPS')}${war == null ? box(s.PA, '타석') : box(f1(war), 'WAR')}</div>`;
-    const pitRow = (s, war, label) => `${label ? `<div class="tiny muted" style="margin:6px 0 4px">${label}</div>` : ''}<div class="statline">${box(f2(Sim.ERA(s)), 'ERA')}${box((s.W || 0) + '-' + (s.L || 0), '승-패')}${s.SV ? box(s.SV, '세이브') : s.HLD ? box(s.HLD, '홀드') : box(s.K, '탈삼진')}${box(ip(s), '이닝')}${war == null ? box(s.K, 'K') : box(f1(war), 'WAR')}</div>`;
+    const pitRow = (s, war, label) => `${label ? `<div class="tiny muted" style="margin:6px 0 4px">${label}</div>` : ''}<div class="statline six">${box(f2(Sim.ERA(s)), 'ERA')}${box((s.W || 0) + '-' + (s.L || 0), '승-패')}${box(s.HLD || 0, '홀드')}${box(s.SV || 0, '세이브')}${box(ip(s), '이닝')}${war == null ? box(s.K, 'K') : box(f1(war), 'WAR')}</div>`;
     if (b && b.PA) html += batRow(b, isAm ? null : (res.warB != null ? res.warB : res.war), (p && p.outs) ? '타격' : '');
     if (p && p.outs) html += pitRow(p, isAm ? null : (res.warP != null ? res.warP : res.war), (b && b.PA) ? '투구' : '');
     if (!html && (fb || fp)) {
@@ -1731,7 +1731,7 @@
       <div class="retnum-head"><span class="retnum-no num">#${rn.num}</span><div><div class="hof-title" style="margin:0">영구결번 · ${esc(rn.team)}</div><div class="tiny muted">${y0}~${y1} · 1군 ${H.length}시즌</div></div></div>
       <div class="season-sum">${box(f1(war), 'WAR')}${box(gg, '골든글러브')}${box(mvp, 'MVP')}${box(ks, '우승')}</div>
       ${showB ? `<div class="season-sum">${box(r3(Sim.AVG(bat)), '타율')}${box(bat.H || 0, '안타')}${box(bat.HR || 0, '홈런')}${box(r3(Sim.OPS(bat)), 'OPS')}</div>` : ''}
-      ${showP ? `<div class="season-sum">${box(`${pit.W || 0}-${pit.L || 0}`, '승-패')}${box(f2(Sim.ERA(pit)), 'ERA')}${box(pit.K || 0, '탈삼진')}${box(pit.SV || 0, '세이브')}</div>` : ''}
+      ${showP ? `<div class="season-sum">${box(`${pit.W || 0}-${pit.L || 0}`, '승-패')}${box(f2(Sim.ERA(pit)), 'ERA')}${box(pit.HLD || 0, '홀드')}${box(pit.SV || 0, '세이브')}</div>` : ''}
       <div class="small" style="text-align:center">${esc(rn.team)}의 ${rn.num}번은 이제 누구도 달 수 없다.</div>
     </div>`;
   }

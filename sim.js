@@ -1673,7 +1673,7 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
     return { name: rv.name, team: teamById(st, rv.team).name, war: rv.lastWAR, line: rv.last.bat ? fmtBatShort(rv.last.bat) : fmtPitShort(rv.last.pit), myWar: res.war };
   }
   function fmtBatShort(s) { return `${rate3(AVG(s))} ${s.H}안타 ${s.HR}홈런 ${s.RBI}타점 OPS ${rate3(OPS(s))}`; }   // 62차: 안타 수 추가
-  function fmtPitShort(s) { return `${s.W}승 ${s.L}패 ${s.SV ? s.SV + '세이브 ' : ''}ERA ${ERA(s).toFixed(2)} ${s.K}K`; }
+  function fmtPitShort(s) { return `${s.W || 0}승 ${s.L || 0}패 ${s.HLD || 0}홀드 ${s.SV || 0}세이브 ERA ${ERA(s).toFixed(2)} ${s.K}K`; }   // 73차: 보직 상관없이 승·패·홀드·세이브 모두
   function rate3(v) { return v.toFixed(3).replace(/^0/, ''); }
   // ---------- 전성기 연출 ----------
   // 전조(전년 겨울) → 각성(첫해) → 전성기 n년차 → 저무는 해(끝난 다음 해). 은퇴 화면에서 기간이 공개된다.

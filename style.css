@@ -424,6 +424,7 @@ table.stat tr.tot td { font-weight: 800; border-top: 2px solid var(--ink); }
 .tabs button.on { color: var(--ink); border-color: var(--ink); }
 .last { display: grid; gap: 4px; font-size: 13.5px; }
 .statline { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; text-align: center; }
+.statline.six { grid-template-columns: repeat(6, 1fr); gap: 4px; }
 .statline div { background: var(--paper2); border-radius: 10px; padding: 7px 2px; }
 .statline b { display: block; font-size: 17px; font-weight: 900; font-variant-numeric: tabular-nums; }
 .statline span { font-size: 10.5px; color: var(--mute); font-weight: 700; }
