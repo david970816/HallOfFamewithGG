@@ -1262,7 +1262,7 @@ const ModesUI = (function () {
   function hitTarget(an, dir) {
     const L = [[52, 82], [64, 66], [96, 66], [108, 82]], O = [FPOS.LF, FPOS.CF, FPOS.RF];
     switch (an) {
-      case 'GO': case 'E': case 'DP': return { to: L[dir % 4], arc: 0, f: ['3B', 'SS', '2B', '1B'][dir % 4], thru: an === 'E' };
+      case 'GO': case 'E': case 'DP': case 'FC': return { to: L[dir % 4], arc: 0, f: ['3B', 'SS', '2B', '1B'][dir % 4], thru: an === 'E' };
       case 'FO': case 'SF': return { to: O[dir % 3], arc: 34, f: ['LF', 'CF', 'RF'][dir % 3] };
       case '1B': return { to: [[56, 52], [80, 46], [104, 52]][dir % 3], arc: 6, f: ['LF', 'CF', 'RF'][dir % 3], late: true };
       case '2B': return { to: [[46, 24], [114, 24]][dir % 2], arc: 16, f: ['LF', 'RF'][dir % 2], late: true };
@@ -1272,7 +1272,7 @@ const ModesUI = (function () {
       default: return { to: FPOS.C, arc: 0, f: null, noSwing: an === 'BB' || an === 'IBB' };
     }
   }
-  const CAPTION = { HR: '홈런!', '3B': '3루타!', '2B': '2루타!', '1B': '안타', K: '삼진!', BB: '볼넷', IBB: '고의사구', GO: '땅볼 아웃', FO: '뜬공 아웃', DP: '병살!', E: '실책!', BUNT: '희생번트', BUNTF: '번트 실패' };
+  const CAPTION = { HR: '홈런!', '3B': '3루타!', '2B': '2루타!', '1B': '안타', K: '삼진!', BB: '볼넷', IBB: '고의사구', GO: '땅볼 아웃', FO: '뜬공 아웃', SF: '희생플라이', FC: '선행 주자 아웃', DP: '병살!', E: '실책!', BUNT: '희생번트', BUNTF: '번트 실패' };
   // 글씨는 실제 픽셀(3배)로 그려 선명하게. x·y·size는 240 좌표 기준
   function txt(c, s, x, y, size, col, align) { const R = PF.R; c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.font = `bold ${size * R}px sans-serif`; c.textAlign = align || 'center'; c.lineJoin = 'round'; c.lineWidth = 3 * R; c.strokeStyle = '#111827'; c.strokeText(s, x * R, y * R); c.fillStyle = col || '#fff'; c.fillText(s, x * R, y * R); c.restore(); }
   // 한 프레임 그리기
@@ -1291,7 +1291,7 @@ const ModesUI = (function () {
     const lefty = st.lefty, BX = PT.HOME[0] + (lefty ? 7 : -7);
     // 공: 투구 → 타구(tSwing~tLand) → 수비가 잡아 송구(tLand~tEnd)
     const tLand = 0.6, kf = t <= tSwing ? 0 : Math.min(1, (t - tSwing) / (tLand - tSwing)), kt = t <= tLand ? 0 : Math.min(1, (t - tLand) / (tEnd - tLand));
-    const THROW = { GO: [PT.B1], BUNT: [PT.B1], DP: [PT.B2, PT.B1], BUNTF: [PT.B2], SF: [PT.HOME], '1B': [PT.B2], '2B': [PT.B2], '3B': [PT.B3] };
+    const THROW = { GO: [PT.B1], BUNT: [PT.B1], DP: [PT.B2, PT.B1], FC: [PT.B2], BUNTF: [PT.B2], SF: [PT.HOME], '1B': [PT.B2], '2B': [PT.B2], '3B': [PT.B3] };
     let ball = null;
     if (pa) {
       if (t < tPitch) { const k = t / tPitch; ball = [lerp(PT.MOUND[0], PT.HOME[0], k), lerp(PT.MOUND[1] - 3, PT.HOME[1] - 3, k), 0]; }
@@ -1310,29 +1310,42 @@ const ModesUI = (function () {
       }
     }
     // 수비 (뒤쪽부터 그려야 겹침이 자연스럽다)
+    // 73차: 공을 쫓는 수비 말고도 — 송구 받을 베이스로 들어가는 수비(베이스 커버), 장타 때 중계 플레이, 나머지는 공 쪽으로 반응
+    const cover = {};
+    if (pa && tg && tg.f && !tg.gone) {
+      for (const b of THROW[pa.a] || []) {
+        if (b === PT.B1) cover[tg.f === '1B' ? 'P' : '1B'] = b;
+        else if (b === PT.B2) cover[tg.f === 'SS' || tg.f === '3B' || tg.f === 'LF' ? '2B' : 'SS'] = b;
+        else if (b === PT.B3) cover[tg.f === '3B' ? 'SS' : '3B'] = b;
+      }
+      if (tg.late) { const relay = tg.f === 'RF' ? '2B' : 'SS'; if (!cover[relay]) cover[relay] = [lerp(FPOS[relay][0], tg.to[0], 0.45), lerp(FPOS[relay][1], tg.to[1], 0.45)]; }   // 장타·안타: 내야수가 중계하러 나간다
+    }
+    const runF = Math.floor(t * 20) % 2 ? SPRP.run1 : SPRP.run2;
     const fieldOrder = ['CF', 'LF', 'RF', '2B', 'SS', '1B', '3B', 'P'];
     for (const k of fieldOrder) {
-      let [x, y] = FPOS[k];
+      let [x, y] = FPOS[k], moving = false;
       const chase = tg && tg.f === k && t > tSwing;
-      if (chase) { const r = tg.late ? lerp(0.62, 1, kt) : 0.95, k2 = ease(Math.min(1, kf * 1.1)) * r; x = lerp(x, tg.to[0], k2); y = lerp(y, tg.to[1], k2); }
-      if (k === 'P') { drawSpr(c, pa && t < tPitch && t > 0.04 ? SPRP.pitThrow : SPRP.pitSet, x, y, dpo('P')); continue; }
-      drawSpr(c, chase && (t < tLand || (tg.late && t < tEnd)) ? (Math.floor(t * 20) % 2 ? SPRP.run1 : SPRP.run2) : SPRP.stand, x, y, dpo(k), x > 80);
+      if (chase) { const r = tg.late ? lerp(0.62, 1, kt) : 0.95, k2 = ease(Math.min(1, kf * 1.1)) * r; x = lerp(x, tg.to[0], k2); y = lerp(y, tg.to[1], k2); moving = t < tLand || (tg.late && t < tEnd); }
+      else if (cover[k] && t > tSwing) { const k2 = ease(Math.min(1, kf * 1.25)), to = cover[k]; x = lerp(x, to[0] + (to === PT.B1 ? -2 : 0), k2); y = lerp(y, to[1] - 1, k2); moving = k2 < 0.98; }
+      else if (tg && tg.f && pa && t > tSwing && !tg.noSwing) { const k2 = ease(Math.min(1, kf)) * (tg.late ? 0.14 : 0.08); x = lerp(x, tg.to[0], k2); y = lerp(y, tg.to[1], k2); moving = kf > 0 && kf < 1; }   // 공 쪽으로 몇 걸음
+      if (k === 'P') { drawSpr(c, moving && cover.P ? runF : pa && t < tPitch && t > 0.04 ? SPRP.pitThrow : SPRP.pitSet, x, y, dpo('P')); continue; }
+      drawSpr(c, moving ? runF : SPRP.stand, x, y, dpo(k), x > 80);
     }
     // 주자
     const runFrame = Math.floor(t * 18) % 2 ? SPRP.run1 : SPRP.run2;
     if (pa) {
       pa.before.forEach((id, i) => {
         if (!id) return;
-        const j = pa.after.indexOf(id), scored = pa.sc.indexOf(id) >= 0, from = i + 1, to = j >= 0 ? j + 1 : scored ? 4 : from + 0.5;
+        const j = pa.after.indexOf(id), scored = pa.sc.indexOf(id) >= 0, from = i + 1, to = j >= 0 ? j + 1 : scored ? 4 : from + 0.9;   // 73차: 아웃되는 주자도 다음 베이스 앞까지 뛴다 (포스 아웃)
         const s = lerp(from, to, ease(fl)), [x, y] = basePos(s), out = j < 0 && !scored;
-        drawSpr(c, fl > 0 && fl < 1 && to !== from ? runFrame : SPRP.stand, x + 3, y, opo(id), false, out && fl > 0.7 ? Math.max(0, 1 - (fl - 0.7) / 0.3) : scored && fl >= 1 ? 0 : 1);
+        drawSpr(c, fl > 0 && fl < 1 && to !== from ? runFrame : SPRP.stand, x + 3, y, opo(id), false, out && fl > 0.85 ? Math.max(0, 1 - (fl - 0.85) / 0.15) : scored && fl >= 1 ? 0 : 1);
       });
     } else (st.basePl || []).forEach((bp, i) => { if (bp) { const [x, y] = basePos(i + 1); drawSpr(c, SPRP.stand, x + 3, y, playerPal(bp, st.offColor, !st.defHome)); } });
     // 타자 · 포수 · 주심 (앞쪽)
     const bIn = pa ? pa.after.indexOf(pa.b) : -1, bScored = pa ? pa.sc.indexOf(pa.b) >= 0 : false;
     if (!pa || t < tSwing + 0.02) drawSpr(c, pa && t > tPitch + 0.02 && !tg.noSwing ? SPRP.batSwing : SPRP.batUp, BX, PT.HOME[1] + 3, opo(pa ? pa.b : st.batterId), lefty);
     else {
-      const to = bIn >= 0 ? bIn + 1 : bScored ? 4 : pa.a === 'K' ? 0 : 0.45;
+      const to = bIn >= 0 ? bIn + 1 : bScored ? 4 : pa.a === 'K' ? 0 : ['GO', 'DP', 'BUNT'].indexOf(pa.a) >= 0 ? 0.88 : 0.45;   // 땅볼은 1루 바로 앞까지 뛰다 아웃
       const s = lerp(0, to, ease(fl)), [x, y] = to === 0 ? [BX, PT.HOME[1] + 3] : basePos(s);
       const gone = bIn < 0 && !bScored;
       drawSpr(c, to > 0 && fl < 1 ? runFrame : pa.a === 'K' ? SPRP.batSwing : SPRP.stand, x, y, opo(pa.b), lefty && to === 0, gone && fl > 0.6 ? Math.max(0, 1 - (fl - 0.6) / 0.4) : bScored && fl >= 1 ? 0 : 1);
@@ -1537,7 +1550,8 @@ const ModesUI = (function () {
   }
   function cardPick(k) {
     const w = X.watch; if (!w || !w.card) return;
-    w.card = null; w.inHL = true;   // 이 타석은 중계 장면으로
+    const card = w.card; w.card = null; w.inHL = true;   // 이 타석은 중계 장면으로
+    w.cardBack = k === 'time' ? card : null;   // 73차: 교체하고 나면 작전 카드로 돌아온다
     if (k === 'time') { watchTime(); return; }
     if (k !== 'ai') w.g.v.ctl.cmds.push({ type: 'tac', v: k });
     w.paused = false; G().render();
@@ -1557,6 +1571,7 @@ const ModesUI = (function () {
   function watchTick() {
     const w = X.watch; if (!w) return; w.timer = null;
     if (w.paused || w.g.v.done) return;
+    w.cardBack = null;
     // 타석 전: 작전 낼 순간이면 카드 (같은 타석에 두 번 띄우지 않는다)
     const key = w.g.v.log.length;
     if (w.hl && w.cardKey !== key) { w.cardKey = key; const d = decisionNow(w); if (d) { showCard(w, d); G().render(); return; } }
@@ -1568,7 +1583,7 @@ const ModesUI = (function () {
     // 평범한 타석은 전체 경기장에서 플레이. 하이라이트(득점·실점 직전, 작전 카드를 띄운 타석)만 중계 시점 → 수비 플레이
     const big = !!(pe && w.hl && w.inHL);
     w.quick = false;
-    if (pe && w.speed !== "fast") { const bp = M.lgPlayer(w.lg, pe.pa.b); pe.pa.dir = (L.length * 7 + pe.inn * 3) % 12; pe.lefty = bp && M.handOf(bp) === "L"; w.anim = { ev: pe, start: performance.now(), dur: W_ANIM[w.speed] * (big ? (['K', 'BB', 'IBB'].indexOf(pe.pa.a) >= 0 ? 1.2 : 3.4) : 1), bc: W_ANIM[w.speed] * 0.9, close: big }; }
+    if (pe && (w.speed !== "fast" || big)) { const bp = M.lgPlayer(w.lg, pe.pa.b), wa = W_ANIM[w.speed] || W_ANIM.normal; pe.pa.dir = (L.length * 7 + pe.inn * 3) % 12; pe.lefty = bp && M.handOf(bp) === "L"; w.anim = { ev: pe, start: performance.now(), dur: wa * (big ? (['K', 'BB', 'IBB'].indexOf(pe.pa.a) >= 0 ? 1.2 : 3.4) : 1), bc: wa * 0.9, close: big }; }   // 73차: 빠르게여도 하이라이트(작전 카드 타석)는 장면을 보여 준다
     if (pe) w.inHL = false;
     if (w.g.v.alert) { if (w.alerts && !w.hl) { w.paused = true; w.alertTxt = w.g.v.alert; } w.g.v.alert = null; }
     if (w.g.v.done && !w.g.closed) { w.g.finish(); saveLeague(); }
@@ -1658,7 +1673,18 @@ const ModesUI = (function () {
     else if (c === 'pr') v.ctl.cmds.push({ type: 'pr', b: +el.dataset.b, id });
     else if (c === 'def') v.ctl.cmds.push({ type: 'def', i: +el.dataset.i, id });
     else if (c === 'tac') v.ctl.cmds.push({ type: 'tac', v: id });
-    closeSheet(); w.paused = false; G().render();
+    if (c !== 'tac' && cardBack(w, true)) return;   // 작전 카드에서 교체했으면: 바로 반영하고 작전을 다시 고른다
+    w.cardBack = null; closeSheet(); w.paused = false; G().render();
+  }
+  // 73차: 작전 카드 → 교체 뒤 카드로 돌아가기 (교체는 그 자리에서 반영, 같은 타석에 작전을 다시 고른다)
+  function cardBack(w, changed) {
+    const c = w && w.cardBack; if (!c || w.g.v.done) return false;
+    if (w.g.v.apply) w.g.v.apply();
+    w.seen = w.g.v.log.length;   // 교체 기록은 중계에만
+    closeSheet(); w.paused = true;
+    const d = decisionNow(w) || {};   // 새 투수 기준으로 다시 (같은 경고는 다시 안 뜬다)
+    w.card = Object.assign({}, c, { sit: d.sit ? d.sit : c.sit.split(' · ').slice(0, 2).join(' · ') + (changed ? ' · 교체 완료' : ''), trouble: !!d.trouble, lvl: d.lvl || 0 });
+    w.cardBack = null; G().render(); return true;
   }
   function view(v) {
     if (v === 'x-vault') return viewVault();
@@ -1699,7 +1725,7 @@ const ModesUI = (function () {
       case 'x-watch-start': watchStart(); break;
       case 'x-w-speed': X.watch.speed = v; X.watch.paused = false; G().render(); break;
       case 'x-w-pause': X.watch.paused = !X.watch.paused; X.watch.alertTxt = ''; G().render(); break;
-      case 'x-w-resume': closeSheet(); X.watch.paused = false; G().render(); break;
+      case 'x-w-resume': if (cardBack(X.watch)) break; closeSheet(); X.watch.paused = false; G().render(); break;
       // 스킵: 하이라이트 모드면 다음 하이라이트(작전 카드)까지 바로 넘긴다. 하이라이트를 끈 상태면 경기 끝까지
       case 'x-w-skip': {
         const w = X.watch; clearTimeout(w.timer); w.timer = null; w.anim = null; w.alertTxt = ''; w.card = null;   // 카드가 떠 있을 때 스킵 = 자동

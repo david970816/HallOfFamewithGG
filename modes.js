@@ -19,7 +19,8 @@ const Modes = (function () {
     relOuts: { CL: 3, SU: 3, MR: 6, LR: 9 },   // 구원 투수 한 번 등판 최대 아웃
     relRunsPull: 3,             // 구원이 한 번 등판에서 이만큼 실점하면 교체
     defK: 0.0016,               // 팀 수비 점수 1당 인플레이 안타 확률 변화
-    sbK: 4.6,                   // 72차: 5.5 → 4.6 (도루 시도 곡선을 올려서) · 도루 시도: 1루 주자가 타석마다 (원작 600타석당 시도 수 / 600) × sbK 확률로 뛴다
+    dpGO: 0.45, fcGO: 0.3,      // 73차: 1루 주자 있고 2아웃 전 땅볼 → 병살 확률(타자 주루로 조금 달라짐) · 병살 아니면 야수 선택(선행 주자 아웃) 확률
+    sbK: 4.6,                  // 72차: 5.5 → 4.6 (도루 시도 곡선을 올려서) · 도루 시도: 1루 주자가 타석마다 (원작 600타석당 시도 수 / 600) × sbK 확률로 뛴다
     // 타자·투수 맞대결 보정: 원작은 타자·투수를 따로 계산해서, 맞대결로 곱하면 공격이 조금 세진다 → 리그 평균을 KBO 수준으로
     tune: { bb: 0.93, k: 1.04, hr: 0.8, babip: 0.955 },
     // 자기 포지션이 아닌 곳을 맡을 때 감점 (내부 눈금). 같은 내야끼리는 절반
@@ -375,6 +376,7 @@ const Modes = (function () {
       score, line, E, log, sides, mine, ctl, order, bench, cur, bat, pit, idx, used,
       H: t => [...bat[t].values()].reduce((a, L) => a + L.H, 0), BB: t => [...bat[t].values()].reduce((a, L) => a + L.BB, 0),
       batter: () => order[half] ? order[half][idx[half] % 9] : null, tac: () => tac, done: false, alert: null,
+      apply: () => { if (!v.done && half < 2 && outs < 3) applyCmds(half, 1 - half); },   // 73차: 감독 교체를 바로 반영 (교체 뒤 작전을 다시 고를 수 있게)
     };
     function* run() {
       let walkoff = false;
@@ -467,15 +469,33 @@ const Modes = (function () {
                   kind = 'E'; E[def]++;
                   score1(base[2]); base[2] = base[1]; base[1] = base[0]; base[0] = bx.p.id;
                   pl.UE = (pl.UE || 0) + scored; errInn = true; errPlay = true; an = "E"; txt = `${who} 실책으로 출루${scored ? ` ${scored}점` : ''}`;
-                } else if (T !== "hitrun" && outs < 2 && base[0] && R() < 0.12 * (TM && TM.dp || 1)) {
-                  base[0] = null; outs += 2; pl.outs += 2; txt = `${who} 병살타`; an = "DP";
-                  if (outs < 3) { if (base[2]) { score1(base[2]); base[2] = null; } if (base[1]) { base[2] = base[1]; base[1] = null; } }
                 } else {
-                  outs++; pl.outs++; const fly = R() < 0.45; an = fly ? "FO" : "GO"; txt = `${who} ${fly ? "뜬공" : "땅볼"} 아웃`;
-                  if (outs < 3) {
-                    if (base[2] && T !== 'in' && R() < 0.38) { score1(base[2]); base[2] = null; bl.RBI += 1; txt = `${who} ${fly ? '희생플라이' : '땅볼'} 1점`; }
-                    if (base[1] && !base[2] && R() < (T === 'hitrun' ? 0.7 : 0.3)) { base[2] = base[1]; base[1] = null; }
-                    if (T === 'hitrun' && base[0] && !base[1]) { base[1] = base[0]; base[0] = null; }
+                  // 73차: 뜬공·땅볼을 먼저 가르고, 땅볼이면 1루 주자가 있을 때 병살 · 야수 선택 · 타자만 아웃(밀린 주자는 다 한 베이스씩)
+                  const fly = R() < 0.45, spdB = ((bx.p.r.spd || 50) - 50) / 150;
+                  if (!fly && T !== "hitrun" && outs < 2 && base[0] && R() < MB.dpGO * (TM && TM.dp || 1) * (1 - spdB)) {
+                    base[0] = null; outs += 2; pl.outs += 2; txt = `${who} 병살타`; an = "DP";
+                    if (outs < 3) { if (base[2]) { score1(base[2]); base[2] = null; } if (base[1]) { base[2] = base[1]; base[1] = null; } }
+                  } else {
+                    outs++; pl.outs++;
+                    if (fly) {
+                      an = "FO"; txt = `${who} 뜬공 아웃`;
+                      if (outs < 3) {
+                        if (base[2] && T !== 'in' && R() < 0.38) { score1(base[2]); base[2] = null; bl.RBI += 1; txt = `${who} 희생플라이 1점`; an = "SF"; }
+                        if (base[1] && !base[2] && R() < 0.3) { base[2] = base[1]; base[1] = null; }
+                      }
+                    } else if (outs < 3 && base[0] && T !== "hitrun" && R() < MB.fcGO) {   // 야수 선택: 1루 주자가 2루에서 포스 아웃, 타자는 1루
+                      const r2 = base[1], r3 = base[2];
+                      if (r2) { if (r3) { score1(r3); bl.RBI += 1; } base[2] = r2; base[1] = null; }   // 밀린 주자는 한 베이스씩
+                      base[0] = bx.p.id; txt = `${who} 땅볼 — 1루 주자 2루에서 아웃 (타자 1루)${scored ? ' 1점' : ''}`; an = "FC";
+                    } else {
+                      an = "GO"; txt = `${who} 땅볼 아웃`;
+                      if (outs < 3) {
+                        const f2 = !!(base[0] && base[1]), f3 = f2 && !!base[2];   // 앞 베이스가 차 있으면 밀려서 진루
+                        if (base[2] && (f3 || (T !== 'in' && R() < 0.38))) { score1(base[2]); base[2] = null; bl.RBI += 1; txt = `${who} 땅볼 1점`; }
+                        if (base[1] && !base[2] && (f2 || R() < (T === 'hitrun' ? 0.7 : 0.3))) { base[2] = base[1]; base[1] = null; }
+                        if (base[0]) { base[1] = base[0]; base[0] = null; }
+                      }
+                    }
                   }
                 }
               }
