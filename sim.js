@@ -2400,7 +2400,8 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
     const me = st.me;
     const L = st.L[cid]; delete st.L[cid];
     stripLeague(st.lg);
-    st.home = st.lg; me.kboTeam = me.team;
+    if (me.abroad) { delete st.lg.teamStats; st.L[st.lg.cid] = st.lg; }   // 73차: 해외 → 해외 (일본 → 미국): KBO(st.home)·원소속팀은 그대로 두고, 떠나는 리그는 다른 리그 자리로
+    else { st.home = st.lg; me.kboTeam = me.team; }
     st.lg = L; L.lastStand = L.lastStand || L.teams.map(t => t.id);
     me.team = teamId; me.lvl = 1; me.lvPen = LCFG[cid].level; me.abroad = cid; me.rival = null; me.noFirst = 0;
     me.salary = sal; me.contract = { salary: sal, until: st.year + yrs - 1, kind: cid };
@@ -2467,6 +2468,20 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
     st.me.flags.postYear = st.year;
     queue(st, 'posting');
     st.pending.unshift(st.pending.pop());   // 신청한 포스팅 결과를 먼저 보여준다
+    return true;
+  }
+  // 73차: 해외에서 뛰다가 원할 때 KBO 복귀 신청 (계약이 남아 있어도 정리하고 돌아온다). 비시즌에 한 번
+  function canReturnKBO(st) {
+    const me = st.me;
+    return !st.done && me.stage === 'pro' && !!me.abroad && !!st.home && me.flags.kboRetYear !== st.year
+      && !st.pending.some(p => /^kboReturn|^fa$|^posting$|^enlist$|^released$|^retireOffer$/.test(p.id));
+  }
+  function requestKboReturn(st) {
+    bind(st);
+    if (!canReturnKBO(st)) return false;
+    st.me.flags.kboRetYear = st.year;
+    story(st, `${st.me.age}세, ${LCFG[st.me.abroad].name} 생활을 접고 KBO 복귀를 결심했다.`);
+    startKboReturn(st, 'self');
     return true;
   }
   function kboReturnTeam(st) {
@@ -3031,7 +3046,8 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
           c.stay = { team: me.team, sal: Math.round(Math.max(BAL.minSal, v * R.range(1.0, 1.25) * agentRoll(me)) / 100) * 100, yrs: sy }; }
         c.home = null;   // 52차: 고향팀 할인 제안 없앰 (고향 대신 연고 지역 → 드래프트 우선 관심)
         // 13차: 해외 FA (KBO 1군 faSvc 시즌 이상·병역 해결)
-        c.ab = !me.abroad && cfgOf(st.lg).id === 'KBO' && me.svc >= BAL.abroad.faSvc && me.milDone && me.age <= BAL.abroad.maxAge + 2 ? overseasOffers(st, 'fa').slice(0, 3) : [];
+        c.ab = !me.abroad && cfgOf(st.lg).id === 'KBO' && me.svc >= BAL.abroad.faSvc && me.milDone && me.age <= BAL.abroad.maxAge + 2 ? overseasOffers(st, 'fa').slice(0, 3)
+          : me.abroad === 'NPB' && me.age <= BAL.abroad.maxAge + 2 && st.L.MLB ? overseasOffers(st, 'fa').filter(o => o.cid === 'MLB').slice(0, 3) : [];   // 73차: 일본 계약이 끝나면 메이저리그 FA 제안도
         c.kbo = !!me.abroad;   // 64차: KBO 복귀는 따로 협상 (원소속팀 우선 → 다른 구단)
         c.n = offers.length;
         // 27차: FA 계약금 (연봉 1억 이상 제안에만, 총 연봉의 30~45%)
@@ -3359,7 +3375,7 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
     newGame, makeCandidates, playSeason, pendingItem, choose, voluntaryRetire, careerScore,
     view, debug, interest, draftRange, man, teamName, velo, ovrAt, valAt, expWAR, scoreParts, mainKeys, oppKeys, LCFG, cfgOf, leagueList, myLeagueId, findTeam,
     AVG, OBP, SLG, OPS, ERA, IP, ipTxt, rate3, posName, hofGoals, salaryLeverage, AGENCY, fmtBatShort, fmtPitShort,
-    PROF, OPT, disp, dispD, canPost, requestPosting, changeFocus, shopState, shopBuy, _internal: { batRates, pitRates, batExp, pitExp, ERA_SCALE, FORM0, batWAR, pitWAR, defLine },
+    PROF, OPT, disp, dispD, canPost, requestPosting, canReturnKBO, requestKboReturn, changeFocus, shopState, shopBuy, _internal: { batRates, pitRates, batExp, pitExp, ERA_SCALE, FORM0, batWAR, pitWAR, defLine },
   };
 })();
 if (typeof module !== 'undefined') module.exports = Sim;

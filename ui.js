@@ -952,7 +952,7 @@
       <div class="flip-hint">카드를 누르면 뒷면(연도별 기록)이 보인다</div>
       <div class="info">${info.map(([k, x]) => `<div><div class="k">${k}</div><div class="v">${esc(x)}</div></div>`).join('')}</div>
       ${focusPanel(st)}${cashEntry(st)}${contractPanel(st)}${pitchPanel(st)}      ${me.stage === 'hs' && me.grade >= 3 && me.scout.perf.length ? `<div class="panel small">예상 지명 범위: <b>${Sim.draftRange(me.scout.score)}</b></div>` : ''}
-      <div class="tabs">${[['career', '역대 시즌'], ['total', '역대 커리어'], ['comp', '대회별'], ['league', '리그'], ['story', Sim.canPost(st) ? '인생 ✈' : '인생']].map(([k, t]) => `<button class="${App.tab === k ? 'on' : ''}" data-act="tab" data-v="${k}">${t}</button>`).join('')}</div>
+      <div class="tabs">${[['career', '역대 시즌'], ['total', '역대 커리어'], ['comp', '대회별'], ['league', '리그'], ['story', Sim.canPost(st) || (Sim.canReturnKBO && Sim.canReturnKBO(st)) ? '인생 ✈' : '인생']].map(([k, t]) => `<button class="${App.tab === k ? 'on' : ''}" data-act="tab" data-v="${k}">${t}</button>`).join('')}</div>
       ${App.tab === 'career' ? tabCareer(st) : App.tab === 'comp' ? tabComp(st) : App.tab === 'total' ? tabTotal(st) : App.tab === 'league' ? tabLeague(st) : tabStory(st)}
       ${me.stage === 'pro' && me.age >= 35 ? `<div style="text-align:center;margin-top:16px"><button class="btn small" data-act="retire-now">은퇴 선언</button></div>` : ''}
       ${App.dev ? adminPanel(st) : ''}
@@ -1238,6 +1238,7 @@
   }
   // 52차: 포스팅 신청은 '인생' 탭의 은퇴하기 바로 아래
   function postBox(st) {
+    if (Sim.canReturnKBO && Sim.canReturnKBO(st)) return `<div class="panel small post-box"><b>KBO 복귀</b><div class="muted tiny" style="margin:4px 0 8px">계약이 남아 있어도 정리하고 한국으로 돌아온다. 원소속 구단이 먼저 제안하고, 거절하면 다른 구단들이 제안한다.</div><button class="btn block" data-act="kboret">KBO 복귀 신청</button></div>`;   // 73차
     return Sim.canPost(st) ? `<div class="panel small post-box"><b>해외 진출 · 포스팅</b><div class="muted tiny" style="margin:4px 0 8px">신청하면 해외 구단 응찰을 받는다. 능력치·최근 성적이 모자라면 아무 데서도 응찰하지 않을 수 있다. 비시즌에 한 번.</div><button class="btn block" data-act="post">포스팅 신청</button></div>` : '';
   }
   function tabStory(st) {
@@ -1351,7 +1352,7 @@
     const b = res.bat, p = res.pit, fb = res.futBat, fp = res.futPit;
     const isAm = res.stage !== 'pro';
     let html = '';
-    const batRow = (s, war, label) => `${label ? `<div class="tiny muted" style="margin:6px 0 4px">${label}</div>` : ''}<div class="statline">${box(r3(Sim.AVG(s)), '타율')}${box(s.HR, '홈런')}${box(s.RBI, '타점')}${box(r3(Sim.OPS(s)), 'OPS')}${war == null ? box(s.PA, '타석') : box(f1(war), 'WAR')}</div>`;
+    const batRow = (s, war, label) => `${label ? `<div class="tiny muted" style="margin:6px 0 4px">${label}</div>` : ''}<div class="statline six">${box(r3(Sim.AVG(s)), '타율')}${box(s.HR, '홈런')}${box(s.RBI, '타점')}${box(s.SB || 0, '도루')}${box(r3(Sim.OPS(s)), 'OPS')}${war == null ? box(s.PA, '타석') : box(f1(war), 'WAR')}</div>`;
     const pitRow = (s, war, label) => `${label ? `<div class="tiny muted" style="margin:6px 0 4px">${label}</div>` : ''}<div class="statline six">${box(f2(Sim.ERA(s)), 'ERA')}${box((s.W || 0) + '-' + (s.L || 0), '승-패')}${box(s.HLD || 0, '홀드')}${box(s.SV || 0, '세이브')}${box(ip(s), '이닝')}${war == null ? box(s.K, 'K') : box(f1(war), 'WAR')}</div>`;
     if (b && b.PA) html += batRow(b, isAm ? null : (res.warB != null ? res.warB : res.war), (p && p.outs) ? '타격' : '');
     if (p && p.outs) html += pitRow(p, isAm ? null : (res.warP != null ? res.warP : res.war), (b && b.PA) ? '투구' : '');
@@ -2385,6 +2386,7 @@
       case 'tf-close': App.tfOpen = false; App.tfPick = []; render(); break;
       case 'tf-pick': { const a = App.tfPick || []; const i = a.indexOf(v); if (i >= 0) a.splice(i, 1); else { a.push(v); if (a.length > 2) a.shift(); } App.tfPick = a; render(); break; }
       case 'tf-apply': if (armed('tf', el, '한 번 더 누르면 확정') && Sim.changeFocus(App.st, App.tfPick)) { App.tfOpen = false; App.tfPick = []; save(); render(); } break;
+      case 'kboret': if (armed('kboret', el, '한 번 더 누르면 신청') && Sim.requestKboReturn(App.st)) { $modal.innerHTML = ''; save(); App.view = 'main'; render(); window.scrollTo(0, 0); showEvent(); } break;
       case 'post': if (armed('post', el, '한 번 더 누르면 신청') && Sim.requestPosting(App.st)) { App.st.me.flags.postSeen = true; App.st.me.flags.postAsk = App.st.year; $modal.innerHTML = ''; save(); startLoading(() => { App.view = 'main'; render(); window.scrollTo(0, 0); showEvent(); }, 'post'); } break;
       case 'recopen': App.recOpen = App.recOpen === v ? null : v; render(); break;
     }

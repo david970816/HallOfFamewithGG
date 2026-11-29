@@ -1372,7 +1372,7 @@ const ModesUI = (function () {
     // 자막
     if (pa && t > tEnd - 0.05) {
       const cap = pa.sc.length && pa.a !== 'HR' ? `${CAPTION[pa.a] || ''} ${pa.sc.length}점` : (CAPTION[pa.a] || '');
-      if (cap) txt(c, cap, PF.W / 2, 44, pa.a === 'HR' ? 20 : 15, pa.a === 'HR' ? '#fde68a' : pa.sc.length ? '#fecaca' : '#ffffff');
+      if (cap) txt(c, cap, PF.W / 2, 108, pa.a === 'HR' ? 20 : 15, pa.a === 'HR' ? '#fde68a' : pa.sc.length ? '#fecaca' : '#ffffff');   // 73차: 위쪽은 하이라이트 정보판(오른쪽 위)에 가려서 내야 가운데로
     }
   }
   // 애니메이션 루프 (관전 화면 캔버스가 있을 때만)
@@ -1380,6 +1380,9 @@ const ModesUI = (function () {
     const w = X.watch, cv = document.getElementById('x-pcv');
     if (!w || !cv) { if (w) w.raf = null; return; }
     const c = cv.getContext('2d'), v = w.g.v, A = w.anim;
+    // 73차: 폰에서 앱을 내렸다 오거나 메모리가 모자라면 브라우저가 캔버스 그림을 지운다 → 미리 그려 둔 배경·얼굴을 다시 만들고, 화면 캔버스도 새로
+    if (gfxLost()) gfxReset();
+    if (c.isContextLost && c.isContextLost()) { gfxReset(); w.raf = null; G().render(); return; }
     const t = A ? Math.min(1, (performance.now() - A.start) / A.dur) : null;
     const ev = A ? A.ev : null, offT = ev ? ev.t : v.half, defT = 1 - offT;
     const bp = v.batter() && v.batter().p, names = [0, 1].map(i => lgTeamName(w.lg, v.sides[i].tid));
@@ -1465,6 +1468,11 @@ const ModesUI = (function () {
     umpFront: ['.KKKK...', 'KKKKKK..', '.SSSS...', '.KKKK...', 'KKKKKK..', 'KKKKKK..', '.KK.KK..', 'KK..KK..'],
   };
   let bcBG = null;
+  // 73차: 미리 그려 둔 캔버스(경기장·중계 배경·선수 얼굴)가 지워졌나 / 다시 만들기
+  const ctxLost = cv => { if (!cv) return false; const c = cv.getContext('2d'); return !!(c && c.isContextLost && c.isContextLost()); };
+  function gfxLost() { if (ctxLost(pfBG) || ctxLost(bcBG)) return true; for (const p of palCache.values()) { if (ctxLost(p.head)) return true; break; } return false; }
+  function gfxReset() { pfBG = null; bcBG = null; palCache.clear(); }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && X.watch && G().App.view === 'x-watch') { gfxReset(); const w = X.watch; if (w.raf) { cancelAnimationFrame(w.raf); w.raf = null; } G().render(); } });   // 폰에서 다시 돌아오면 그림을 새로
   function bcBack() {   // 관중석 · 광고 담장 · 흙 · 타석 선
     if (bcBG) return bcBG;
     const cv = document.createElement('canvas'); cv.width = PF.W; cv.height = PF.H; const c = cv.getContext('2d');
@@ -1694,7 +1702,7 @@ const ModesUI = (function () {
   function cardBack(w, changed) {
     const c = w && w.cardBack; if (!c || w.g.v.done) return false;
     if (w.g.v.apply) w.g.v.apply();
-    w.seen = w.g.v.log.length;   // 교체 기록은 중계에만
+    w.seen = w.cardKey = w.g.v.log.length;   // 교체 기록은 중계에만 · 같은 타석에 카드를 또 띄우지 않는다
     closeSheet(); w.paused = true;
     const d = decisionNow(w) || {};   // 새 투수 기준으로 다시 (같은 경고는 다시 안 뜬다)
     w.card = Object.assign({}, c, { sit: d.sit ? d.sit : c.sit.split(' · ').slice(0, 2).join(' · ') + (changed ? ' · 교체 완료' : ''), trouble: !!d.trouble, lvl: d.lvl || 0 });
