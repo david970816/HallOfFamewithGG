@@ -1353,7 +1353,7 @@
     const isAm = res.stage !== 'pro';
     let html = '';
     const batRow = (s, war, label) => `${label ? `<div class="tiny muted" style="margin:6px 0 4px">${label}</div>` : ''}<div class="statline six">${box(r3(Sim.AVG(s)), '타율')}${box(s.HR, '홈런')}${box(s.RBI, '타점')}${box(s.SB || 0, '도루')}${box(r3(Sim.OPS(s)), 'OPS')}${war == null ? box(s.PA, '타석') : box(f1(war), 'WAR')}</div>`;
-    const pitRow = (s, war, label) => `${label ? `<div class="tiny muted" style="margin:6px 0 4px">${label}</div>` : ''}<div class="statline six">${box(f2(Sim.ERA(s)), 'ERA')}${box((s.W || 0) + '-' + (s.L || 0), '승-패')}${box(s.HLD || 0, '홀드')}${box(s.SV || 0, '세이브')}${box(ip(s), '이닝')}${war == null ? box(s.K, 'K') : box(f1(war), 'WAR')}</div>`;
+    const pitRow = (s, war, label) => `${label ? `<div class="tiny muted" style="margin:6px 0 4px">${label}</div>` : ''}<div class="statline ${war == null ? 'six' : 'seven'}">${box(f2(Sim.ERA(s)), 'ERA')}${box((s.W || 0) + '-' + (s.L || 0), '승-패')}${box(s.HLD || 0, '홀드')}${box(s.SV || 0, '세이브')}${box(ip(s), '이닝')}${box(s.K || 0, '탈삼진')}${war == null ? '' : box(f1(war), 'WAR')}</div>`;
     if (b && b.PA) html += batRow(b, isAm ? null : (res.warB != null ? res.warB : res.war), (p && p.outs) ? '타격' : '');
     if (p && p.outs) html += pitRow(p, isAm ? null : (res.warP != null ? res.warP : res.war), (b && b.PA) ? '투구' : '');
     if (!html && (fb || fp)) {

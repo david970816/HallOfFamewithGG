@@ -425,6 +425,8 @@ table.stat tr.tot td { font-weight: 800; border-top: 2px solid var(--ink); }
 .last { display: grid; gap: 4px; font-size: 13.5px; }
 .statline { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; text-align: center; }
 .statline.six { grid-template-columns: repeat(6, 1fr); gap: 4px; }
+.statline.seven { grid-template-columns: repeat(7, 1fr); gap: 3px; }
+.statline.seven b { font-size: 15px; }
 .statline div { background: var(--paper2); border-radius: 10px; padding: 7px 2px; }
 .statline b { display: block; font-size: 17px; font-weight: 900; font-variant-numeric: tabular-nums; }
 .statline span { font-size: 10.5px; color: var(--mute); font-weight: 700; }
@@ -514,6 +516,7 @@ table.lg tr.me td { background: rgba(196,53,43,.1); font-weight: 800; }
 @media (max-width: 380px) {
   .card-name h2 { font-size: 19px; }
   .statline b { font-size: 15px; }
+  .statline.seven b { font-size: 13.5px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
