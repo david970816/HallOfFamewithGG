@@ -430,7 +430,7 @@ const ModesUI = (function () {
       <div class="panel"><h3>3. 엠블럼과 색</h3><div class="x-emb">${EMBLEMS.map(e => `<button class="${c.emblem === e ? 'on' : ''}" data-act="x-cr" data-k="emblem" data-v="${e}">${e}</button>`).join('')}</div>
         <div class="x-colors">${[team.color].concat(COLORS.filter(x => x.toLowerCase() !== String(team.color).toLowerCase())).map(col => `<button class="${(c.color || team.color) === col ? 'on' : ''}" data-act="x-cr" data-k="color" data-v="${col}" style="background:${col}"></button>`).join('')}</div></div>
       <div class="panel"><h3>4. 유니폼</h3><div class="small muted">홈 경기와 원정 경기에 입을 유니폼</div>${uniPicker(c.uni || {}, c.color || team.color, 'x-cr-uni')}</div>
-      <div class="panel small muted">${X.mode === 'on' ? '다른 9팀은 유저 구단이다 (베타: 가상 유저 — 각자 원작에서 키운 선수 몇 명을 데리고 있다). 리그모드와 규칙은 같다. ' : '다른 9팀은 컴퓨터 구단이다. '}첫해 영입 인원 제한·연봉 한도 없음. 보관함 선수(${vault().cards.length}명)는 만든 뒤 '라인업' 탭에서 자유롭게 넣는다.</div>
+      <div class="panel small muted">${X.mode === 'on' ? '다른 9팀은 유저 구단이다 (베타: 가상 유저 — 각자 원작에서 키운 선수 몇 명을 데리고 있다). 리그모드와 규칙은 같다. ' : '다른 9팀은 컴퓨터 구단이다. '}첫해 영입 인원 제한·연봉 한도 없음. 보관함 선수(${vault().cards.length}명)는 만든 뒤 '라인업' 탭에서 넣는다${X.mode === 'on' ? '' : ' (새 선수 영입은 개막 전과 시즌이 끝난 뒤 겨울에만)'}.</div>
       <button class="btn go block" data-act="x-lg-create" style="margin-top:14px">${esc(c.emblem)} 구단 창단</button>`;
   }
   // ---------- 원작 커리어 모드 화면 그대로 쓰기 (순위표·기록실·구단 기록·시상·포스트시즌·로딩) ----------
@@ -609,6 +609,19 @@ const ModesUI = (function () {
     const recentP = newsHTML(lg);
     if (!cur.goal && cur.phase !== 'done') M.mgrGoal(lg);   // 예전 리그: 이번 시즌 목표를 지금 정한다
     const mgrP = mgrHTML(lg);
+    const signNote = lg.mode !== 'online' ? `<div class="x-sign-note">📋 <b>라인업 등록은 시즌 시작 전에 해야 한다.</b> 보관함 선수 영입도 개막 전(1·2월)과 시즌이 끝난 뒤 겨울에만 된다. 개막하면 시즌이 끝날 때까지 새 선수를 들일 수 없다.</div>` : '';
+    // 75차: 개막 전 비시즌 1월 · 2월
+    if (M.inPre(lg)) {
+      const jan = cur.pre === 0, dis = !jan && errs.length ? 'disabled' : '';
+      const offB = cur.off ? `<button class="btn small block" data-act="x-off" style="margin-bottom:8px">🗓️ 오프시즌 변화 다시 보기 (성장·노쇠·은퇴)</button>` : '';
+      const step = (t, on, done) => `<span class="x-pre-step ${on ? 'on' : done ? 'done' : ''}">${t}</span>`;
+      return `${mgrP}<div class="panel">${offB}<div class="res-head"><h2>${lg.year}</h2><span class="muted">${jan ? '1월' : '2월'} · 비시즌</span></div>
+        <div class="x-pre-steps">${step('1월', jan, !jan)}<i>›</i>${step('2월', !jan, false)}<i>›</i>${step('3·4월 개막', false, false)}</div>
+        <div class="small" style="margin:8px 0">${jan ? '❄️ 겨울 이적시장 — 보관함 선수를 합류시키고 라인업을 정리하자.' : '🌴 스프링캠프 — 개막 라인업을 확정하자. 2월이 지나면 개막이다.'}</div>
+        ${signNote}
+        <button class="btn go block" data-act="x-lg-pre" ${dis} style="margin-top:10px">${jan ? '2월로 ▶' : '3·4월 개막 ▶'}</button>
+        ${!jan && errs.length ? fixBox(errs) : ''}</div>${recentP}`;
+    }
     if (cur.phase === 'reg') {
       const m = M.monthOf(cur.day, lg.year), nx = M.nextOpp(lg), sl = M.seriesLeft(lg) || 1;
       let mg = 0; while (cur.day + mg < cur.sched.length && M.monthOf(cur.day + mg, lg.year) === m) mg++;
@@ -618,7 +631,8 @@ const ModesUI = (function () {
       const pb = (act, title, sub) => `<button class="btn x-prog-btn" data-act="${act}" ${dis}><b>${title}</b><span>${sub}</span></button>`;
       const offB = cur.off && cur.day < 6 ? `<button class="btn small block" data-act="x-off" style="margin-bottom:8px">🗓️ 오프시즌 변화 다시 보기 (성장·노쇠·은퇴)</button>` : '';
       return `${mgrP}<div class="panel">${offB}<button class="btn go block x-watch-btn" data-act="x-watch-start" ${dis}>📺 다음 경기 관전 <span class="tiny">${g0.m}/${g0.d}(${g0.w}) ${vs}</span></button><div class="x-prog" style="margin-top:6px">${pb("x-lg-game", "한 경기", `${g0.m}/${g0.d}(${g0.w}) ${vs}`)}${pb('x-lg-series', '시리즈', `${sl}경기 · ${vs}`)}${pb('x-lg-month', '한 달', `${M.MONTHS[m]} · ${mg}경기`)}</div>
-        ${errs.length ? fixBox(errs) : `<div class="tiny muted" style="margin-top:6px">다음 경기 ${M.dateTxt(lg.year, cur.day)}${nx ? ` · ${nx.home ? '홈' : '원정'} vs ${esc(tn(nx.opp))} (이번 시리즈 ${sl}경기 남음)` : ''}</div>`}</div>
+        ${errs.length ? fixBox(errs) : `<div class="tiny muted" style="margin-top:6px">다음 경기 ${M.dateTxt(lg.year, cur.day)}${nx ? ` · ${nx.home ? '홈' : '원정'} vs ${esc(tn(nx.opp))} (이번 시리즈 ${sl}경기 남음)` : ''}</div>`}
+        ${cur.day === 0 && signNote ? `<div style="margin-top:8px">${signNote.replace('개막 전(1·2월)과', '첫 경기 전과')}</div>` : ''}</div>
         ${calHTML(lg)}${recentP}`;
     }
     if (cur.phase === 'regDone') {
@@ -865,7 +879,7 @@ const ModesUI = (function () {
     const tab = (k, t) => `<button class="${sec === k ? 'on' : ''}" data-act="x-ros-sec" data-v="${k}">${t} ${all.filter(p => grp(p) === k).length}</button>`;
     return `<div class="panel x-ros"><div class="row" style="align-items:center;margin-bottom:6px"><b>내 선수</b><span class="tiny muted" style="margin-left:6px">누르면 넣을 자리를 고른다 · ★ 지금 라인업</span></div>
       <div class="seg" style="margin-bottom:6px">${tab('B', '타자')}${tab('SP', '선발')}${tab('RP', '불펜·마무리')}</div>
-      <div class="x-ros-list">${list.map(row).join('') || '<div class="small muted">선수가 없다.</div>'}</div></div>`;
+      <div class="x-ros-list">${list.map(row).join('') || '<div class="small muted">선수가 없다.</div>'}</div>${!M.canSign(lg) && M.freshCards(lg, vault(), true).length ? `<div class="tiny muted" style="margin-top:6px">🗂️ 보관함 영입 대기 ${M.freshCards(lg, vault(), true).length}명 — 새 선수 영입은 겨울(시즌 종료 후 ~ 개막 전)에만 된다</div>` : ''}</div>`;
   }
   // 선수 목록에서 고른 선수를 넣을 자리 고르기 (그 선수가 설 수 있는 자리만)
   function rosSlotSheet(id) {
@@ -1025,7 +1039,14 @@ const ModesUI = (function () {
         <div class="tiny muted" style="margin:4px 0 6px">2군 선수는 1군 경기에 못 나오고 퓨처스에서 뛴다. 많이 뛸수록 다음 해 더 자란다.</div>
         ${two.length ? groups(two) : '<div class="small muted">2군 선수가 없다. 1군 목록에서 2군 ↓ 로 내려 보자.</div>'}${tbl}</div>` : ''}
       ${fresh.length ? `<div class="panel"><div class="row" style="align-items:center"><h3 style="margin:0">🗂️ 보관함 · 아직 안 넣은 선수</h3><span class="tiny muted" style="margin-left:8px">${fresh.length}명</span></div>
-        <div class="tiny muted" style="margin:4px 0 6px">누르면 시작 나이(20~30세)를 골라 1군에 합류한다. 라인업에는 1군 목록에서 따로 넣는다</div>${groups(fresh)}</div>` : ''}`;
+        <div class="tiny muted" style="margin:4px 0 6px">누르면 시작 나이(20~30세)를 골라 1군에 합류한다. 라인업에는 1군 목록에서 따로 넣는다${lg.mode !== 'online' ? ' · 새 선수 영입은 겨울(시즌 종료 후 ~ 다음 시즌 개막 전)에만 된다' : ''}</div>${groups(fresh)}</div>` : signWait(lg)}`;
+  }
+  // 75차: 리그모드 영입 기간(겨울)이 아닐 때 — 기다리는 보관함 선수 수만 알려 준다
+  function signWait(lg) {
+    if (M.canSign(lg)) return '';
+    const n = M.freshCards(lg, vault(), true).length; if (!n) return '';
+    return `<div class="panel"><div class="row" style="align-items:center"><h3 style="margin:0">🗂️ 보관함 · 영입 대기</h3><span class="tiny muted" style="margin-left:8px">${n}명</span></div>
+      <div class="small muted" style="margin-top:4px">새 선수 영입은 실제 리그처럼 <b>겨울</b>(시즌이 끝난 뒤 ~ 다음 시즌 첫 경기 전)에만 할 수 있다. 이번 시즌이 끝나면 합류시킬 수 있다.</div></div>`;
   }
   // 이 모드 역대 기록 창
   function myCareerSheet(id) {
@@ -1866,6 +1887,7 @@ const ModesUI = (function () {
         break;
       }
       case 'x-cal': { const lg = league(), cm = X.calM && X.calM.y === lg.year ? X.calM.m : M.gameDate(lg.year, Math.min(lg.cur.day, lg.cur.sched.length - 1)).m; X.calM = { y: lg.year, m: cm + +v }; G().render(); break; }
+      case 'x-lg-pre': { const lg = league(); if (M.preNext(lg)) { saveLeague(); X.msg = lg.cur.pre === 1 ? '2월 — 스프링캠프. 개막 라인업을 확정하자.' : `${lg.year} 시즌 개막! 이제 새 선수 영입은 첫 경기 전까지만 된다.`; } G().render(); window.scrollTo(0, 0); break; }
       case 'x-lg-game': { X.calM = null; const lg = league(); M.playLeagueDays(lg, 1, true); saveLeague(); G().render(); break; }
       case 'x-lg-series': { X.calM = null; const lg = league(), n = M.seriesLeft(lg) || 1, o = M.nextOpp(lg); runLoading({ year: lg.year, sub: `${o ? lgTeamName(lg, o.opp) + '와 ' : ''}${n}연전 진행 중`, msgs: Array.from({ length: n }, (_, i) => `${i + 1}차전`), dur: 400 + n * 250 }, () => { M.playLeagueDays(lg, n, true); saveLeague(); }); break; }
       case 'x-lg-all': { const lg = league(); runLoading({ year: lg.year, sub: '정규시즌 진행 중', msgs: LD_SEASON, dur: 2200 }, () => { M.playLeagueAll(lg); saveLeague(); }); break; }
@@ -1874,7 +1896,7 @@ const ModesUI = (function () {
       case 'x-ps-game': busy(() => { const lg = league(); M.playPostGame(lg); M.postSkipOthers(lg); saveLeague(); }); G().render(); break;
       case 'x-ps-series': busy(() => { const lg = league(); M.playLeagueSeries(lg); M.postSkipOthers(lg); saveLeague(); }); G().render(); window.scrollTo(0, 0); break;
       case 'x-lg-postall': { if (X.rv) break; X.rv = null; busy(() => { M.playLeaguePostAll(league()); saveLeague(); }); G().render(); window.scrollTo(0, 0); break; }
-      case 'x-lg-next': { const lg = league(); runLoading({ year: lg.year + 1, sub: '새 시즌 준비', msgs: ['비시즌', '스프링캠프 출발', '시범경기 점검', '개막 준비'], dur: 1500 }, () => { const vv = vault(), O = M.leagueOffseason(lg, vv); saveVault(vv); saveLeague(); if (O && O.gone.length) X.msg = `👋 은퇴: ${O.gone.map(g => `${g.name}(${g.age}세)`).join(', ')} — 은퇴식에서 영구결번을 정할 수 있다. 보관함에서 다시 쓰거나 명예의 전당에 올릴 수도 있다`; }, () => offSheet()); break; }
+      case 'x-lg-next': { const lg = league(); runLoading({ year: lg.year + 1, sub: '새 시즌 준비', msgs: ['시즌 마무리', '연말 시상식', '새해 준비'], dur: 1500 }, () => { const vv = vault(), O = M.leagueOffseason(lg, vv); saveVault(vv); saveLeague(); if (O && O.gone.length) X.msg = `👋 은퇴: ${O.gone.map(g => `${g.name}(${g.age}세)`).join(', ')} — 은퇴식에서 영구결번을 정할 수 있다. 보관함에서 다시 쓰거나 명예의 전당에 올릴 수도 있다`; }, () => offSheet()); break; }
       case 'x-off': offSheet(); break;
       case 'x-farm': { const lg = league(), r = M.farmMove(lg, v, el.dataset.on === '1', vault()); if (r.ok) saveLeague(); else X.msg = r.why; G().render(); break; }
       case 'x-retire': if (G().armed('x-retire-' + v, el, el.dataset.own ? '한 번 더 누르면 은퇴 (구단에서 빠진다)' : '한 번 더 누르면 은퇴 (이 리그에서 빠지고, 보관함에서 다시 쓸 수 있다)')) { const lg = league(), vv = vault(), r = el.dataset.own ? M.retireOwn(lg, v) : M.retireCard(lg, vv, v); if (r.ok) { saveVault(vv); saveLeague(); G().render(); retireSheet([r.e.id], `${r.e.name} 은퇴식`); } else { X.msg = r.why; closeSheet(); G().render(); } } break;

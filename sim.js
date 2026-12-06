@@ -129,6 +129,15 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
     fatigue: { ipW: 3.3, intlW: 1.5, base: 650, perFit: 4, per: 100, max: 1.6 },
     // 64차: 팀 전력 쏠림 완화 — 선수 WAR 차이를 compress 배로 줄이고, 해마다 구단 기세(±swing)를 새로 더한다
     teamCompress: 0.85, teamSwing: 0.03,
+    // 75차: 특정 구단 우승 쏠림 더 완화 — 커리어마다 시작 전력을 흔들고(teamInit), 해마다 기세를 더 크게(teamSwing2),
+    //   지난 시즌 승률이 5할에서 먼 만큼 다음 시즌에 되돌린다(teamParity: 승률 차이 × 이 값만큼 반대로)
+    teamInit: 0.035, teamSwing2: 0.045, teamParity: 0.25,
+    // 75차: 투수는 노화 하락 폭을 조금 더 크게 (투수 능력치에만 곱한다)
+    pitAging: 1.12,
+    // 75차: 윈터캠프 — 프로 시즌 전 한 번. 성공하면 고른 능력치 화면 +1 (plus2 확률로 +2), 실패하면 변화 없음
+    //   age: [이 나이 이하, 성공 확률] — 나이가 많을수록 낮다 · over: 잠재력 이상인 능력치는 성공 확률에 이 배율 · plus2는 잠재력 아래 + 28세 이하만
+    //   어릴 때는 거의 다 성공, 30세 무렵부터 실패(변화 없음)가 늘어난다
+    camp: { age: [[25, 0.95], [27, 0.92], [29, 0.85], [31, 0.70], [33, 0.55], [35, 0.42], [37, 0.32], [99, 0.22]], over: 0.75, plus2: 0.15 },
     // 64차: 내 선수 시즌 타석 흔들림 (시즌 배율 범위 × 구간 배율 범위) — 매년 같은 타석 수가 반복되던 문제
     myPAVar: [0.88, 1.06], myPASeg: [0.93, 1.07],
     // 10차: 대학 시절 OVR이 이 이상이면 매년 p 확률로 육성선수 제안
@@ -507,7 +516,7 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
     // 구단 보정: 첫 시즌 기대 승률이 2026 실제 승률과 같도록
     const exp = st.lg.teams.map(t => expectedTeamWAR(st, t));
     const avg = exp.reduce((a, b) => a + b, 0) / exp.length;
-    st.lg.teams.forEach((t, i) => { t.playerExp = 0.5 + (exp[i] - avg) / BAL.warScale / 144; t.adj = t.win2026 - t.playerExp; });
+    st.lg.teams.forEach((t, i) => { t.playerExp = 0.5 + (exp[i] - avg) / BAL.warScale / 144; t.adj = t.win2026 - t.playerExp + R.gauss() * BAL.teamInit; });   // 75차: 커리어마다 시작 전력이 조금씩 다르다
   }
   function expectedTeamWAR(st, t) {
     let w = 0;
@@ -1038,7 +1047,8 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
     lg.lastStand = stand.map(s => s.id);
     lg.standings = stand;
     // 64차: 구단 보정은 반씩 줄이되, 해마다 새 기세(±teamSwing)를 더한다 — 첫 팀이 강팀/약팀이면 끝까지 가던 쏠림 완화
-    for (const t of lg.teams) t.adj = (t.adj || 0) * BAL.adjDecay + R.gauss() * BAL.teamSwing;
+    // 75차: 기세를 더 크게 + 지난 시즌 승률이 5할에서 먼 만큼 되돌림 (강팀 독주·약팀 고착 완화)
+    for (const t of lg.teams) { const s = stand.find(x => x.id === t.id); t.adj = (t.adj || 0) * BAL.adjDecay + R.gauss() * BAL.teamSwing2 - (s ? s.pct - 0.5 : 0) * BAL.teamParity; }
     const wpOf = id => stand.find(s => s.id === id).pct;
     const winsOf = id => stand.find(s => s.id === id).wins;
     // 승·패·세이브·홀드
@@ -1626,6 +1636,8 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
     // 히스토리
     // 62차: 부상으로 시즌을 통째로 날리면 기록표에 0으로 남긴다 (예전엔 그 해가 기록표에서 빠졌다)
     const injAll = m.segs.every(s => s === 'I') && !b1.PA && !p1.outs && !b2.PA && !p2.outs;
+    // 75차: 반응 (팬 · 스카우팅 리포트 · 구단 내 평판)
+    try { res.react = seasonReact(st, res, { injAll }); res.news = res.react.fan; } catch (e) { res.react = null; }
     const zB = injAll && (me.role === 'B' || me.twoWay) ? emptyBat() : null, zP = injAll && (me.role === 'P' || me.twoWay) ? emptyPit() : null;
     st.hist.push({ year: st.year, age: me.age, team: team.name, teamId: team.id, lg: cfgOf(st.lg).id, pos: me.twoWay ? 'TW' : me.pos, ofPos: me.pos === 'OF' ? me.ofPos || null : undefined, lvl: segs1 >= 1 ? '1군' : '2군', starter: segsS >= BAL.starterSegs || undefined, inj: injAll || undefined, def: m.def || null, futBat: b2.PA ? b2 : null, futPit: p2.outs ? p2 : null, psBat: post.me && post.me.bat || null, psPit: post.me && post.me.pit || null, bat: b1.PA ? b1 : (b2.PA ? Object.assign({ fut: true }, b2) : zB), pit: p1.outs ? p1 : (p2.outs ? Object.assign({ fut: true }, p2) : zP), war: myWAR, warB: me.twoWay ? m.warB : undefined, warP: me.twoWay ? m.warP : undefined, note: res.awards.join(', ') });
     me.lastSeason = { war: myWAR, warB: m.warB, warP: m.warP, avg: b1.PA >= 100 ? AVG(b1) : null, ops: b1.PA >= 100 ? OPS(b1) : null, era: p1.outs >= 90 ? ERA(p1) : null, starter: segsS >= 2 || (me.role === 'P' && m.pacc.su >= 2), firstSegs: segs1, injured: !!m.injText, bigInjury: m.segs.filter(s => s === 'I').length >= 2, cl: m.pacc.cl, su: m.pacc.su, gs: p1.GS || 0 };
@@ -1735,6 +1747,108 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
     if (!n.length && res.war >= WS(3)) n.push(`"${me.name}, 조용히 제 몫 이상" — 야구 분석 채널`);
     if (!n.length && me.lvl === 2) n.push('"2군에서 칼 가는 중" — 퓨처스 리포트');
     return n.slice(0, 2);
+  }
+
+  // ---------- 75차: 시즌 반응 (팬 반응 · 스카우팅 리포트 · 구단 내 평판) ----------
+  // 실제 시즌 기록을 보고 문장 묶음에서 골라 조합한다. 난수는 커리어 시드 + 연도로 따로 만든다 (경기 난수 R을 건드리지 않게)
+  function seasonReact(st, res, x) {
+    const me = st.me, nm = me.name, b = res.bat, p = res.pit, war = res.war || 0;
+    const Q = makeRng({ s: ((st.seed || 1) ^ Math.imul(st.year + 101, 2654435761) ^ 0x5bd1e995) >>> 0 });
+    const pk = a => a[Math.floor(Q() * a.length)];
+    const bOK = !!(b && b.PA >= 150), pOK = !!(p && p.outs >= 90);
+    const g = x.injAll ? 'inj' : !bOK && !pOK ? (me.lvl === 2 ? 'minor' : 'bit') : war >= WS(6) ? 'elite' : war >= WS(3) ? 'good' : war >= WS(1) ? 'avg' : 'poor';
+    const ipS = s => Math.floor(s.outs / 3);
+    // 이번 시즌 눈에 띄는 기록 (좋은 것 / 아쉬운 것)
+    const good = [], bad = [];
+    if (bOK) {
+      const a = AVG(b), o = OPS(b);
+      if (a >= 0.315) good.push(`타율 ${rate3(a)}`);
+      if (b.HR >= 25) good.push(`${b.HR}홈런`);
+      if ((b.SB || 0) >= 25) good.push(`${b.SB}도루`);
+      if (o >= 0.900) good.push(`OPS ${rate3(o)}`);
+      if (b.RBI >= 90) good.push(`${b.RBI}타점`);
+      if (b.PA >= 300 && a < 0.235) bad.push(`타율 ${rate3(a)}`);
+      if (b.PA >= 300 && o < 0.650) bad.push(`OPS ${rate3(o)}`);
+    }
+    if (pOK) {
+      const e = ERA(p);
+      if (p.outs >= 300 && e <= 3.0) good.push(`평균자책 ${e.toFixed(2)}`);
+      if (p.K >= 150) good.push(`${p.K}탈삼진`);
+      if ((p.W || 0) >= 13) good.push(`${p.W}승`);
+      if ((p.SV || 0) >= 25) good.push(`${p.SV}세이브`);
+      if ((p.HLD || 0) >= 20) good.push(`${p.HLD}홀드`);
+      if (p.outs >= 510) good.push(`${ipS(p)}이닝`);
+      if (e >= 5.5) bad.push(`평균자책 ${e.toFixed(2)}`);
+    }
+    const champ = (res.awards || []).some(a => /우승$/.test(a));
+    // ---- 팬 반응
+    const SRC = ['커뮤니티 인기글', '팬 게시판', '실시간 댓글', '구단 팬카페', '직관 후기', '야구 갤러리', '유튜브 댓글', 'SNS'];
+    const fg = good.length ? pk(good) : null, fb = bad.length ? pk(bad) : null;
+    const FAN = {
+      elite: [`${fg || '이 기록'}… ${nm} 이 정도면 리그 최고 아님?`, `${nm} 유니폼 또 품절이래요`, `올해 직관 갈 이유 = ${nm}`, `${fg || '이런 시즌'} 찍는 선수를 우리 팀에서 보다니`, `${nm} 나오는 날은 채널 고정`],
+      good: [`${nm} 올해 진짜 든든했다`, `${fg ? fg + '면 ' : ''}충분히 제 몫 했지`, `내년엔 한 단계 더 가자 ${nm}`, `${nm} 없었으면 어쩔 뻔`, `요즘 ${nm} 보는 맛에 야구 본다`],
+      avg: [`${nm}, 나쁘진 않은데 뭔가 아쉽다`, `딱 기대만큼… 내년엔 한 방 보여줘`, `그래도 ${nm} 나오면 마음은 편함`, `${nm} 평균은 해 준다. 근데 평균만 하면 안 되지`],
+      poor: [`${nm} 언제 터지냐…`, `${fb ? fb + '… ' : ''}이건 좀 아니지`, `그래도 응원한다 ${nm}. 내년엔 달라질 거야`, `2군 가서 감 찾고 오자`, `${nm} 이름값 좀 하자`],
+      bit: [`${nm} 좀 더 써 봐라 감독님`, `얼굴 보기 힘든 시즌이었다`, `${nm} 기회만 주면 할 텐데`],
+      minor: [`퓨처스에서 ${nm} 잘하던데 언제 올라옴?`, `2군 경기 보러 갔는데 ${nm} 눈에 띄더라`, `${nm} 1군에서 보고 싶다`],
+      inj: [`${nm} 빨리 낫자… 내년엔 꼭 보자`, `부상만 아니었어도`, `${nm} 재활 소식 기다리는 중`],
+    };
+    const fan = (res.news || []).slice();
+    const pool = FAN[g].slice();
+    if (champ) pool.push(`우승 멤버 ${nm}! 퍼레이드 가자`);
+    if (me.age <= 22 && (g === 'elite' || g === 'good')) pool.push(`${me.age}살에 이 정도면 미래가 너무 기대된다`);
+    if (me.age >= 36 && (g === 'elite' || g === 'good')) pool.push(`${me.age}살에 이게 된다고? 나이는 숫자일 뿐`);
+    const srcs = SRC.slice();
+    while (fan.length < 3 && pool.length) {
+      const i = Math.floor(Q() * pool.length), t = pool.splice(i, 1)[0], si = Math.floor(Q() * srcs.length), s = srcs.splice(si, 1)[0];
+      fan.push(`"${t}" — ${s}`);
+    }
+    // ---- 스카우팅 리포트
+    const keys = me.twoWay ? ALL : mainKeys(me), sh = me.shown || me.r;
+    const usable = keys.filter(k => !(k === 'sta' && me.pos === 'RP'));
+    const best = usable.slice().sort((a, c) => sh[c] - sh[a])[0], worst = usable.slice().sort((a, c) => sh[a] - sh[c])[0];
+    const ev = k => {
+      if (bOK) {
+        if (k === 'pow' && b.HR) return `홈런 ${b.HR}개, 장타율 ${rate3(SLG(b))}`;
+        if (k === 'con') return `타율 ${rate3(AVG(b))}`;
+        if (k === 'eye') return `출루율 ${rate3(OBP(b))}`;
+        if (k === 'spd' && b.SB) return `도루 ${b.SB}개`;
+      }
+      if (pOK) {
+        if (k === 'ctl') return `9이닝당 볼넷 ${(p.BB * 27 / p.outs).toFixed(1)}개`;
+        if (k === 'brk' || k === 'stf') return `9이닝당 탈삼진 ${(p.K * 27 / p.outs).toFixed(1)}개`;
+        if (k === 'sta') return `${ipS(p)}이닝 소화`;
+        if (k === 'vel') return `직구 최고 ${Math.round(velo(sh.vel))}km`;
+      }
+      return '';
+    };
+    const STR = { con: ['어떤 공이든 배트에 맞힌다', '정타 비율이 리그 상위권'], pow: ['맞으면 넘어간다', '실투 하나면 담장 밖'], eye: ['스트라이크존을 정확히 안다', '유인구에 속지 않는다'], spd: ['한 베이스를 더 가는 주루', '내야 땅볼도 안타로 만든다'], def: ['수비 범위가 넓다', '어려운 타구도 쉽게 처리한다'], arm: ['송구가 강하고 정확하다', '주자들이 함부로 못 뛴다'], vel: ['직구에 힘이 있다', '구속으로 타자를 윽박지른다'], ctl: ['원하는 곳에 던진다', '볼넷으로 무너지지 않는다'], stf: ['공 끝이 묵직하다', '정타를 맞아도 멀리 안 간다'], brk: ['결정구가 확실하다', '변화구 각이 예리하다'], sta: ['긴 이닝을 버틴다', '경기 후반에도 구위가 유지된다'], men: ['위기에서 더 강해진다', '큰 경기에 흔들리지 않는다'] };
+    const WEAK = { con: ['변화구 대처에 약점', '헛스윙이 잦다'], pow: ['장타 생산이 아쉽다', '타구에 힘이 덜 실린다'], eye: ['유인구에 배트가 쉽게 나온다', '볼넷이 적다'], spd: ['주루에서 손해를 본다', '병살 위험이 크다'], def: ['수비 범위가 좁다', '쉬운 타구도 불안하다'], arm: ['송구가 약하다', '어깨로 주자를 못 잡는다'], vel: ['구속이 평범해 실투가 장타로 이어진다', '직구 위력이 아쉽다'], ctl: ['볼넷이 많다', '제구가 들쭉날쭉하다'], stf: ['공이 가볍다', '정타를 자주 맞는다'], brk: ['결정구가 부족하다', '변화구가 밋밋하다'], sta: ['긴 이닝 소화가 어렵다', '투구 수가 늘면 구위가 떨어진다'], men: ['위기에서 흔들린다', '큰 경기 경험이 더 필요하다'] };
+    const e1 = ev(best), e2 = ev(worst);
+    const scout = [];
+    scout.push(`강점 · ${LABEL[best]} — ${pk(STR[best])}${e1 ? ` (${e1})` : ''}`);
+    if (worst !== best && sh[best] - sh[worst] >= 4) scout.push(`보완점 · ${LABEL[worst]} — ${pk(WEAK[worst])}${e2 && g === 'poor' ? ` (${e2})` : ''}`);
+    const gap = keys.reduce((a, k) => a + Math.max(0, (me.pa[k] || 0) - me.r[k]), 0) / keys.length;
+    const outlook = me.age >= 34 ? (g === 'elite' || g === 'good' ? ['나이를 잊은 기량. 관리만 되면 몇 년은 더 간다', '에이징 커브가 안 보인다. 꾸준함이 무기'] : ['에이징 커브 관리가 관건', '역할을 줄여 가며 오래 버티는 쪽이 현실적'])
+      : gap >= 6 && me.age <= 27 ? ['아직 보여줄 게 많다. 성장 여지가 크다', '천장이 어디인지 아직 모른다', '1~2년 안에 한 단계 더 올라설 재목']
+      : me.age <= 30 ? ['지금이 전성기 구간. 기량 유지가 관건', '완성형에 가깝다. 이제는 꾸준함 싸움', '리그에 완전히 적응했다']
+      : ['노련함으로 버티는 단계에 들어섰다', '기량은 정점을 지났지만 경험이 무기'];
+    scout.push(`전망 — ${pk(outlook)}`);
+    const scoutBy = pk(['전력분석팀', '상대 구단 스카우트', '해설위원 리포트', '구단 전력분석원']);
+    // ---- 구단 내 평판
+    const tr = me.trust == null ? 50 : me.trust, okG = g === 'elite' || g === 'good', coach = me.role === 'P' ? '투수코치' : '타격코치';
+    let club;
+    const fB = res.futBat, fP = res.futPit, minorGood = (fB && fB.PA >= 100 && OPS(fB) >= 0.850) || (fP && fP.outs >= 90 && ERA(fP) <= 3.5);
+    if (g === 'minor') club = [`2군 감독: "${minorGood ? pick2(['1군 콜업은 시간문제다.', '2군에선 더 보여줄 게 없다. 올려 보내야 한다.', '이 정도면 1군에서도 통한다.']) : pick2(['아직 다듬을 게 남았다. 서두르지 않는다.', '훈련량은 2군에서 제일 많다.', '하나씩 늘고 있다. 조급해하지 않는다.'])}"`];
+    else if (g === 'inj') club = [`트레이너: "${pick2(['재활 일정은 순조롭다. 본인이 누구보다 의지가 강하다.', '서두르면 더 길어진다. 천천히 만든다.'])}"`];
+    else if (tr >= 65) club = [okG ? `감독: "${pick2([`${nm}은(는) 걱정 안 하는 선수다. 알아서 한다.`, '라인업 짤 때 제일 먼저 적는 이름이다.', '팀의 중심이다. 말이 필요 없다.'])}"` : `감독: "${pick2(['성적은 아쉬워도 훈련 태도는 팀에서 최고다.', '믿고 기다린다. 반드시 돌아온다.'])}"`];
+    else if (tr <= 40) club = [okG ? `프런트: "${pick2(['실력은 인정한다. 다만 구단과의 관계는 미묘하다.', '성적은 좋다. 그래도 계약 얘기만 나오면 분위기가 싸해진다.'])}"` : `코치진: "${pick2(['올겨울 보여주는 게 없으면 자리가 위험하다.', '기회는 충분히 줬다. 이제 본인 몫이다.'])}"`];
+    else club = [okG ? `${coach}: "${pick2(['올해 정말 많이 늘었다. 준비하는 과정이 좋다.', '이제 팀이 기대는 선수가 됐다.', '본인이 뭘 해야 하는지 정확히 안다.'])}"` : `${coach}: "${pick2(['가진 건 있다. 꾸준함만 붙으면 된다.', '겨울에 할 숙제가 분명하다.', '자신감만 찾으면 달라질 선수다.'])}"`];
+    if (me.age >= 32 && g !== 'inj') club.push(`후배 동료: "${pick2([`${nm} 선배가 먼저 나와서 훈련하니까 다들 따라 나온다.`, '덕아웃에서 제일 목소리 큰 사람. 분위기 메이커다.', '모르는 게 있으면 다 선배한테 물어본다.'])}"`);
+    else if (me.age <= 23 && g !== 'inj') club.push(`선배 동료: "${pick2(['막내가 겁이 없다. 덕아웃 분위기가 산다.', '배우려는 자세가 좋다. 질문이 많다.', '어린 친구가 벌써 여유가 있다.'])}"`);
+    else if (champ) club.push(`주장: "${pick2([`우승 반지는 ${nm} 덕분이기도 하다.`, '큰 경기에서 제 몫을 해 줬다. 고맙다.'])}"`);
+    function pick2(a) { return a[Math.floor(Q() * a.length)]; }
+    return { fan, scout, scoutBy, club };
   }
 
   // ---------- 리그 겨울 ----------
@@ -1897,6 +2011,7 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
       for (const k of keys) {
         if (y < off[k]) continue;
         let d = R.int(ag[1], ag[2]) * (1 + BAL.agingAccel * y) * am;   // 4차: 해가 갈수록 하락 가속
+        if (PIT.indexOf(k) >= 0) d *= BAL.pitAging;   // 75차: 투수 능력치는 조금 더 빨리 떨어진다
         if (me.flags.slowDecline && (k === 'spd' || k === 'def')) d *= 0.6;
         if (me.flags.cornerOF && k === 'def') d *= 0.6;
         me.r[k] = clamp(me.r[k] - d, 20, 99);
@@ -3343,6 +3458,29 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
   const DISP_KNEE = 70, DISP_KNEE_V = 90;
   function dispRaw(v) { return v <= DISP_KNEE ? 40 + (v - 30) * 1.25 : DISP_KNEE_V + (v - DISP_KNEE) * (99 - DISP_KNEE_V) / (99 - DISP_KNEE); }
   function disp(v) { return Math.max(1, Math.min(99, Math.round(dispRaw(v)))); }
+  // 화면 값 D가 되는 가장 작은 내부값 (dispRaw의 역함수, 반올림 경계)
+  function undisp(D) { const x = D - 0.49; return x <= DISP_KNEE_V ? 30 + (x - 40) / 1.25 : DISP_KNEE + (x - DISP_KNEE_V) * (99 - DISP_KNEE) / (99 - DISP_KNEE_V); }
+
+  // ================================================================
+  // 75차: 윈터캠프 — 프로 시즌을 시작하기 전 한 번, 고른 능력치 하나를 화면 기준 +1 (가끔 +2)
+  // ================================================================
+  function campReady(st) { return !!st && !st.done && st.me.stage === 'pro' && st.me.camp !== st.year && !st.pending.length; }
+  function campKeys(st) { return st.me.twoWay ? ALL : mainKeys(st.me); }
+  // 나이별 기본 성공 확률 (화면 안내용 · 능력치별 잠재력 보정 전)
+  function campChance(st) { const a = st.me.age; for (const [lim, p] of BAL.camp.age) if (a <= lim) return p; return 0.2; }
+  function doCamp(st, k) {
+    if (!campReady(st) || campKeys(st).indexOf(k) < 0) return null;
+    bind(st);
+    const me = st.me, C = BAL.camp, before = disp(me.r[k]), under = me.r[k] < me.pa[k];
+    const p = campChance(st) * (under ? 1 : C.over);
+    let up = 0, why = null;
+    if (before >= 99) why = 'cap';
+    else if (R.chance(p)) up = under && me.age <= 28 && R.chance(C.plus2) ? 2 : 1;
+    else why = !under ? 'cap' : me.age >= 32 ? 'age' : 'luck';   // 실패 이유 (결과 문구용)
+    if (up) { me.r[k] = clamp(Math.max(me.r[k], undisp(Math.min(99, before + up))), 20, 99); if (me.shown) me.shown[k] = me.r[k]; }
+    me.camp = st.year;
+    return { k, label: LABEL[k], before, after: disp(me.r[k]), why };
+  }
   // 변화량 표시: 지금 값(cur, 내부)을 알면 화면 숫자 차이 그대로, 모르면 예전 방식(×1.25)
   function dispD(d, cur) {
     if (!d) return 0;
@@ -3375,7 +3513,7 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
     newGame, makeCandidates, playSeason, pendingItem, choose, voluntaryRetire, careerScore,
     view, debug, interest, draftRange, man, teamName, velo, ovrAt, valAt, expWAR, scoreParts, mainKeys, oppKeys, LCFG, cfgOf, leagueList, myLeagueId, findTeam,
     AVG, OBP, SLG, OPS, ERA, IP, ipTxt, rate3, posName, hofGoals, salaryLeverage, AGENCY, fmtBatShort, fmtPitShort,
-    PROF, OPT, disp, dispD, canPost, requestPosting, canReturnKBO, requestKboReturn, changeFocus, shopState, shopBuy, _internal: { batRates, pitRates, batExp, pitExp, ERA_SCALE, FORM0, batWAR, pitWAR, defLine },
+    PROF, OPT, disp, dispD, campReady, campKeys, campChance, doCamp, canPost, requestPosting, canReturnKBO, requestKboReturn, changeFocus, shopState, shopBuy, _internal: { batRates, pitRates, batExp, pitExp, ERA_SCALE, FORM0, batWAR, pitWAR, defLine },
   };
 })();
 if (typeof module !== 'undefined') module.exports = Sim;

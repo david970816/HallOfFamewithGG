@@ -785,7 +785,7 @@ const Modes = (function () {
     lg.cur = {
       season: lg.season, year: lg.year, sseed: hash(lg.seed + '|S' + lg.season), day: 0, sched: leagueSchedule(lg.seed + ':' + lg.season, ids),
       stand: Object.fromEntries(ids.map(id => [id, { w: 0, l: 0, t: 0, rs: 0, ra: 0 }])), stats: {}, done: {}, myBox: {}, myGames: [],
-      rot: Object.fromEntries(ids.map(id => [id, 0])), pUse: {}, post: null, champion: null, phase: 'reg',
+      rot: Object.fromEntries(ids.map(id => [id, 0])), pUse: {}, post: null, champion: null, phase: 'reg', pre: 0,   // 75차: pre = 개막 전 비시즌 달 (0 = 1월, 1 = 2월, 2 = 개막 준비 끝)
     };
   }
   function lgPlayer(lg, id) { return lg.players[id] || lg.cards[id] || (lg.gone && lg.gone[id]); }
@@ -925,9 +925,11 @@ const Modes = (function () {
     return lg.own;
   }
   // 70차: 보관함 카드를 리그에 처음 넣는다 (라인업에 넣을 때 나이를 고른다, 20~30세). 한 번 넣으면 은퇴하기 전에는 나이를 못 바꾼다
+  // 75차: 리그모드는 새 선수(보관함 카드 첫 합류)를 실제처럼 겨울에만 받는다 — 시즌이 끝난 뒤부터 다음 시즌 첫 경기 전까지
+  function canSign(lg) { if (!lg || lg.mode === 'online') return true; const c = lg.cur; return !c || c.phase === 'done' || (c.phase === 'reg' && c.day === 0); }
   function activateCard(lg, vault, cardId, age) {
     const c = (vault.cards || []).find(x => x.id === cardId);
-    if (!c || c.filler || !cardUsable(c, lg)) return null;
+    if (!c || c.filler || !cardUsable(c, lg) || !canSign(lg)) return null;
     const p = cardPlayer(c); if (lg.cards[p.id]) return lg.cards[p.id];
     lg.cards[p.id] = newLife(p, c, age);
     fixNums(lg); syncMyRoster(lg);
@@ -936,7 +938,7 @@ const Modes = (function () {
   // 시작 나이별 미리 보기 (그 나이로 넣으면 시작 OVR)
   function startPreview(c, age) { const p = newLife(cardPlayer(c), c, age); return { ovr: p.ovr, age: p.age, pa: p.pa }; }
   // 아직 리그에 안 넣은 보관함 카드 (라인업 선택 창에 '새로 투입'으로 보인다)
-  function freshCards(lg, vault) { return (vault.cards || []).filter(c => !c.filler && cardUsable(c, lg) && !lg.cards['v:' + c.id]).map(c => Object.assign(cardPlayer(c), { fresh: true, pa: primeAgeOf(c) })); }
+  function freshCards(lg, vault, any) { if (!any && !canSign(lg)) return []; return (vault.cards || []).filter(c => !c.filler && cardUsable(c, lg) && !lg.cards['v:' + c.id]).map(c => Object.assign(cardPlayer(c), { fresh: true, pa: primeAgeOf(c) })); }
   function signCards(lg, vault) {
     const ids = new Set(); let n = 0;
     if (!lg.own) { ownPlayers(lg); n++; }   // 예전 리그도 원래 구단 선수를 받는다
@@ -1347,7 +1349,11 @@ const Modes = (function () {
     for (const tid in box.p) for (const row of box.p[tid]) { const p = lgPlayer(lg, row[0]); if (!p) continue; const sta = p.r.sta || 50; cond[p.id] = [Math.max(0, Math.round(condOf(lg, p, dayKey) - (C.use + (row[11] != null ? row[11] * C.perPitch : row[1] * C.perOut) * (1.25 - sta / 200)))), dayKey]; }   // 체력 소모는 투구 수 기준 (예전 박스는 아웃 수)
   }
   function lgLineupOf(lg, tid) { return tid === lg.my ? lg.lineup : lg.lineups[tid]; }
+  // 75차: 개막 전 1월·2월 (비시즌 — 영입·라인업 등록 기간). 예전 저장(pre 없음)은 바로 개막 준비 끝으로 본다
+  function inPre(lg) { const c = lg && lg.cur; return !!c && c.phase === 'reg' && c.day === 0 && c.pre != null && c.pre < 2; }
+  function preNext(lg) { if (!inPre(lg)) return false; lg.cur.pre++; return true; }
   function playLeagueDay(lg) {
+    if (lg.cur && lg.cur.pre != null && lg.cur.pre < 2) lg.cur.pre = 2;   // 경기를 치르면 비시즌은 끝
     fillEmpty(lg);   // 내 라인업 빈 칸은 경기 전에 생성 선수로
     const cur = lg.cur, d = cur.day;
     if (d >= cur.sched.length) return false;
@@ -1860,7 +1866,7 @@ const Modes = (function () {
     ageCards, resetLives, retireCard, retireOwn, retireNum, legendLine, farmMove, inFarm, farmOn, futStandings, futRoster, seasonReport, leagueOffseason, hofInduct, cardLimited: limited, hofTotals, aiSeason, mgrGoal, mgrDone, clubInit, playF, MILE, startAgeOf, primeAgeOf, livesLeft, usesOf, cardUsable,
     playGame, createGame, handOf, watchDay, watchPost, playPostGame, postNext, postSkipOthers, myHurt, isHurt, isCloser, nextSp, canReorderRot, autoLineup, myAutoLineup, autoBench, BN_N, clearMyLineup, fillEmpty, hasEmpty, bpN, condOf, tiredDrop, nowDay, benchPitchers, fitsSlot, myLineupFit, checkLineup, makeRosters,
     gameDate, dateTxt, postDate,
-    newLeague, signCards, activateCard, freshCards, startPreview, renameKo, ownPlayers, myPool, lgPlayer, playLeagueDay, playLeagueDays, seriesLeft, nextOpp, playLeagueMonth, playLeagueAll, leagueStandings, leaguePostInit, playLeagueSeries, playLeaguePostAll, nextLeagueSeason, monthOf, seriesWins, leaders,
+    newLeague, signCards, activateCard, freshCards, canSign, inPre, preNext, startPreview, renameKo, ownPlayers, myPool, lgPlayer, playLeagueDay, playLeagueDays, seriesLeft, nextOpp, playLeagueMonth, playLeagueAll, leagueStandings, leaguePostInit, playLeagueSeries, playLeaguePostAll, nextLeagueSeason, monthOf, seriesWins, leaders,
     seasonSummary, leagueSummary, awardsOf, USER_CLUBS,
     _t: { hash, makeRng, standList, addBox, emptyStat },
   };

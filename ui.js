@@ -945,14 +945,14 @@
       info = [['나이', `${me.age}세`], ['소속', me.stage === 'hs' ? `고교 ${Math.min(3, me.grade)}학년` : me.stage === 'univ' ? '대학' : '독립리그'], ['스카우트', sc]];
     }
     const pending = st.pending.length;
-    const goLabel = pending ? '결정이 기다리고 있다' : `${st.year} 시즌 진행 ▶`;
+    const goLabel = pending ? '결정이 기다리고 있다' : Sim.campReady && Sim.campReady(st) ? '🏋️ 윈터캠프 훈련 참가' : `${st.year} 시즌 진행 ▶`;   // 75차: 프로 시즌 전에는 윈터캠프부터
     return `
       <div class="topbar"><button class="btn small" data-act="home">홈</button><span class="title">${esc(me.name)}의 인생</span><span class="spacer"></span>${App.dev ? '<button class="btn small" data-act="auto">자동 진행</button>' : ''}${devToggle()}</div>
       ${cardHTML(st)}
       <div class="flip-hint">카드를 누르면 뒷면(연도별 기록)이 보인다</div>
       <div class="info">${info.map(([k, x]) => `<div><div class="k">${k}</div><div class="v">${esc(x)}</div></div>`).join('')}</div>
       ${focusPanel(st)}${cashEntry(st)}${contractPanel(st)}${pitchPanel(st)}      ${me.stage === 'hs' && me.grade >= 3 && me.scout.perf.length ? `<div class="panel small">예상 지명 범위: <b>${Sim.draftRange(me.scout.score)}</b></div>` : ''}
-      <div class="tabs">${[['career', '역대 시즌'], ['total', '역대 커리어'], ['comp', '대회별'], ['league', '리그'], ['story', Sim.canPost(st) || (Sim.canReturnKBO && Sim.canReturnKBO(st)) ? '인생 ✈' : '인생']].map(([k, t]) => `<button class="${App.tab === k ? 'on' : ''}" data-act="tab" data-v="${k}">${t}</button>`).join('')}</div>
+      <div class="tabs">${[['career', '역대 시즌'], ['total', '구단별 기록'], ['comp', '대회별'], ['league', '리그'], ['story', Sim.canPost(st) || (Sim.canReturnKBO && Sim.canReturnKBO(st)) ? '인생 ✈' : '인생']].map(([k, t]) => `<button class="${App.tab === k ? 'on' : ''}" data-act="tab" data-v="${k}">${t}</button>`).join('')}</div>
       ${App.tab === 'career' ? tabCareer(st) : App.tab === 'comp' ? tabComp(st) : App.tab === 'total' ? tabTotal(st) : App.tab === 'league' ? tabLeague(st) : tabStory(st)}
       ${me.stage === 'pro' && me.age >= 35 ? `<div style="text-align:center;margin-top:16px"><button class="btn small" data-act="retire-now">은퇴 선언</button></div>` : ''}
       ${App.dev ? adminPanel(st) : ''}
@@ -1353,7 +1353,7 @@
     const isAm = res.stage !== 'pro';
     let html = '';
     const batRow = (s, war, label) => `${label ? `<div class="tiny muted" style="margin:6px 0 4px">${label}</div>` : ''}<div class="statline six">${box(r3(Sim.AVG(s)), '타율')}${box(s.HR, '홈런')}${box(s.RBI, '타점')}${box(s.SB || 0, '도루')}${box(r3(Sim.OPS(s)), 'OPS')}${war == null ? box(s.PA, '타석') : box(f1(war), 'WAR')}</div>`;
-    const pitRow = (s, war, label) => `${label ? `<div class="tiny muted" style="margin:6px 0 4px">${label}</div>` : ''}<div class="statline ${war == null ? 'six' : 'seven'}">${box(f2(Sim.ERA(s)), 'ERA')}${box((s.W || 0) + '-' + (s.L || 0), '승-패')}${box(s.HLD || 0, '홀드')}${box(s.SV || 0, '세이브')}${box(ip(s), '이닝')}${box(s.K || 0, '탈삼진')}${war == null ? '' : box(f1(war), 'WAR')}</div>`;
+    const pitRow = (s, war, label) => `${label ? `<div class="tiny muted" style="margin:6px 0 4px">${label}</div>` : ''}<div class="statline ${war == null ? 'six' : 'seven'}">${box(ip(s), '이닝')}${box(f2(Sim.ERA(s)), 'ERA')}${box((s.W || 0) + '-' + (s.L || 0), '승-패')}${box(s.HLD || 0, '홀드')}${box(s.SV || 0, '세이브')}${box(s.K || 0, '탈삼진')}${war == null ? '' : box(f1(war), 'WAR')}</div>`;
     if (b && b.PA) html += batRow(b, isAm ? null : (res.warB != null ? res.warB : res.war), (p && p.outs) ? '타격' : '');
     if (p && p.outs) html += pitRow(p, isAm ? null : (res.warP != null ? res.warP : res.war), (b && b.PA) ? '투구' : '');
     if (!html && (fb || fp)) {
@@ -1399,9 +1399,17 @@
         <div class="small muted" style="margin-top:8px">오버롤 ${Sim.disp(res.ovr)}${ovrD ? ` <i class="dv ${ovrD > 0 ? 'up' : 'down'}">${ovrD > 0 ? '▲' : '▼'}${Math.abs(ovrD)}</i>` : ''}${res.scout ? ` · 스카우트 관심도: <b style="color:var(--ink)">${esc(res.scout)}</b>` : ''}${res.salary ? ` · 내년 연봉 ${Sim.man(res.salary)}` : ''}</div></div>
       ${res.intl && res.intl.length ? `<div class="panel reveal"><h3>국제대회</h3>${res.intl.map(t => `<div class="small" style="margin-top:4px"><b>${esc(t.name)}</b>${t.exempt ? ' <span class="tiny muted">(병역 혜택 대회)</span>' : ''} — ${t.selected ? (t.outcome ? (t.outcome === '소집 고사' ? '국가대표에 뽑혔지만 소집을 고사했다.' : `<b style="color:var(--gold)">국가대표 출전 · ${esc(t.outcome)}</b>`) : '<b style="color:var(--gold)">국가대표 발탁</b>') : `<span class="muted">선발 실패 · ${esc(t.why || '')}</span>`}</div>`).join('')}</div>` : ''}
       ${res.invest && res.invest.length ? `<div class="panel reveal"><h3>투자 결과</h3>${res.invest.map(t => `<div class="small" style="margin-top:4px">${esc(t)}</div>`).join('')}</div>` : ''}
-      ${res.news && res.news.length ? `<div class="panel reveal"><h3>팬 반응</h3>${res.news.map(n => `<div class="news">${esc(n)}</div>`).join('')}</div>` : ''}
+      ${reactPanel(res)}
       ${App.dev ? `<div class="dev">계산 ${res.ms_time}ms · playCoef ${f2(res.playCoef || 0)} · 구간 ${(res.segs || []).join(',')}</div>` : ''}
       <div class="dock"><div class="in"><button class="btn go block" data-act="res-next">${st.done ? '은퇴 결산 보기' : st.pending.length ? `다음 (${st.pending.length}개의 결정)` : '다음 시즌으로'}</button></div></div>`;
+  }
+
+  // 75차: 반응 — 팬 반응 · 스카우팅 리포트 · 구단 내 평판 (예전 저장은 팬 반응만)
+  function reactPanel(res) {
+    const R = res.react, fan = (R && R.fan) || res.news || [];
+    if (!fan.length && !R) return '';
+    const sec = (t, a, by) => a && a.length ? `<div class="react-sec"><div class="react-h">${t}${by ? ` <span class="tiny muted">${esc(by)}</span>` : ''}</div>${a.map(n => `<div class="news">${esc(n)}</div>`).join('')}</div>` : '';
+    return `<div class="panel reveal"><h3>반응</h3>${sec('📣 팬 반응', fan)}${R ? sec('📋 스카우팅 리포트', R.scout, R.scoutBy) + sec('🏟️ 구단 내 평판', R.club) : ''}</div>`;
   }
 
   // ================================================================
@@ -1876,7 +1884,10 @@
     c.font = '800 20px sans-serif'; c.fillStyle = '#c4352b';
     const aw = f.awList.filter(awKeep).concat(f.ms.map(m => '통산 ' + m));
     let x = 60; y += 10;
-    for (const a of aw.slice(0, 12)) { const w = c.measureText(a).width + 24; if (x + w > W - 60) { x = 60; y += 42; } c.strokeStyle = '#c4352b'; c.lineWidth = 3; roundRect(c, x, y - 26, w, 36, 8); c.stroke(); c.fillText(a, x + 12, y); x += w + 10; }
+    // 수상 도장: 아래 '상위 n%' 줄과 겹치지 않게 들어가는 줄까지만 그리고, 남은 건 '외 n개'로 줄인다
+    const maxY = H - 170; let shown = 0;
+    for (const a of aw) { const w = c.measureText(a).width + 24; if (x + w > W - 60) { if (y + 42 > maxY) break; x = 60; y += 42; } c.strokeStyle = '#c4352b'; c.lineWidth = 3; roundRect(c, x, y - 26, w, 36, 8); c.stroke(); c.fillText(a, x + 12, y); x += w + 10; shown++; }
+    if (shown < aw.length) { const more = `외 ${aw.length - shown}개`; c.fillStyle = '#858a96'; if (x + c.measureText(more).width <= W - 60) c.fillText(more, x + 4, y); }
     const pct = benchPercentile(f.score);
     c.fillStyle = '#1b2233'; c.font = '800 26px sans-serif'; c.textAlign = 'center';
     if (pct != null) c.fillText(`전체 커리어 대비 상위 ${pct < 1 ? pct.toFixed(1) : Math.round(pct)}%`, W / 2, H - 120);
@@ -2208,6 +2219,8 @@
     else if (App.view === 'main') html = viewMain();
     else if (App.view === 'result') html = viewResult();
     else if (App.view === 'loading') html = viewLoading();
+    else if (App.view === 'camp') html = viewCamp();
+    else if (App.view === 'campload') html = viewCampLoad();
     else if (App.view === 'regular') html = viewRegular();
     else if (App.view === 'post') html = viewPost();
     else if (App.view === 'intl') html = viewIntl();
@@ -2250,10 +2263,178 @@
     App.view = 'main'; render(); window.scrollTo(0, 0);
     if (st.pending.length) showEvent();
   }
+  // ================================================================
+  // 75차: 윈터캠프 — 프로 시즌 시작 전 한 번. 능력치 하나를 골라 훈련 → 픽셀 훈련 로딩 → 결과 → 시즌 시작
+  // ================================================================
+  const CAMP_TIP = { con: '배팅 티에 공을 올려 놓고 하루 천 번 스윙', pow: '웨이트장에서 바벨과 씨름', eye: '피칭머신 공을 끝까지 보고 거르기', spd: '스타트 대시와 베이스 러닝 반복', def: '펑고 수백 개 받기', arm: '외야 끝까지 롱토스', vel: '하체 밸런스를 잡고 전력 투구', ctl: '과녁 한가운데만 노리는 제구 훈련', stf: '포수 미트가 울리도록 묵직하게', brk: '그립을 바꿔 가며 변화구 연마', sta: '줄넘기와 장거리 러닝', men: '명상과 루틴 만들기' };
+  function viewCamp() {
+    const st = App.st, me = st.me, C = App.camp || (App.camp = { k: null, res: null });
+    if (C.res) {
+      const r = C.res, d = r.after - r.before;
+      const failTxt = r.why === 'cap' ? '이미 한계에 가까웠다. 감각을 지킨 것으로 만족한다.' : r.why === 'age' ? ['몸이 예전처럼 따라 주지 않았다. 변화 없음.', '회복이 더뎌 훈련량을 다 채우지 못했다. 변화 없음.'][r.before % 2] : ['열심히 했지만 아직 몸에 붙지 않았다. 변화 없음.', '감은 왔는데 결과로 이어지지 않았다. 변화 없음.', '잔부상 때문에 훈련을 몇 번 거르고 말았다. 변화 없음.'][r.before % 3];
+      return `<div class="topbar"><span class="title">윈터캠프</span></div>
+        <div class="panel reveal camp-res"><div class="tiny muted">${st.year} 윈터캠프 결과 · ${d > 0 ? '<b style="color:var(--green, #2e6b46)">훈련 성공</b>' : '<b>훈련 실패</b>'}</div>
+          <div class="camp-big">${esc(r.label)} <span class="num">${r.before}</span> → <b class="num">${r.after}</b> ${d > 0 ? `<i class="dv up">▲${d}</i>` : '<span class="tiny muted">변화 없음</span>'}</div>
+          <div class="small muted">${d > 1 ? '캠프 MVP급 성과. 몸이 확실히 달라졌다.' : d > 0 ? '조금이지만 확실히 늘었다.' : failTxt}</div></div>
+        <div class="dock"><div class="in"><button class="btn go block" data-act="camp-done">확인</button></div></div>`;
+    }
+    const keys = Sim.campKeys(st);
+    const btn = k => `<button class="camp-key ${C.k === k ? 'on' : ''}" data-act="camp-pick" data-v="${k}"><span>${esc(Sim.LABEL[k])}</span><b class="num">${Sim.disp(me.r[k])}</b></button>`;
+    return `<div class="topbar"><span class="title">윈터캠프</span><span class="spacer"></span><span class="tiny muted">${st.year} 시즌 개막 전</span></div>
+      <div class="panel reveal"><h3>집중 훈련할 능력치를 하나 고르자</h3>
+        <div class="small muted" style="margin-bottom:10px">한 시즌에 한 번, 고른 능력치 하나만 훈련한다. 성공하면 조금 오르고, 실패하면 그대로다. 나이가 많을수록 성공하기 어렵다.</div>
+        <div class="small" style="margin-bottom:10px">${me.age}세 · 훈련 성공 가능성 <b>${(p => p >= 0.9 ? '매우 높음' : p >= 0.75 ? '높음' : p >= 0.55 ? '보통' : p >= 0.4 ? '조금 낮음' : '낮음')(Sim.campChance(st))}</b></div>
+        <div class="camp-keys">${keys.map(btn).join('')}</div>
+        ${C.k ? `<div class="small" style="margin-top:10px">🏋️ ${esc(CAMP_TIP[C.k] || '')}</div>` : ''}</div>
+      <div class="dock"><div class="in"><button class="btn go block" data-act="camp-go" ${C.k ? '' : 'disabled'}>${C.k ? `${esc(Sim.LABEL[C.k])} 훈련 시작` : '능력치를 고르세요'}</button></div></div>`;
+  }
+  function campGo() {
+    const st = App.st, C = App.camp; if (!C || !C.k || C.res) return;
+    const r = Sim.doCamp(st, C.k); if (!r) { App.view = 'main'; render(); return; }
+    save();
+    App.campLoad = { k: C.k, label: r.label, p: 0 };
+    App.view = 'campload'; render(); window.scrollTo(0, 0);
+    const cv = document.querySelector('.camp-cv'), ctx = cv && cv.getContext('2d');
+    const me = st.me, color = TEAMCOLOR(me.team);
+    let s = ((me.avatar || 1) * 9301 + 49297) % 233280; const rnd = () => (s = (s * 9301 + 49297) % 233280) / 233280;
+    const skin = ['#f1c9a5', '#e0ac85', '#c98e64', '#a86f4c'][Math.floor(rnd() * 4)];
+    const msgs = ['캠프 입소', '몸 풀기', `${r.label} 집중 훈련`, `${r.label} 집중 훈련`, '연습경기 점검', '캠프 마무리'];
+    const dur = 2800, t0 = performance.now();
+    const tick = now => {
+      if (App.view !== 'campload') return;
+      const p = Math.min(1, (now - t0) / dur);
+      if (ctx) drawCamp(ctx, C.k, (now - t0) / 1000, { color, skin });
+      const bar = document.querySelector('.ld-bar span'), msg = document.querySelector('.ld-msg');
+      if (bar) bar.style.width = Math.round(p * 100) + '%';
+      if (msg) msg.textContent = msgs[Math.min(msgs.length - 1, Math.floor(p * msgs.length))] + '…';
+      if (p >= 1) { setTimeout(() => { C.res = r; App.view = 'camp'; render(); window.scrollTo(0, 0); }, 300); return; }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+  function viewCampLoad() {
+    const L = App.campLoad;
+    return `<div class="loading-screen camp-load">
+      <div class="ld-year num">${App.st.year}</div>
+      <div class="ld-sub">윈터캠프 · ${esc(L.label)} 훈련 중</div>
+      <canvas class="camp-cv" width="120" height="68"></canvas>
+      <div class="ld-bar"><span style="width:0%"></span></div>
+      <div class="ld-msg">캠프 입소…</div>
+    </div>`;
+  }
+  // 픽셀 훈련 장면 (능력치마다 다르게). 120×68 픽셀, t = 초
+  function drawCamp(ctx, k, t, col) {
+    const W = 120, H = 68, GY = 54;
+    const rect = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); };
+    const line = (x0, y0, x1, y1, c, w) => { x0 = Math.round(x0); y0 = Math.round(y0); x1 = Math.round(x1); y1 = Math.round(y1); const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1; let e = dx + dy; for (let i = 0; i < 80; i++) { rect(x0, y0, w || 1, w || 1, c); if (x0 === x1 && y0 === y1) break; const e2 = 2 * e; if (e2 >= dy) { e += dy; x0 += sx; } if (e2 <= dx) { e += dx; y0 += sy; } } };
+    const pol = (x, y, a, l) => [x + Math.cos(a) * l, y + Math.sin(a) * l];
+    const WH = '#f4f1ea', SK = col.skin, TC = col.color, DK = '#1b1b1b', BALL = '#ffffff', BR = '#7a4a2a';
+    // 배경: 하늘 · 먼 산 · 잔디 · 흙
+    rect(0, 0, W, H, '#7fb6e6'); rect(0, 30, W, 6, '#a9cfee');
+    for (let x = 0; x < W; x += 2) { const h = 6 + Math.round(4 * Math.sin(x * 0.09) + 2 * Math.sin(x * 0.23)); rect(x, 38 - h, 2, h, '#6c8fb4'); }
+    rect(0, 38, W, 16, '#4fa35f'); for (let x = 0; x < W; x += 8) rect(x, 38, 4, 16, '#479a57');
+    rect(0, GY, W, H - GY, '#c9915a'); rect(0, GY, W, 1, '#b07a48');
+    rect(8, 8, 6, 6, '#fff3c4'); rect(7, 9, 8, 4, '#fff3c4');   // 해
+    // 사람: (x, 발 y) 기준. o = { a1, a2 팔 각도(라디안, 0=오른쪽), l1, l2 다리 오프셋, dy 몸 내림, sit }
+    const person = (x, y, o) => {
+      const dy = o.dy || 0, top = y - 16 + dy;
+      if (o.sit) { rect(x - 3, y - 2, 10, 2, '#3d4a5c'); }
+      else { line(x + 1, top + 11, x + 1 + (o.l1 || 0), y - 1, '#3d4a5c', 2); line(x + 2, top + 11, x + 2 + (o.l2 || 0), y - 1, '#3d4a5c', 2); }
+      rect(x, top + 5, 4, 6, WH); rect(x, top + 9, 4, 1, TC);   // 몸 · 벨트
+      rect(x, top, 4, 4, SK); rect(x - 1, top - 1, 5, 2, TC); rect(x + 3, top, 3, 1, TC);   // 얼굴 · 모자 · 챙
+      if (!o.closed) rect(x + 2, top + 1, 1, 1, DK); else rect(x + 2, top + 2, 2, 1, DK);
+      const sh = [x + 2, top + 6];
+      const h1 = pol(sh[0], sh[1], o.a1 == null ? 1.9 : o.a1, 5), h2 = pol(sh[0], sh[1], o.a2 == null ? 1.3 : o.a2, 5);
+      line(sh[0], sh[1], h1[0], h1[1], SK); line(sh[0], sh[1], h2[0], h2[1], SK);
+      return { h1, h2, top };
+    };
+    const X = 44, ph = n => (t * n) % 1;
+    switch (k) {
+      case 'con': {   // 배팅 티: 스윙 → 라인드라이브
+        const p = ph(1.2), sw = p < 0.35 ? -2.6 + p / 0.35 * 3.4 : 0.8;
+        rect(X + 11, GY - 7, 1, 7, '#3d4a5c');
+        const P = person(X, GY, { a1: sw - 0.3, a2: sw, l1: -2, l2: 3 });
+        const e = pol(P.h2[0], P.h2[1], sw - 0.5, 9); line(P.h2[0], P.h2[1], e[0], e[1], BR, 2);
+        if (p < 0.33) rect(X + 10, GY - 9, 2, 2, BALL); else { const q = (p - 0.33) / 0.67; rect(X + 12 + q * 70, GY - 10 - q * 18, 2, 2, BALL); }
+        break;
+      }
+      case 'pow': {   // 바벨 들어 올리기
+        const p = ph(0.9), up = p < 0.5 ? p * 2 : 2 - p * 2, dy = Math.round((1 - up) * 4);
+        const by = GY - 18 - up * 6 + dy;
+        person(X, GY, { a1: -1.9, a2: -1.2, dy, l1: -2, l2: 2 });
+        line(X - 8, by, X + 12, by, '#8a8f99', 1); rect(X - 10, by - 3, 3, 7, DK); rect(X + 11, by - 3, 3, 7, DK);
+        if (up > 0.8) { rect(X - 3, by - 8, 1, 2, '#bfe3ff'); rect(X + 7, by - 7, 1, 2, '#bfe3ff'); }
+        break;
+      }
+      case 'eye': {   // 공을 끝까지 보고 거른다 (스트라이크존 밖으로 빠지는 공)
+        const p = ph(1.1), P = person(X, GY, { a1: -2.4, a2: -2.2, l1: -1, l2: 2 });
+        const e = pol(P.h2[0], P.h2[1], -2.0, 8); line(P.h2[0], P.h2[1], e[0], e[1], BR, 2);
+        rect(X + 8, GY - 16, 8, 1, '#ffffff88'); rect(X + 8, GY - 4, 8, 1, '#ffffff88'); rect(X + 8, GY - 16, 1, 12, '#ffffff88'); rect(X + 15, GY - 16, 1, 12, '#ffffff88');
+        const bx = 112 - p * 80, byy = Math.floor(t * 1.1) % 2 ? GY - 21 : GY - 2;   // 높게 · 낮게 빠지는 공
+        rect(bx, byy, 2, 2, BALL); rect(X + 3, P.top - 3, 1, 1, p > 0.55 ? '#ffd23f' : '#ffffff00');
+        rect(100, GY - 14, 8, 10, '#5c6475'); rect(102, GY - 12, 4, 3, '#2a2f38');   // 피칭머신
+        break;
+      }
+      case 'spd': case 'sta': {
+        if (k === 'sta') {   // 줄넘기
+          const p = ph(1.6), hop = Math.round(Math.abs(Math.sin(p * Math.PI)) * 4);
+          const P = person(X, GY - hop, { a1: 2.4, a2: 0.7, l1: 0, l2: 1 });
+          const ry = p < 0.5 ? P.top - 6 + p * 2 * 26 : GY + 1 - (p - 0.5) * 2 * 26;
+          line(P.h1[0], P.h1[1], X + 2, ry, '#c4352b'); line(X + 2, ry, P.h2[0], P.h2[1], '#c4352b');
+          if (Math.floor(t * 3) % 2) rect(X - 2, P.top + 1, 1, 2, '#bfe3ff');
+        } else {   // 스타트 대시 · 땅이 흐른다
+          const p = ph(3), s1 = Math.sin(p * Math.PI * 2) * 4;
+          for (let x = 0; x < W; x += 14) rect((x - (t * 90) % 14 + W) % W, GY + 4, 6, 1, '#b07a48');
+          person(X, GY, { a1: 1.6 + s1 * 0.25, a2: 1.6 - s1 * 0.25, l1: s1, l2: -s1 });
+          rect(X - 6 - p * 6, GY - 2, 3, 2, '#e3c49a'); rect(X - 12 - p * 6, GY - 3, 2, 2, '#e3c49a');
+        }
+        break;
+      }
+      case 'def': {   // 펑고 땅볼 → 포구 → 송구
+        const p = ph(1), crouch = p < 0.6 ? 3 : 0;
+        const P = person(X, GY, { a1: p < 0.6 ? 1.2 : -1.2, a2: p < 0.6 ? 0.9 : 0.4, dy: crouch, l1: -3, l2: 4 });
+        rect(P.h2[0], P.h2[1] - 1, 3, 3, BR);
+        if (p < 0.55) rect(112 - (p / 0.55) * 60, GY - 2 - Math.abs(Math.sin(p * 18)) * 3, 2, 2, BALL);
+        else if (p > 0.65) { const q = (p - 0.65) / 0.35; rect(X + 6 - q * 40, GY - 18 - Math.sin(q * Math.PI) * 10, 2, 2, BALL); }
+        break;
+      }
+      case 'arm': {   // 롱토스 — 높은 포물선
+        const p = ph(0.8), a = p < 0.3 ? 2.6 - p / 0.3 * 4 : -1.2;
+        person(X - 20, GY, { a1: 1.9, a2: a, l1: -3, l2: 3 });
+        if (p >= 0.3) { const q = (p - 0.3) / 0.7; rect(X - 16 + q * 90, GY - 22 - Math.sin(q * Math.PI) * 26, 2, 2, BALL); }
+        break;
+      }
+      case 'vel': case 'ctl': case 'stf': case 'brk': {   // 투구: 다리 들고 → 던지기
+        const p = ph(1), kick = p < 0.3, a = p < 0.3 ? 2.8 : p < 0.42 ? 2.8 - (p - 0.3) / 0.12 * 3.8 : 0.4;
+        person(X - 16, GY, { a1: kick ? 1.0 : 2.4, a2: a, l1: kick ? 4 : -3, l2: kick ? -1 : 4, dy: kick ? -1 : 1 });
+        const tx = 104, q = p < 0.42 ? -1 : Math.min(1, (p - 0.42) / (k === 'vel' ? 0.18 : 0.32));
+        if (k === 'ctl') { rect(tx - 4, GY - 26, 10, 12, '#ffffff'); rect(tx - 3, GY - 25, 8, 10, '#c4352b'); rect(tx - 1, GY - 23, 4, 6, '#ffffff'); rect(tx, GY - 22, 2, 4, '#c4352b'); }
+        else { rect(tx - 2, GY - 26, 12, 16, '#5c647566'); for (let i = 0; i < 12; i += 3) rect(tx - 2 + i, GY - 26, 1, 16, '#2a2f3866'); }
+        if (q >= 0) {
+          const sx = X - 10, sy = GY - 18, ex = tx + 1, ey = GY - 20;
+          let bx = sx + (ex - sx) * q, byy = sy + (ey - sy) * q;
+          if (k === 'brk') byy += Math.sin(q * Math.PI) * -8 + q * q * 8;
+          if (q < 1) { const sz = k === 'stf' ? 3 : 2; rect(bx, byy, sz, sz, BALL); if (k === 'vel') for (let i = 1; i < 4; i++) rect(bx - i * 5, byy + 1, 3, 1, '#ffffff99'); }
+          else if (k === 'stf') rect(tx - 3 + (Math.floor(t * 30) % 2), GY - 27, 14, 1, '#ffd23f');
+          else if (k === 'ctl') rect(tx, GY - 22, 2, 4, '#ffd23f');
+        }
+        break;
+      }
+      case 'men': {   // 명상 — 눈 감고 앉아 있고, 주위에 기운이 맴돈다
+        person(X, GY, { sit: true, closed: true, a1: 1.0, a2: 0.6, dy: 4 });
+        for (let i = 0; i < 6; i++) { const a = t * 1.5 + i * Math.PI / 3, r = 12 + Math.sin(t * 2 + i) * 2; rect(X + 2 + Math.cos(a) * r, GY - 12 + Math.sin(a) * r * 0.6, 1, 1, i % 2 ? '#fff3c4' : '#ffd23f'); }
+        break;
+      }
+      default: person(X, GY, {});
+    }
+  }
+
   function playSeason() {
     const st = App.st;
     if (st.pending.length) { showEvent(); return; }
-    if (App.view === 'loading') return;
+    if (App.view === 'loading' || App.view === 'campload') return;
+    if (Sim.campReady && Sim.campReady(st)) { App.camp = { k: null, res: null }; App.view = 'camp'; render(); window.scrollTo(0, 0); return; }   // 75차: 시즌 전 윈터캠프
+    App.camp = null;
     // 시즌은 미리 계산해 두고, 국가대표에 뽑혔으면 로딩 도중 멈춰서 소집 결정 → 대회 결과 → 로딩 재개 → 시즌 결산
     const year = st.year, stage = st.me.stage;
     const res = Sim.playSeason(st);
@@ -2339,6 +2520,9 @@
       case 'lu-tab': App.lu.tab = v; render(); break;
       case 'admin': if (!App.admin) break; App.dev = !App.dev; store.set(KEY_DEV, App.dev); render(); break;
       case 'play': playSeason(); break;
+      case 'camp-pick': if (App.camp && !App.camp.res) { App.camp.k = v; render(); } break;
+      case 'camp-go': campGo(); break;
+      case 'camp-done': App.camp = null; App.view = 'main'; render(); window.scrollTo(0, 0); break;   // 75차: 캠프 뒤 홈으로 → 거기서 시즌 시작
       case 'next-event': showEvent(); break;
       case 'auto': autoPlay(); break;
       case 'res-next': goAfterSeason(); break;
