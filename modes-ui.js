@@ -2029,7 +2029,7 @@ const ModesUI = (function () {
     const s = X.onRankS || lg.on.season, R = ON.rank;
     if (!force && R && R.s === s && (R.loading || Date.now() - R.at < 60000)) return;
     ON.rank = { s, list: R && R.s === s ? R.list : null, loading: true, at: Date.now() };
-    onPost('online_top', { e: onEnv(), s, n: 50, u: onId().uid })
+    onPost('online_top', { e: onEnv(), s, n: 20, u: onId().uid })   // 2026-12-07: 팀 랭킹 TOP 20 (+ 내 순위)
       .then(list => {
         ON.rank = { s, list: list || [], at: Date.now() };
         const me = (list || []).find(x => x.me);
@@ -2181,7 +2181,7 @@ const ModesUI = (function () {
     const s = X.onRankS || lg.on.season, c = pcatOf(), key = s + '|' + c, P = ON.prank;
     if (!force && P && P.key === key && (P.loading || Date.now() - P.at < 60000)) return;
     ON.prank = { key, list: P && P.key === key ? P.list : null, loading: true, at: Date.now() };
-    onPost('online_ptop', { e: onEnv(), s, c, n: 30, u: onId().uid })
+    onPost('online_ptop', { e: onEnv(), s, c, n: 50, u: onId().uid })   // 2026-12-07: 선수 랭킹 TOP 50
       .then(list => { ON.prank = { key, list: list || [], at: Date.now() }; onRerender(); })
       .catch(() => { ON.prank = { key, err: true, at: Date.now() }; onRerender(); });
   }
