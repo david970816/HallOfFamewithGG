@@ -280,6 +280,11 @@
       .then(r => { if (!r.ok) throw new Error('leaderboard ' + r.status); return r.text(); })
       .then(t => t ? JSON.parse(t) : null);   // 저장(201)은 빈 응답으로 온다
   }
+  // 온라인모드 로그인 (Supabase Auth, 이메일 인증코드): path = 'otp' · 'verify' · 'token?grant_type=refresh_token'
+  function sbAuth(path, body) {
+    return fetch(LB.url.replace(/\/+$/, '') + '/auth/v1/' + path, { method: 'POST', headers: { apikey: LB.key, 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) })
+      .then(r => r.text().then(t => { let j = null; try { j = t ? JSON.parse(t) : null; } catch (e) { } if (!r.ok) { const err = new Error((j && (j.msg || j.error_description || j.message || j.error)) || ('auth ' + r.status)); err.status = r.status; err.code = j && (j.error_code || j.code); throw err; } return j; }));
+  }
   const LOCALHOST = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) && !window.__countLocal;   // __countLocal: 테스트 페이지용
   const STAT_POS = ['C', '1B', '2B', '3B', 'SS', 'OF', 'SP', 'RP', 'CL'];
   const statOK = () => LB_ON && !LOCALHOST;
@@ -1306,7 +1311,7 @@
     const recs = S ? `<div class="seg" style="margin-bottom:8px">${[['bat', '타자'], ['pit', '투수']].map(([k, t]) => `<button class="${kind === k ? 'on' : ''}" data-act="reckind" data-v="${k}">${t} 기록실</button>`).join('')}</div>${recTable(st, S, kind, S[kind], sortKey, { qualify: true, limit: 20, rank: true, team: true, act: 'recsort' })}` : '<div class="muted small">기록 없음</div>';
     const teamPanel = App.lgTeam && L.teams.some(t => t.id === App.lgTeam) ? teamRoster(st, L, App.lgTeam) : '';
     return `${pick}
-      <div class="panel"><h3>${yr} ${esc(cfg.name)} 순위</h3>${standingsHTML(st, L, cfg)}<div class="tiny muted" style="margin-top:4px">구단을 누르면 소속 선수 기록이 열린다</div><div class="small" style="margin-top:10px">${post}</div></div>
+      <div class="panel"><h3>${yr} ${esc(cfg.name)} 순위</h3>${standingsHTML(st, L, cfg)}<div class="tiny muted" style="margin-top:4px">구단을 누르면 소속 선수 기록이 열린다</div><div class="small" style="margin-top:10px">${post}</div>${L.dynNote ? `<div class="small" style="margin-top:6px">👑 ${esc(L.dynNote)}</div>` : ''}</div>
       ${teamPanel}
       <div class="panel"><h3>기록실 TOP 20</h3>${recs}</div>
       ${L.awards ? `<div class="panel"><h3>시상</h3>${awardsHTML(st, L.awards)}</div>` : ''}`;
@@ -1407,9 +1412,9 @@
   // 75차: 반응 — 팬 반응 · 스카우팅 리포트 · 구단 내 평판 (예전 저장은 팬 반응만)
   function reactPanel(res) {
     const R = res.react, fan = (R && R.fan) || res.news || [];
-    if (!fan.length && !R) return '';
+    if (!fan.length && !R && !res.lgNote) return '';
     const sec = (t, a, by) => a && a.length ? `<div class="react-sec"><div class="react-h">${t}${by ? ` <span class="tiny muted">${esc(by)}</span>` : ''}</div>${a.map(n => `<div class="news">${esc(n)}</div>`).join('')}</div>` : '';
-    return `<div class="panel reveal"><h3>반응</h3>${sec('📣 팬 반응', fan)}${R ? sec('📋 스카우팅 리포트', R.scout, R.scoutBy) + sec('🏟️ 구단 내 평판', R.club) : ''}</div>`;
+    return `<div class="panel reveal"><h3>반응</h3>${res.lgNote ? sec('📰 리그 소식', [res.lgNote]) : ''}${sec('📣 팬 반응', fan)}${R ? sec('📋 스카우팅 리포트', R.scout, R.scoutBy) + sec('🏟️ 구단 내 평판', R.club) : ''}</div>`;
   }
 
   // ================================================================
@@ -2471,7 +2476,7 @@
     return false;
   }
   // 확장 모드(modes-ui.js)가 쓰는 공용 도구
-  window.GG = { App, store, $modal, render, save, armed, drawAvatar, TEAMCOLOR, cardData, standingsHTML, recTable, teamRoster, awardsHTML, barsHTML, cardBg };
+  window.GG = { App, store, $modal, render, save, armed, drawAvatar, TEAMCOLOR, cardData, standingsHTML, recTable, teamRoster, awardsHTML, barsHTML, cardBg, lbFetch, sbAuth, LB_ON, LOCALHOST };   // lbFetch·LB_ON·LOCALHOST: 단장모드 온라인 서버용
   document.addEventListener('click', e => {
     const el = e.target.closest('[data-act]');
     if (!el) return;

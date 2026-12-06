@@ -133,6 +133,9 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
     //   지난 시즌 승률이 5할에서 먼 만큼 다음 시즌에 되돌린다(teamParity: 승률 차이 × 이 값만큼 반대로)
     // 76차: 초반 4년 KT 독주(1위 41%) 완화 — 시작 승률을 5할 쪽으로 teamStart만큼만 반영, 변동 폭도 키움
     teamInit: 0.05, teamSwing2: 0.06, teamParity: 0.4, teamStart: 0.55, rosterSpread: 0.6,
+    teamTier: 0.13,
+    // 77차: 왕조 — 커리어(KBO)마다 한 번, 시즌마다 p 확률로 한 구단이 len년 동안 boost만큼 강해진다. 그동안 되돌림(teamParity)은 parity배만
+    dyn: { p: 0.011, boost: 0.12, len: [4, 6], parity: 0.1, swing: 0.2, post: 1, tierW: 5 },   // swing: 왕조 기간 기세 흔들림 배수, post: 가을야구에서 boost의 이 비율만큼 승률 가산   // 76차: 해마다 구단 색깔(data 승률 - 5할) × 이 값만큼 더한다 — 선수단이 바뀌어도 상위·중위·하위권 경향 유지
     // 75차: 투수는 노화 하락 폭을 조금 더 크게 (투수 능력치에만 곱한다)
     pitAging: 1.12,
     // 75차: 윈터캠프 — 프로 시즌 전 한 번. 성공하면 고른 능력치 화면 +1 (plus2 확률로 +2), 실패하면 변화 없음
@@ -1049,7 +1052,7 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
     lg.standings = stand;
     // 64차: 구단 보정은 반씩 줄이되, 해마다 새 기세(±teamSwing)를 더한다 — 첫 팀이 강팀/약팀이면 끝까지 가던 쏠림 완화
     // 75차: 기세를 더 크게 + 지난 시즌 승률이 5할에서 먼 만큼 되돌림 (강팀 독주·약팀 고착 완화)
-    for (const t of lg.teams) { const s = stand.find(x => x.id === t.id); t.adj = (t.adj || 0) * BAL.adjDecay + R.gauss() * BAL.teamSwing2 - (s ? s.pct - 0.5 : 0) * BAL.teamParity; }
+    for (const t of lg.teams) { const s = stand.find(x => x.id === t.id); const dynT = lg.dyn && lg.dyn.id === t.id; t.adj = (t.adj || 0) * BAL.adjDecay + R.gauss() * BAL.teamSwing2 * (dynT ? BAL.dyn.swing : 1) - (s ? s.pct - 0.5 : 0) * BAL.teamParity * (dynT ? BAL.dyn.parity : 1) + (((DATA.teams.find(x => x.id === t.id) || {}).win || 0.5) - 0.5) * BAL.teamTier; }
     const wpOf = id => stand.find(s => s.id === id).pct;
     const winsOf = id => stand.find(s => s.id === id).wins;
     // 승·패·세이브·홀드
@@ -1057,6 +1060,7 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
     if (pro && mine.season.pit1 && mine.season.pit1.outs) pitDecisions(mine.season.pit1, mine.pacc, wpOf(me.team), winsOf(me.team), lg.lgERA);
     // 포스트시즌
     const post = postseason(st, stand, pro ? mine : null, cfg);
+    if (cfg.id === 'KBO') { dynTick(st, lg, post); if (pro && lg.dynNote) res.lgNote = lg.dynNote; }
     // 수상·기록
     const entries = lines.map(p => ({ id: p.id, name: p.name, team: p.team, pos: p.pos, age: p.age, ovr: Math.round(ovrAt(p.r, p.pos)), foreign: p.foreign, bat: p.season.bat, pit: p.season.pit, war: p.season.war, rookie: st.year - p.debut <= 1, def: p.season.bat ? defLine(p.r, p.pos, Math.min(cfg.games, p.season.bat.G || Math.round(p.season.bat.PA / 4.1)), R) : null }));
     if (pro && ((mine.season.bat1 && mine.season.bat1.PA) || (mine.season.pit1 && mine.season.pit1.outs))) {
@@ -1083,11 +1087,32 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
     GF = 1;
     return { standings: stand, post, cid: cfg.id };
   }
+  // 77차: 왕조 — 연속 우승 기록, 왕조 진행·시작, 리그 소식 한 줄 (lg.dynNote)
+  function dynTick(st, lg, post) {
+    const D = BAL.dyn, champ = post && post.champion;
+    lg.ksRun = lg.ksRun && lg.ksRun.id === champ ? { id: champ, n: lg.ksRun.n + 1 } : { id: champ, n: 1 };
+    let note = null;
+    if (lg.dyn) {
+      lg.dyn.y++;
+      if (lg.dyn.y >= lg.dyn.len) lg.dyn = null;
+      else lg.dyn.b = D.boost * (lg.dyn.len - lg.dyn.y >= 2 ? 1 : 0.5);   // 마지막 해는 절반
+    } else if (!lg.dynUsed && R.chance(D.p)) {
+      const ws = lg.teams.map(t => Math.max(0.2, 1 + (((DATA.teams.find(x => x.id === t.id) || {}).win || 0.5) - 0.5) * D.tierW));
+      let r = R() * ws.reduce((a, b) => a + b, 0), i = 0;
+      while (i < ws.length - 1 && (r -= ws[i]) > 0) i++;
+      const t = lg.teams[i];
+      lg.dyn = { id: t.id, y: 0, len: R.int(D.len[0], D.len[1]), b: D.boost, from: st.year + 1 };
+      lg.dynUsed = st.year + 1; t.adj = Math.max(t.adj || 0, 0);
+      note = `${t.name}, 겨울 대형 보강으로 다음 시즌 압도적인 우승 후보로 떠올랐다.`;
+    }
+    if (champ && lg.ksRun.n >= 3) note = `${teamName(st, champ)}, ${lg.ksRun.n}년 연속 우승! 왕조 시대가 열렸다.`;
+    lg.dynNote = note;
+  }
   // 승리 기여 합 → 승률·순위 (양대 리그면 리그별 순위도)
   function makeStandings(L, tw, cfg) {
     const G = cfg.games;
     const avgW = Object.values(tw).reduce((a, b) => a + b, 0) / L.teams.length;
-    const ps = L.teams.map(t => ({ t, p: clamp(0.5 + (tw[t.id] - avgW) / G * BAL.teamCompress + (t.adj || 0) + R.gauss() * BAL.teamNoise, 0.28, 0.72) }));
+    const ps = L.teams.map(t => ({ t, p: clamp(0.5 + (tw[t.id] - avgW) / G * BAL.teamCompress + (t.adj || 0) + (L.dyn && L.dyn.id === t.id ? L.dyn.b : 0) + R.gauss() * BAL.teamNoise, 0.28, 0.72) }));
     const mean = ps.reduce((a, x) => a + x.p, 0) / ps.length;
     ps.forEach(x => { x.p -= mean - 0.5; x.wins = Math.round(x.p * G); x.losses = G - x.wins; x.pct = x.wins / G; });
     ps.sort((a, b) => b.wins - a.wins);
@@ -1388,7 +1413,8 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
   function postseason(st, stand, mine, cfgIn) {
     const me = st.me;
     const cfg = cfgIn || LCFG.KBO;
-    const str = id => stand.find(s => s.id === id).pct;
+    const dynL = cfg.id === 'KBO' && st.lg.dyn;   // 77차: 왕조 구단은 가을야구에서도 조금 더 강하다
+    const str = id => stand.find(s => s.id === id).pct + (dynL && dynL.id === id ? dynL.b * BAL.dyn.post : 0);
     const played = {};
     stand.forEach(s => { played[s.id] = 0; });
     const log = [];

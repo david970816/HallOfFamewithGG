@@ -389,7 +389,7 @@ const Modes = (function () {
           fixDefense(def, inn); maybeChange(def, inn, true);
           outs = 0; let runs = 0;
           base = [null, null, null]; let errInn = false;
-          say(`${inn}회${half ? '말' : '초'} — ${sides[off].tid} 공격 · 투수 ${nm(cur[def].p)}`, { kind: 'inn' });
+          say(`${inn}회${half ? '말' : '초'} — ${sides[off].name || sides[off].tid} 공격 · 투수 ${nm(cur[def].p)}`, { kind: 'inn' });
           if (def === mine && inn >= 7 && Math.abs(score[0] - score[1]) <= 2) alert('close' + inn + half, `${inn}회${half ? '말' : '초'} 접전 수비 — 투수 교체할까?`);
           yield v;
           while (outs < 3) {
@@ -500,9 +500,10 @@ const Modes = (function () {
                 }
               }
             }
-            pl.NP = (pl.NP || 0) + Math.max(1, Math.round(pitchesFor(kind, R) * (TM && TM.np || 1)));
+            const npa = Math.max(1, Math.round(pitchesFor(kind, R) * (TM && TM.np || 1)));   // 이 타석 투구 수 (관전 하이라이트에서 공 하나하나 보여 줄 때도 쓴다)
+            pl.NP = (pl.NP || 0) + npa;
             if (scored) { score[off] += scored; runs += scored; pl.R += scored; if (errInn && !errPlay) pl.UE = (pl.UE || 0) + scored; leadCheck(prevLeader); }
-            say(txt, { kind: kind === 'HR' ? 'hr' : scored ? 'run' : kind === 'K' ? 'k' : 'pa', t: off, pa: { a: an, before, after: base.slice(), b: bx.p.id, sc: scIds, outs } });   // pa: 관전 애니메이션용
+            say(txt, { kind: kind === 'HR' ? 'hr' : scored ? 'run' : kind === 'K' ? 'k' : 'pa', t: off, pa: { a: an, before, after: base.slice(), b: bx.p.id, sc: scIds, outs, np: npa } });   // pa: 관전 애니메이션용
             if (scored && half === 1 && inn >= 9 && score[1] > score[0]) { walkoff = true; say('끝내기!', { kind: 'end' }); yield v; break; }
             yield v;
           }
@@ -771,13 +772,15 @@ const Modes = (function () {
     const mine = teams.find(t => t.id === o.slot);
     const club = { name: o.name || mine.name, emblem: o.emblem || '⚾', color: o.color || mine.color, from: mine.name };
     mine.name = club.name; mine.color = club.color; mine.mine = true;
-    if (o.online) userClubs(seed, teams, players, o.slot);
-    const lg = { v: 1, mode: o.online ? 'online' : 'league', seed, my: o.slot, club, year: o.year || 2027, season: 1, teams, players, cards: {}, lineup: null, lineups: {}, hist: [], cardRec: {}, ageV: 1 };
+    if (o.online && !o.real && !o.ol) userClubs(seed, teams, players, o.slot);   // real: 실제 유저 온라인 랭킹전 (다른 9팀은 연습 상대로만) · ol: 온라인 리그전 (다른 9팀은 서버에서 받은 유저 구단)
+    const lg = { v: 1, mode: o.ol ? 'onleague' : o.online ? 'online' : 'league', seed, my: o.slot, club, year: o.year || 2027, season: 1, teams, players, cards: {}, lineup: null, lineups: {}, hist: [], cardRec: {}, ageV: 1 };
     for (const t of teams) lg.lineups[t.id] = autoLineup(t.roster.map(id => players[id]));
     signCards(lg, o.vault || { cards: [] });   // 70차: 내 구단 = 원래 구단 선수(이름 바꿈). 보관함 카드는 라인업에 넣을 때 나이를 골라 들어온다
     lg.lineup = myAutoLineup(myPool(lg), bpN(lg));
     lg.aiV = 2;   // 컴퓨터 구단은 처음부터 능력치를 올려 만든다 (makeRosters)
     startLeagueSeason(lg); mgrGoal(lg);
+    if (o.real && !o.ol) onInit(lg, o.day || onDayKey());
+    if (o.real || o.ol) { lg.reg = { day: o.day || onDayKey(), n: 0, first: true }; regSet(lg, lg.reg.day, true); }   // 처음 라인업은 자동 등록 (등록 횟수 안 씀)
     return lg;
   }
   function startLeagueSeason(lg) {
@@ -788,7 +791,7 @@ const Modes = (function () {
       rot: Object.fromEntries(ids.map(id => [id, 0])), pUse: {}, post: null, champion: null, phase: 'reg', pre: 0,   // 75차: pre = 개막 전 비시즌 달 (0 = 1월, 1 = 2월, 2 = 개막 준비 끝)
     };
   }
-  function lgPlayer(lg, id) { return lg.players[id] || lg.cards[id] || (lg.gone && lg.gone[id]); }
+  function lgPlayer(lg, id) { return lg.players[id] || lg.cards[id] || (lg.gone && lg.gone[id]) || (id && id[0] === 'o' && id[1] === ':' && lg.on && lg.on.ser ? oppPlayers(lg.on.ser.snap)[id.slice(2)] : undefined); }   // o: = 온라인 상대 유저 구단 선수 (시리즈 중에만)
   // 내 구단 선수 풀: 보관함 카드 + 보관함으로 못 채운 라인업 자리의 생성 선수(모든 능력치 65)
   function myPool(lg) { return lg.teams.find(t => t.id === lg.my).roster.map(id => lg.players[id]).filter(p => p && !inFarm(lg, p.id)).concat(Object.values(lg.cards).filter(p => !inFarm(lg, p.id))); }   // 2군 선수는 1군 경기에 못 나온다
   // 라인업 자리 수: 야수 9(지명타자 포함) · 선발 5 · 불펜 5 · 마무리 1 (보관함에는 불펜 6·마무리 2까지 두고 그중에서 고른다)
@@ -931,10 +934,14 @@ const Modes = (function () {
     const c = (vault.cards || []).find(x => x.id === cardId);
     if (!c || c.filler || !cardUsable(c, lg) || !canSign(lg)) return null;
     const p = cardPlayer(c); if (lg.cards[p.id]) return lg.cards[p.id];
+    if (lg.on && actLeft(lg) <= 0) return null;   // 랭킹전: 하루 새 카드 투입 5장
     lg.cards[p.id] = newLife(p, c, age);
+    if (lg.on) { const d = onDayKey(); if (!lg.on.act || lg.on.act.day !== d) lg.on.act = { day: d, n: 0 }; lg.on.act.n++; }
     fixNums(lg); syncMyRoster(lg);
     return lg.cards[p.id];
   }
+  // 랭킹전 하루 새 카드 투입 제한 (2026-12-06 결정: 5장). 은퇴 뒤 다시 넣는 것도 센다. 시즌 초기화로 나이가 돌아가는 건 안 센다
+  const actLeft = lg => { const A = lg.on && lg.on.act; return Math.max(0, MB.online.actMax - (A && A.day === onDayKey() ? A.n : 0)); };
   // 시작 나이별 미리 보기 (그 나이로 넣으면 시작 OVR)
   function startPreview(c, age) { const p = newLife(cardPlayer(c), c, age); return { ovr: p.ovr, age: p.age, pa: p.pa }; }
   // 아직 리그에 안 넣은 보관함 카드 (라인업 선택 창에 '새로 투입'으로 보인다)
@@ -980,7 +987,7 @@ const Modes = (function () {
   //   은퇴(43세 또는 35세 이후 전성기보다 OVR 20 이상 떨어짐)하거나 리그를 초기화하면 사용 1회. 3회 다 쓰면 더는 못 쓴다 (명예의 전당 또는 방출)
   // ================================================================
   MB.age = { grow: 1.5, back: 4, young: 5, defPrime: 28, retire: 43, dropAge: 35, drop: 20, lives: 3, hof: 10, hold: 4, speed: 0.5 };   // hold: 전성기 뒤 능력치 유지 해 수 · speed: 노화 속도 (원작 대비)
-  const modeKey = lg => lg.mode === 'online' ? 'on' : 'lg';
+  const modeKey = lg => lg.mode === 'online' ? 'on' : lg.mode === 'onleague' ? 'ol' : 'lg';   // on: 온라인 랭킹전 · ol: 온라인 리그전
   // 70차: 전성기 나이는 26~30세 안으로 (예전에 저장한 카드도 같이)
   MB.age.primeMin = 26; MB.age.primeMax = 30; MB.age.startMin = 20; MB.age.startMax = 30;
   const primeAgeOf = c => clamp(c.primeAge || MB.age.defPrime, MB.age.primeMin, MB.age.primeMax);
@@ -988,8 +995,10 @@ const Modes = (function () {
   function startAgeOf(c, age) { return clamp(Math.round(age || MB.age.startMin), MB.age.startMin, MB.age.startMax); }
   const usesOf = c => c.uses || 0, livesLeft = c => Math.max(0, MB.age.lives - usesOf(c));
   // 사용 횟수 제한(3번)은 온라인만. 리그모드는 몇 번이든 다시 쓸 수 있다 (uses는 온라인에서만 센다)
-  const limited = lg => modeKey(lg) === 'on';
-  const cardUsable = (c, lg) => c.filler || ((!limited(lg) || livesLeft(c) > 0) && !(c.rest && c.rest[modeKey(lg)]));
+  const limited = lg => modeKey(lg) === 'ol';   // 카드 사용 횟수는 온라인 리그전만 (2026-12-06: 랭킹전은 시즌마다 나이가 처음으로 돌아가니 횟수 제한 없음)
+  // 은퇴해 쉬는 중: 리그·리그전은 true(다시 쓰기 누를 때까지), 랭킹전은 다시 넣을 수 있는 시각(ms) — 은퇴 뒤 하루 (2026-12-06 결정)
+  const restOf = (c, m) => { const v = c.rest && c.rest[m]; return typeof v === 'number' ? (Date.now() < v ? v : 0) : !!v; };
+  const cardUsable = (c, lg) => c.filler || ((!limited(lg) || livesLeft(c) > 0) && !restOf(c, modeKey(lg)));
   function ageKeys(p) { return p.role === 'TW' ? S.ALL : S.mainKeys({ role: isPitcher(p) ? 'P' : 'B' }); }
   // 72차: 리그에 넣을 때 고른 나이부터 새로 시뮬레이션 — 카드와 같은 건 최고 OVR(능력치 상한).
   //   성장: 원작 전성기 나이(계산에만 쓴다, 26~30세)에 맞춰 남은 차이를 나눠 채운다 → 주전으로 꾸준히 뛰면 그 나이 전후로 최고 OVR에 닿는다.
@@ -1004,7 +1013,7 @@ const Modes = (function () {
   function newLife(p, c, startAge) {
     const age = startAgeOf(c, startAge), life = usesOf(c) + 1 + (c.bank || []).length, pa = primeAgeOf(c);
     const R = makeRng(hash(`life|${c.id}|${life}|${age}`));
-    p.age = age; p.pa = pa; p.baseR = Object.assign({}, c.r); p.life = usesOf(c) + 1; p.aging = c.aging || 'std'; p.growth = c.growth || 'std';
+    p.age = age; p.age0 = age; p.pa = pa; p.baseR = Object.assign({}, c.r); p.life = usesOf(c) + 1; p.aging = c.aging || 'std'; p.growth = c.growth || 'std';
     const n = Math.min(MB.age.maxDef, Math.max(0, pa - age)), tk = p.growth === 'early' ? 0.85 : p.growth === 'late' ? 1.15 : 1;
     if (n > 0) for (const k of ageKeys(p)) p.r[k] = Math.max(20, Math.round((c.r[k] - MB.age.grow * n * tk * (0.9 + R() * 0.2)) * 10) / 10);
     p.agNat = Math.max(pa + 1, age + 1, agingStartRoll(p, R)); p.reachAge = null;
@@ -1032,13 +1041,13 @@ const Modes = (function () {
     return p.reachAge != null ? Math.max(p.pa + 1, Math.min(p.agNat, p.reachAge + MB.age.reachHold)) : p.agNat;
   }
   // 한 해 나이 먹기 (새 시즌 시작 때). 반환: 은퇴하면 true
-  function ageOne(lg, p) {
-    const R = makeRng(hash(`${lg.seed}|age|${lg.season}|${p.id}`));
+  function ageOne(lg, p, o) {   // o: 랭킹전 시리즈마다 나이 먹기 { salt, f } (f = 출전 배수)
+    const R = makeRng(hash(`${lg.seed}|age|${lg.season}|${p.id}${o ? "|" + o.salt : ""}`));
     p.age++;
     const keys = ageKeys(p), start = agStartOf(p);
     if (p.age < start) {
       if (!reached(p)) {   // 성장
-        const f = playF(lg, p), g = p.growth || 'std', a = p.age, left = Math.max(1, p.pa - a + 1);
+        const f = o ? o.f : playF(lg, p), g = p.growth || 'std', a = p.age, left = Math.max(1, p.pa - a + 1);
         const tk = g === 'early' ? (a <= 23 ? 1.3 : 0.8) : g === 'late' ? (a <= 24 ? 0.75 : 1.3) : 1;
         for (const k of keys) {
           const gap = p.baseR[k] - p.r[k]; if (gap <= 0) continue;
@@ -1087,14 +1096,14 @@ const Modes = (function () {
   // 은퇴 처리 (나이로 자동 · 감독이 직접). 기록을 옮기고 이 모드에서 쉬게, 은퇴 선수 명단(영구결번 후보)에 올린다
   function retireOne(lg, c, p, manual) {
     const id = 'v:' + c.id;
-    bankRec(lg, c, manual);   // 시즌 도중 직접 은퇴시키면 진행 중 기록도 옮긴다
+    bankRec(lg, c, manual || !!lg.on);   // 시즌 도중 직접 은퇴시키면 진행 중 기록도 옮긴다
     if (limited(lg)) c.uses = usesOf(c) + 1;
-    (c.rest || (c.rest = {}))[modeKey(lg)] = true;
+    (c.rest || (c.rest = {}))[modeKey(lg)] = lg.on ? Date.now() + MB.online.restMs : true;   // 랭킹전: 하루 뒤 다시 넣을 수 있다
     if (lg.farm) lg.farm = lg.farm.filter(x => x !== id);
     const C = lg.clubRec && lg.clubRec.car[id], s = lg.cur.stats && lg.cur.stats[id];
-    const e = { id, card: c.id, name: p.name, num: p.num, pos: p.pos, age: p.age, year: manual ? lg.cur.year : lg.year - 1, from: C ? C.from : (s ? lg.cur.year : null), av: c.avatar, color: c.color, manual: manual || undefined };
+    const e = { id, card: c.id, name: p.name, num: p.num, pos: p.pos, age: p.age, year: manual || lg.on ? lg.cur.year : lg.year - 1, from: C ? C.from : (s ? lg.cur.year : null), av: c.avatar, color: c.color, manual: manual || undefined };
     const R = lg.retired || (lg.retired = []); R.push(e); if (R.length > 40) R.splice(0, R.length - 40);
-    (lg.cur.news || (lg.cur.news = [])).push({ d: manual ? Math.max(0, lg.cur.day - 1) : -1, k: 'retire', txt: `[${lg.club.name}] ${p.name} ${p.age}세로 ${manual ? '현역 은퇴 선언' : '은퇴'}${limited(lg) ? ` — 사용 ${c.uses}/${MB.age.lives}` : ' — 보관함에서 다시 쓸 수 있다'}`, t: lg.my, pid: id });
+    (lg.cur.news || (lg.cur.news = [])).push({ d: manual || lg.on ? Math.max(0, lg.cur.day - 1) : -1, k: 'retire', txt: `[${lg.club.name}] ${p.name} ${p.age}세로 ${manual ? '현역 은퇴 선언' : '은퇴'}${limited(lg) ? ` — 사용 ${c.uses}/${MB.age.lives}` : lg.on ? ' — 하루 쉬고 다시 넣을 수 있다' : ' — 보관함에서 다시 쓸 수 있다'}`, t: lg.my, pid: id });
     return e;
   }
   // 71차: 원래 구단 선수 은퇴 — 같은 포지션 신인이 그 자리(원래 구단 선수 칸)를 이어받는다
@@ -1190,7 +1199,7 @@ const Modes = (function () {
   function hofTotals(c) {
     const b = {}, p = {}, add = (a, x) => { if (x) for (const k in x) if (typeof x[k] === 'number') a[k] = (a[k] || 0) + x[k]; };
     let seasons = 0, champ = 0; const titles = [], clubs = new Set();
-    for (const L of c.bank || []) { clubs.add(`${L.mode === 'on' ? '온라인' : '리그'} ${L.club}`); for (const s of L.seasons) { seasons++; add(b, s.b); add(p, s.p); add(b, s.pb); add(p, s.pp); if (s.champ) champ++; (s.titles || []).forEach(t => titles.push(`${s.year} ${t}`)); } }
+    for (const L of c.bank || []) { clubs.add(`${L.mode === 'on' ? '온라인 랭킹전' : L.mode === 'ol' ? '온라인 리그전' : '리그'} ${L.club}`); for (const s of L.seasons) { seasons++; add(b, s.b); add(p, s.p); add(b, s.pb); add(p, s.pp); if (s.champ) champ++; (s.titles || []).forEach(t => titles.push(`${s.year} ${t}`)); } }
     return { b, p, seasons, champ, titles, clubs: [...clubs], lives: (c.bank || []).length };
   }
   // 투수 체력(0~100): 던지면 아웃 수만큼 떨어지고(체력 능력치가 높으면 덜), 하루 지날 때마다 기초 회복 + 체력 능력치 비례 회복
@@ -1217,7 +1226,7 @@ const Modes = (function () {
   // 부상 중인가 (inj[id] = 복귀하는 경기일)
   const isHurt = (lg, id, day) => !!(lg.cur.inj && lg.cur.inj[id] > day);
   function lineupSide(lg, tid, lu, dayKey, opt) {
-    const P = id => lgPlayer(lg, id), ok = p => p && !isHurt(lg, p.id, dayKey);
+    const P = id => lgPlayer(lg, id), ok = p => p && !isHurt(lg, p.id, dayKey) && !(tid === lg.my && lg.regLu && (inFarm(lg, p.id) || !(lg.players[p.id] || lg.cards[p.id])));   // 등록 라인업: 그 뒤 2군에 내려가거나 빠진 선수는 경기 때 바꾼다
     const team = lg.teams.find(x => x.id === tid);
     const pool = tid === lg.my ? myPool(lg) : team.roster.map(P).filter(Boolean);
     // 타순: 부상 선수는 그 자리 대신 — 후보 중 제 포지션 → 없으면 아무 타자 (포지션 감점)
@@ -1348,7 +1357,7 @@ const Modes = (function () {
     const C = MB.cond, cond = lg.cur.cond || (lg.cur.cond = {});
     for (const tid in box.p) for (const row of box.p[tid]) { const p = lgPlayer(lg, row[0]); if (!p) continue; const sta = p.r.sta || 50; cond[p.id] = [Math.max(0, Math.round(condOf(lg, p, dayKey) - (C.use + (row[11] != null ? row[11] * C.perPitch : row[1] * C.perOut) * (1.25 - sta / 200)))), dayKey]; }   // 체력 소모는 투구 수 기준 (예전 박스는 아웃 수)
   }
-  function lgLineupOf(lg, tid) { return tid === lg.my ? lg.lineup : lg.lineups[tid]; }
+  function lgLineupOf(lg, tid) { return tid === lg.my ? (lg.regLu || lg.lineup) : lg.lineups[tid]; }   // 온라인: 내 경기는 등록한 라인업으로
   // 75차: 개막 전 1월·2월 (비시즌 — 영입·라인업 등록 기간). 예전 저장(pre 없음)은 바로 개막 준비 끝으로 본다
   function inPre(lg) { const c = lg && lg.cur; return !!c && c.phase === 'reg' && c.day === 0 && c.pre != null && c.pre < 2; }
   function preNext(lg) { if (!inPre(lg)) return false; lg.cur.pre++; return true; }
@@ -1370,7 +1379,7 @@ const Modes = (function () {
   }
   // 내 라인업(선발 9·로테이션·불펜·마무리·후보)에 든 부상 선수 — 있으면 교체하기 전에는 경기를 돌리지 않는다
   function myHurt(lg) {
-    const lu = lg.lineup; if (!lu || !lg.cur) return [];
+    const lu = lg.lineup; if (!lu || !lg.cur || lg.regLu) return [];   // 온라인(등록 라인업)은 다친 선수를 경기 때 자동으로 바꾼다
     const d = nowDay(lg), ids = [].concat(lu.bat.map(x => x.id), lu.sp || [], [lu.CL, lu.CL2], lu.SU || [], lu.MR || [], lu.BN || []).filter(Boolean);
     return ids.filter((id, i) => ids.indexOf(id) === i && isHurt(lg, id, d)).map(id => { const p = lgPlayer(lg, id); return { id, name: p ? p.name : id, left: lg.cur.inj[id] - d }; });
   }
@@ -1579,7 +1588,7 @@ const Modes = (function () {
   //   우리 2군 경기만 실제로 돌리고 (기록은 우리 카드만 남긴다) 다른 2군끼리는 결과만
   // ================================================================
   MB.fut = { cap: 10, base: 42, w: 0.9 };   // cap: 2군 인원 · base: 퓨처스 생성 선수 능력(내부, 1군 주전 ≈54) · w: 퓨처스 출전을 성장에 얼마나 쳐주나
-  const farmOn = lg => modeKey(lg) === 'lg';
+  const farmOn = lg => modeKey(lg) !== 'on';   // 2군·퓨처스: 리그모드·온라인 리그전
   const farmOf = lg => lg.farm || (lg.farm = []);
   function inFarm(lg, id) { return !!(lg.farm && lg.farm.indexOf(id) >= 0); }
   // 1군 ↔ 2군. 1군에 그 포지션 선수가 모자라게 되면 (선발 5 · 불펜 3 · 나머지 1) 이 리그 전용 생성 선수가 1군을 채운다 (vault를 주면 바로)
@@ -1860,7 +1869,470 @@ const Modes = (function () {
     return seasonSummary({ stats: cur.stats, stand, games: MB.league.games, played: me.w + me.l + me.t, year: cur.year, seed: lg.seed + ':' + cur.season, playerOf: id => lgPlayer(lg, id), mine, final });
   }
 
+  // ================================================================
+  // 온라인모드 — 실제 유저 구단 (2026-12-05 사용자 결정)
+  //   온라인 시즌 = 하루 (한국 시간 자정에 바뀐다: 점수·순위 초기화, 그날 뛰었으면 내 선수는 한 살 먹는다)
+  //   '갱신' 한 번 = 점수 비슷한 유저 구단 하나와 3경기 시리즈 → 결과로 점수가 오르내린다
+  //   하루 무료 3번, 그 뒤는 코인으로 (코인은 시리즈를 치르면 쌓인다)
+  //   상대는 그 유저가 마지막으로 올린 라인업 사진(snap)으로 뛴다 — 접속하지 않아도 되고, 바뀌는 건 내 점수뿐
+  //   서버에 상대가 없으면 '연습 상대(AI)' — 컴퓨터 구단 로스터
+  // ================================================================
+  Object.assign(MB.online, { free: 3, cost: 3, coin0: 6, coinW: 2, coinL: 1, pts0: 1000, win: 20, sweep: 10, lose: -10, swept: -10, diffK: 25, diffMax: 10, games: 3, recent: 5 });
+  // 랭킹전 시즌: 5일 (2026-12-05 결정). 2026-12-05부터 5일씩 끊는다 — 시즌 이름 = 시작 날짜. 무료 갱신은 날마다 다시 3번
+  // 2026-12-06 결정: 정식 시즌은 2026-12-07(출시일)부터 5일씩, 이름은 "시작한 달-그 달의 몇 번째 시즌" (12-1, 12-2 … 1-1). 그 전은 프리시즌 (예전 기준 12-05~12-06)
+  Object.assign(MB.online, { seasonDays: 5, epoch: '2026-12-16', epoch0: '2026-12-05', actMax: 5, restMs: 864e5 });   // actMax: 하루 새 카드 투입 · restMs: 은퇴 뒤 쉬는 시간 (2026-12-06 결정)
+    // 2026-12-07 결정(다시): 출시(12/7) 뒤 12/15까지는 프리시즌 하나로 묶고, 정식 시즌은 12/16부터 (12월: 12/16~20, 21~25, 26~31). 서버는 supabase-online4.sql로 긴 프리시즌 점수도 받는다
+  function onDayKey(t) { return new Date((t == null ? Date.now() : t) + 9 * 3600e3).toISOString().slice(0, 10); }   // 한국 시간 날짜 'YYYY-MM-DD'
+  const dayAdd = (key, n) => new Date(Date.parse(key + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+  // 2026-12-06 결정: 시즌은 매달 1일에 시작해서 5일씩. 달 끝에 하루 남으면 마지막 시즌을 6일로, 하루 모자라면 4일 시즌 (31일 달: 5·5·5·5·5·6, 29일 달: 5·5·5·5·5·4).
+  //   정식 시작 달(2026-12)만 12/16부터 (5·5·6). 28일 달(2월)은 마지막 3일 시즌 (사용자 확정)
+  const monthEnd = d => dayAdd(dayAdd(d.slice(0, 7) + '-01', 32).slice(0, 7) + '-01', -1);
+  function onMonthSeasons(day) {   // 그 날이 속한 달의 시즌 시작일 목록
+    const N = MB.online.seasonDays, E = MB.online.epoch, m1 = day.slice(0, 7) + '-01', st = E.slice(0, 7) === day.slice(0, 7) ? E : m1, end = monthEnd(day);
+    const n = Math.round((Date.parse(end + 'T00:00:00Z') - Date.parse(st + 'T00:00:00Z')) / 864e5) + 1, full = Math.floor(n / N), r = n % N;
+    const out = []; for (let k = 0; k < full; k++) out.push(dayAdd(st, k * N));
+    if (r >= 2 || !full) out.push(dayAdd(st, full * N));   // 하루만 남으면 마지막 시즌에 붙인다
+    return out;
+  }
+  function onSeasonKey(day) {
+    const E = MB.online.epoch;
+    if (day < E) return MB.online.epoch0;   // 정식 시즌 전은 프리시즌 하나 (12/5~12/15)
+    let s = null; for (const q of onMonthSeasons(day)) if (q <= day) s = q; return s;
+  }
+  const onSeasonLast = s => {   // 시즌 마지막 날
+    const E = MB.online.epoch;
+    if (s < E) return dayAdd(E, -1);
+    const ss = onMonthSeasons(s), i = ss.indexOf(s); return i >= 0 && i < ss.length - 1 ? dayAdd(ss[i + 1], -1) : monthEnd(s);
+  };
+  const onSeasonLen = s => Math.round((Date.parse(onSeasonLast(s) + 'T00:00:00Z') - Date.parse(s + 'T00:00:00Z')) / 864e5) + 1;
+  const onSeasonPrev = s => onSeasonKey(dayAdd(s, -1));
+  // 시즌 이름: "12-1" = 그 달의 첫 시즌. 정식 시작 전은 '프리시즌'
+  function onSeasonName(s) {
+    if (!s || s < MB.online.epoch) return '프리시즌';
+    return `${+s.slice(5, 7)}-${onMonthSeasons(s).indexOf(s) + 1}`;
+  }
+  function onInit(lg, day) {
+    const O = lg.on || (lg.on = { coins: MB.online.coin0, hist: [], recent: [] });
+    Object.assign(O, { season: onSeasonKey(day), day, pts: MB.online.pts0, used: 0, paid: 0, sw: 0, sl: 0, sd: 0, gw: 0, gl: 0, gt: 0, log: [], ser: null, last: null, dirty: true });
+    return O;
+  }
+  // 날이 바뀌면 무료 갱신 3번이 다시 생기고, 시즌(5일)이 바뀌면 새 시즌: 경기를 했으면 정리(카드 기록·나이 먹기·은퇴). 시리즈 도중이면 끝난 뒤에
+  function onRoll(lg, vault, key) {
+    const O = lg.on; if (!O) { onInit(lg, key); return null; }
+    if (O.ser) return null;
+    if (O.season === onSeasonKey(key)) {
+      if ((O.day || O.season) === key) return null;
+      O.day = key; O.used = 0; O.paid = 0;   // 같은 시즌의 새 날
+      return { daily: true };
+    }
+    const cur = lg.cur, played = O.sw + O.sl + O.sd > 0, old = O.season;
+    let gone = [];
+    if (played) {
+      O.hist.push({ season: old, days: onSeasonLen(old), pts: O.pts, sw: O.sw, sl: O.sl, sd: O.sd, gw: O.gw, gl: O.gl, gt: O.gt, rank: O.rank || null,
+        log: O.log.map(e => ({ name: e.name, emblem: e.emblem, bot: e.bot, ovr: e.ovr, w: e.w, l: e.l, t: e.t, d: e.d, pts: e.pts, gs: (e.gs || []).map(g => ({ r: g.r, my: g.my, op: g.op, h: g.h })) })) });   // 그날 시리즈·경기 기록도 남긴다
+      if (O.hist.length > 60) O.hist.splice(0, O.hist.length - 60);
+      for (const id in lg.cards) {
+        const s = cur.stats[id]; if (!s) continue;
+        const c = lg.cards[id], rec = lg.cardRec[id] || (lg.cardRec[id] = { name: c.name, pos: c.pos, seasons: [] });
+        rec.seasons.push({ season: cur.season, year: cur.year, b: s.b, p: s.p, titles: [], champ: false, on: old });
+      }
+      lg.season++; lg.year++;   // 2026-12-06: 나이는 시리즈마다 먹으니 여기선 안 먹는다 (원래 구단 선수·연습 상대도 그대로)
+      startLeagueSeason(lg);
+    }
+    gone = onRetire(lg, vault);
+    onAgeReset(lg, vault);   // 시즌이 바뀌면 나이는 모두 처음으로
+    onInit(lg, key); O.rank = null;
+    return { played, old, gone };
+  }
+  const r1 = r => { const o = {}; for (const k in r) o[k] = Math.round(r[k] * 10) / 10; return o; };
+  const snapP = p => ({ n: p.name, pos: p.pos, role: p.role, r: r1(p.r), b: p.bats || 'R', t: p.throws || 'R', num: p.num, cl: p.closer ? 1 : undefined, age: p.age });
+  function snapOvr(L, P) {
+    const v = [];
+    for (const b of L.bat) if (P[b.id]) v.push(dispOvr(P[b.id].r, b.slot));
+    for (const id of L.sp) if (P[id]) v.push(dispOvr(P[id].r, 'SP'));
+    if (P[L.CL]) v.push(dispOvr(P[L.CL].r, 'RP'));
+    return v.length ? Math.round(v.reduce((a, x) => a + x, 0) / v.length) : 0;
+  }
+  function snapOf(club, L, get) {
+    const P = {};
+    for (const id of [].concat(L.bat.map(b => b.id), L.sp, [L.CL, L.CL2], L.SU, L.MR, L.LR, L.BN)) { const p = id && get(id); if (p && !P[id]) P[id] = snapP(p); }
+    return { v: 1, club, lu: L, P, ovr: snapOvr(L, P) };
+  }
+  // 내 구단 라인업 사진 (서버에 올려 다른 유저의 상대가 된다)
+  function onSnap(lg) {
+    if (!lg.regLu) fillEmpty(lg);
+    const lu = lg.regLu || lg.lineup, f = a => (a || []).filter(Boolean);   // 온라인: 등록한 라인업
+    const L = { bat: lu.bat.map(b => ({ id: b.id, slot: b.slot })), sp: f(lu.sp).slice(0, 5), CL: lu.CL || null, CL2: lu.CL2 || null, SU: f(lu.SU), MR: f(lu.MR), LR: f(lu.LR).slice(0, 4), BN: f(lu.BN).slice(0, 5) };
+    return snapOf({ name: lg.club.name, emblem: lg.club.emblem, color: lg.club.color, uni: lg.club.uni || null }, L, id => lgPlayer(lg, id));
+  }
+  // 연습 상대 (AI): 서버에 맞는 유저 구단이 없을 때. 이 리그의 컴퓨터 구단 로스터로
+  function onBot(lg, salt) {   // 내 팀 OVR에 가까운 컴퓨터 구단 셋 중 하나
+    const R = makeRng(hash(`bot|${lg.seed}|${lg.on.season}|${salt}`)), my = onSnap(lg).ovr, nm = R.pick(USER_CLUBS);
+    const cand = lg.teams.filter(x => x.id !== lg.my).map(t => {
+      const pool = t.roster.map(id => lg.players[id]).filter(Boolean), lu = autoLineup(pool), inB = new Set(lu.bat.map(b => b.id));
+      const L = { bat: lu.bat, sp: lu.sp.slice(0, 5), CL: lu.CL, CL2: null, SU: lu.SU, MR: lu.MR.slice(0, 3), LR: lu.LR.slice(0, 4), BN: pool.filter(p => isBatter(p) && !inB.has(p.id)).slice(0, 5).map(p => p.id) };
+      return { t, snap: snapOf({ name: nm[0] + ' (AI)', emblem: '🤖', color: nm[1] }, L, id => lg.players[id]) };
+    }).sort((a, b) => Math.abs(a.snap.ovr - my) - Math.abs(b.snap.ovr - my));
+    const c = R.pick(cand.slice(0, 3));
+    return { uid: 'bot:' + c.t.id + ':' + salt, bot: true, pts: Math.max(0, lg.on.pts + R.int(-40, 40)), snap: c.snap };
+  }
+  // 서버에서 받은 사진 검사·정리 (남이 올린 데이터: 모양이 이상하면 null, 이름은 글자만, 능력치는 20~99)
+  function onClean(s) {
+    if (!s || typeof s !== 'object' || !s.lu || !Array.isArray(s.lu.bat) || s.lu.bat.length !== 9 || !s.P || typeof s.P !== 'object') return null;
+    const txt = (v, n) => String(v == null ? '' : v).replace(/[<>&"'`\\]/g, '').slice(0, n), col = v => /^#[0-9A-Fa-f]{6}$/.test(v || '') ? v : '#3d4a5c';
+    const P = {}, keys = S.ALL;
+    for (const id of Object.keys(s.P).slice(0, 40)) {
+      const q = s.P[id]; if (!q || typeof q !== 'object' || !q.r || typeof q.r !== 'object' || !/^[\w:.-]{1,40}$/.test(id)) continue;
+      const r = {}; for (const k of keys) r[k] = clamp(+q.r[k] || 20, 20, 99);
+      const pos = VAULT_POS.indexOf(q.pos) >= 0 ? q.pos : 'DH', role = ['B', 'P', 'TW'].indexOf(q.role) >= 0 ? q.role : (pos === 'SP' || pos === 'RP' || pos === 'CL' ? 'P' : 'B');
+      P[id] = { n: txt(q.n, 12) || '선수', pos, role, r, b: /^[LRS]$/.test(q.b) ? q.b : 'R', t: /^[LR]$/.test(q.t) ? q.t : 'R', num: clamp(+q.num || 0, 0, 99), cl: q.cl ? 1 : undefined, age: q.age ? clamp(+q.age, 15, 50) : undefined };
+    }
+    const ids = a => (Array.isArray(a) ? a : []).filter(id => typeof id === 'string' && P[id]).slice(0, 7), one = id => typeof id === 'string' && P[id] ? id : null;
+    const L = { bat: s.lu.bat.map((b, i) => ({ id: b && one(b.id), slot: b && BAT_POS.indexOf(b.slot) >= 0 ? b.slot : BAT_POS[i] })), sp: ids(s.lu.sp).slice(0, 5), CL: one(s.lu.CL), CL2: one(s.lu.CL2), SU: ids(s.lu.SU), MR: ids(s.lu.MR), LR: ids(s.lu.LR), BN: ids(s.lu.BN) };
+    const c = s.club || {};
+    return { v: 1, club: { name: txt(c.name, 12) || '유저 구단', emblem: txt(c.emblem, 4) || '⚾', color: col(c.color) }, lu: L, P, ovr: snapOvr(L, P) };
+  }
+  // 상대 선수 (사진 → 경기용 선수 객체). id 앞에 o: (내 선수 v: 와 안 겹치게)
+  const oppCache = new WeakMap();
+  function oppPlayers(snap) {
+    let m = oppCache.get(snap); if (m) return m;
+    m = {};
+    for (const id in snap.P) { const q = snap.P[id]; m[id] = { id: 'o:' + id, name: q.n, pos: q.pos, role: q.role, r: Object.assign({}, q.r), bats: q.b, throws: q.t, num: q.num, closer: !!q.cl, age: q.age, opp: true }; }
+    oppCache.set(snap, m); return m;
+  }
+  const OPP = 'OPP';
+  function oppSide(snap, gi) {   // 상대는 늘 쌩쌩하다 (체력·부상 없음). 선발은 1차전부터 1·2·3선발
+    const M = oppPlayers(snap), L = snap.lu, P = id => id ? M[id] : null;
+    const order = L.bat.map(x => ({ p: slotPlayer(P(x.id) || cardPlayer(fillerCard(x.slot, 9)), x.slot), slot: x.slot }));
+    const sps = L.sp.map(P).filter(Boolean), spP = sps.length ? sps[gi % sps.length] : cardPlayer(fillerCard('SP', 9));
+    const c1 = P(L.CL) || P(L.CL2), c2 = L.CL && L.CL2 ? P(L.CL2) : null, inO = new Set(order.map(x => x.p.id));
+    const pen = { CL: c1, SU: L.SU.map(P).filter(Boolean), MR: L.MR.map(P).filter(Boolean).concat(c2 ? [c2] : []), LR: (L.LR || []).map(P).filter(Boolean) };
+    return { tid: OPP, name: snap.club.name, order, sp: slotPlayer(spP, 'SP'), pen, can: () => true, bench: (L.BN || []).map(P).filter(p => p && !inO.has(p.id)).slice(0, 5) };
+  }
+  // 시리즈: 하루 무료 갱신 횟수 안에서만 (2026-12-06 결정: 코인으로 더 하기는 뺀다). opp: { uid, pts, snap, bot }
+  const onFreeLeft = lg => Math.max(0, MB.online.free - lg.on.used);
+  const onCanStart = lg => !lg.on.ser && onFreeLeft(lg) > 0;
+  function onStart(lg, opp) {
+    const O = lg.on, U = MB.online; if (O.ser || !opp || !opp.snap) return false;
+    if (O.used < U.free) O.used++; else return false;
+    const home = O.log.length % 2 === 0;   // 시리즈는 통째로 홈 3연전 또는 원정 3연전 (이번 시즌 첫 시리즈 홈, 그다음 원정 … 번갈아)
+    O.ser = { uid: opp.uid, bot: !!opp.bot, pts: opp.pts | 0, snap: opp.snap, gi: 0, res: [], ids: [], gs: [], home };
+    O.recent = (O.recent || []).filter(u => u !== opp.uid).concat([opp.uid]).slice(-U.recent);
+    O.last = null;
+    return true;
+  }
+  // 시리즈 다음 경기 (관전용: finish()로 마무리). 홈 시리즈면 세 경기 다 홈, 원정 시리즈면 다 원정 (예전 시리즈는 1·3차전 홈)
+  function onGameObj(lg) {
+    const O = lg.on, Z = O && O.ser; if (!Z || Z.gi >= MB.online.games) return null;
+    fillEmpty(lg);
+    const cur = lg.cur, d = cur.day, gi = Z.gi, home = Z.home == null ? gi !== 1 : !!Z.home, id = `O${lg.season}-${d + 1}`;
+    const me = lineupSide(lg, lg.my, lgLineupOf(lg, lg.my), d), op = oppSide(Z.snap, gi);
+    const g = createGame(id, cur.sseed, home ? op : me, home ? me : op, { mine: home ? 1 : 0 });
+    g.id = id; g.day = d; g.title = `온라인 시리즈 ${gi + 1}차전 · ${home ? '홈' : '원정'}`;
+    g.finish = () => {
+      if (g.closed) return; let r; g.v.ctl.auto = true;
+      if (!g.v.done) while (!(r = g.it.next()).done);
+      g.closed = true; onRecord(lg, g.v.box, d, id);
+    };
+    return g;
+  }
+  function onRecord(lg, box, d, id) {
+    const O = lg.on, Z = O.ser, cur = lg.cur, my = lg.my, M = oppPlayers(Z.snap);
+    box.day = d; box.on = 1; box.nm = {};   // 상대 선수 이름 (시리즈가 끝나면 사진이 없어져서 박스에 남긴다)
+    for (const k of ['b', 'p']) for (const row of (box[k][OPP] || [])) { const q = M[String(row[0]).slice(2)]; if (q) box.nm[row[0]] = q.name; }
+    box.opp = { name: Z.snap.club.name, color: Z.snap.club.color, emblem: Z.snap.club.emblem };
+    const bx = Object.assign({}, box, { b: { [my]: box.b[my] || [] }, p: { [my]: box.p[my] || [] } });   // 기록·체력·부상은 내 선수만
+    rollInjuries(lg, bx, d); if (bx.notes) box.notes = bx.notes;
+    addBox(cur.stats, bx); markUse(lg, bx, d);
+    cur.myBox[id] = box; cur.myGames.push(id);
+    const ks = Object.keys(cur.myBox); for (const k of ks.slice(0, Math.max(0, ks.length - 60))) delete cur.myBox[k];
+    cur.myGames = cur.myGames.slice(-30);
+    const w = box.win == null ? 0 : box.win === my ? 1 : -1;
+    const home = box.h === my, sc = box.sc || [0, 0];   // 경기별 결과 (박스스코어는 최근 30경기만 남아도 이건 남는다)
+    (Z.gs || (Z.gs = [])).push({ r: w, my: home ? sc[1] : sc[0], op: home ? sc[0] : sc[1], h: home ? 1 : 0, id });
+    Z.res.push(w); Z.ids.push(id); Z.gi++;
+    if (w > 0) O.gw++; else if (w < 0) O.gl++; else O.gt++;
+    cur.day++;
+    if (Z.gi >= MB.online.games) onEnd(lg);
+  }
+  // 점수: 시리즈 승 +20 (3전 전승 +10 더) · 패 −10 (3전 전패 −10 더) · 무승부 0, 승패가 갈리면 상대 점수가 높을수록 ±10까지 보정
+  function onDelta(myPts, opPts, w, l) {
+    const U = MB.online; if (w === l) return 0;
+    const d = w > l ? U.win + (l === 0 && w === U.games ? U.sweep : 0) : U.lose + (w === 0 && l === U.games ? U.swept : 0);
+    return d + clamp(Math.round((opPts - myPts) / U.diffK), -U.diffMax, U.diffMax);
+  }
+  function onEnd(lg) {
+    const O = lg.on, Z = O.ser, U = MB.online;
+    const w = Z.res.filter(x => x > 0).length, l = Z.res.filter(x => x < 0).length, before = O.pts;
+    O.pts = Math.max(0, O.pts + onDelta(O.pts, Z.pts, w, l));
+    if (w > l) O.sw++; else if (w < l) O.sl++; else O.sd++;
+    const coin = w > l ? U.coinW : U.coinL; O.coins += coin;
+    const c = Z.snap.club, e = { uid: Z.uid, bot: Z.bot || undefined, name: c.name, emblem: c.emblem, color: c.color, ovr: Z.snap.ovr, opPts: Z.pts, w, l, t: Z.res.length - w - l, d: O.pts - before, pts: O.pts, coin, home: Z.home, ids: Z.ids.slice(), gs: (Z.gs || []).slice() };
+    O.log.push(e); if (O.log.length > 100) O.log.shift();   // 이번 시즌(5일) 시리즈
+    O.last = e; O.ser = null; O.dirty = true;   // dirty: 서버에 아직 안 올렸다
+    e.aged = onAgeSeries(lg);
+    return e;
+  }
+  // ---------- 랭킹전 나이 (2026-12-06 결정) ----------
+  //   갱신(시리즈) 한 번마다 보관함 카드가 한 살 (하루 3번 × 5일 = 15년). 시즌이 바뀌면 처음 넣은 나이·능력치로 돌아간다.
+  //   은퇴(43세 등)하면 하루 쉬고 다시 넣을 수 있다 (사용 횟수 제한 없음). 원래 구단 선수는 랭킹전에서 나이를 안 먹는다 — 내 판단
+  //   성장 배수: 등록 라인업 주전 1.0 · 후보 0.75 · 그 밖 0.5 — 내가 정한 임시값
+  function onAgeSeries(lg) {
+    const O = lg.on, lu = lg.regLu || lg.lineup, n = O.ageN = (O.ageN || 0) + 1;
+    const main = new Set(lu ? [].concat(lu.bat.map(b => b.id), lu.sp, [lu.CL, lu.CL2], lu.SU || [], lu.MR || [], lu.LR || []).filter(Boolean) : []), bn = new Set(lu ? (lu.BN || []).filter(Boolean) : []);
+    let k = 0;
+    for (const id in lg.cards) {
+      const p = lg.cards[id]; if (id.indexOf('v:') !== 0 || p.filler || p.pa == null) continue;
+      const f = main.has(id) ? 1 : bn.has(id) ? 0.75 : 0.5;
+      if (ageOne(lg, p, { salt: O.season + '|' + n, f }) && (O.retPend || (O.retPend = [])).indexOf(id.slice(2)) < 0) O.retPend.push(id.slice(2));
+      k++;
+    }
+    return k;
+  }
+  // 은퇴 대기 처리 (보관함이 필요해 화면 쪽에서 부른다): 은퇴 → 라인업·등록 라인업에서 빼고 빈자리는 자동으로 채운다
+  function onRetire(lg, vault) {
+    const O = lg.on, P = O && O.retPend; if (!P || !P.length) return [];
+    const out = [];
+    for (const cid of P) { const c = (vault.cards || []).find(x => x.id === cid), p = lg.cards['v:' + cid]; if (c && p && !restOf(c, 'on')) out.push(retireOne(lg, c, p, false)); }
+    O.retPend = [];
+    if (!out.length) return out;
+    const gone = new Set(out.map(e => e.id)), drop = lu => { if (!lu) return; for (const b of lu.bat) if (gone.has(b.id)) b.id = null; for (const k of ['sp', 'SU', 'MR', 'LR', 'BN']) if (lu[k]) lu[k] = lu[k].map(x => gone.has(x) ? null : x); for (const k of ['CL', 'CL2']) if (gone.has(lu[k])) lu[k] = null; };
+    drop(lg.lineup); drop(lg.regLu);
+    signCards(lg, vault); fillEmpty(lg);
+    if (lg.regLu) { const keep = lg.lineup; lg.lineup = lg.regLu; fillEmpty(lg); lg.lineup = keep; }   // 등록 라인업 빈자리도 (확정 횟수는 안 쓴다)
+    O.dirty = true;
+    return out;
+  }
+  // 새 시즌: 내 카드 나이·능력치를 처음 넣은 때로 되돌린다
+  function onAgeReset(lg, vault) {
+    let n = 0;
+    for (const c of vault.cards || []) {
+      const id = 'v:' + c.id, p = lg.cards[id]; if (!p || c.filler) continue;
+      const q = cardPlayer(c); q.num = p.num; if (p.bats != null) { q.bats = p.bats; q.throws = p.throws; }
+      rateCache.delete(p);
+      lg.cards[id] = newLife(q, c, p.age0 || p.age);
+      n++;
+    }
+    lg.on.ageN = 0; lg.on.retPend = [];
+    return n;
+  }
+  function onPlayGame(lg) { const g = onGameObj(lg); if (!g) return null; g.finish(); return g.v.box; }
+  function onPlaySeries(lg) { let n = 0; while (lg.on.ser && onPlayGame(lg)) n++; return n; }
+  // 서버에 올릴 내 구단 줄
+  // ---------- 라인업 등록 (온라인 랭킹전·리그전 공통, 2026-12-05 결정) ----------
+  //   경기는 등록한 라인업(lg.regLu)으로만 뛴다. 라인업 탭에서 고친 건 '등록'해야 반영 — 하루 3번 (구단을 만든 뒤 첫 등록은 세지 않는다)
+  //   상대를 보고 매번 바꾸는 걸 막고, 다른 유저가 만나는 내 팀(서버 사진)도 같은 라인업이다
+  const REG_MAX = 3;   // 리그전 1군 명단 등록
+  const regMax = lg => lg && lg.on ? 2 : REG_MAX;   // 랭킹전 라인업 확정은 하루 2번 (2026-12-06 결정)
+  function regLeft(lg, day) { const R = lg.reg; return !R || R.day !== day || R.first ? regMax(lg) : Math.max(0, regMax(lg) - R.n); }
+  function regSet(lg, day, free) {
+    fillEmpty(lg);
+    let R = lg.reg; if (!R || R.day !== day) R = lg.reg = { day, n: 0, first: !!(R && R.first) };
+    if (!free) { if (R.first) R.first = false; else if (R.n >= regMax(lg)) return false; else R.n++; }
+    lg.regLu = JSON.parse(JSON.stringify(lg.lineup));
+    return true;
+  }
+  const regSame = lg => !!lg.regLu && JSON.stringify(lg.regLu) === JSON.stringify(lg.lineup);
+  // ---------- 온라인 리그전: 다른 9팀 = 서버의 유저 리그전 구단 ----------
+  //   시즌 시작 때 팀 OVR이 비슷한 구단 9개를 받아 자리에 넣는다 (모자라면 컴퓨터 구단 (AI)). 상대가 라인업을 새로 등록하면 시즌 중에도 다음 경기부터 반영
+  //   상대 선수 id = 자리:u:카드id (같은 카드면 기록이 이어진다)
+  function olApply(lg, tid, row) {
+    const t = lg.teams.find(x => x.id === tid), S0 = row && row.snap; if (!t || !S0 || tid === lg.my) return false;
+    const sig = hash(JSON.stringify(S0.lu) + JSON.stringify(S0.P));
+    if (t.user === row.uid && t.sig === sig) return false;
+    const pre = tid + ':u:', m = id => id ? pre + id : null, roster = [];
+    for (const id in S0.P) {
+      const q = S0.P[id], pid = pre + id, old = lg.players[pid];
+      if (old) rateCache.delete(old);
+      lg.players[pid] = { id: pid, name: q.n, pos: q.pos, role: q.role, r: Object.assign({}, q.r), bats: q.b, throws: q.t, num: q.num, closer: !!q.cl, age: q.age, user: true };
+      roster.push(pid);
+    }
+    const L = S0.lu;
+    lg.lineups[tid] = { bat: L.bat.map(b => ({ id: m(b.id), slot: b.slot })), sp: L.sp.map(m), CL: m(L.CL), CL2: m(L.CL2), SU: L.SU.map(m), MR: L.MR.map(m), LR: (L.LR || []).map(m), BN: (L.BN || []).map(m), v2: 1 };
+    if (!t.base) t.base = { name: t.name.replace(/ \(AI\)$/, ''), color: t.color, emblem: t.emblem, roster: t.roster.slice() };   // 원래 컴퓨터 구단 (상대가 없어지면 되돌린다)
+    else if (t.user !== row.uid) for (const id of t.roster) if (id.indexOf(pre) === 0 && !S0.P[id.slice(pre.length)]) delete lg.players[id];   // 다른 유저로 바뀌면 전 유저 선수 정리
+    Object.assign(t, { roster, user: row.uid, sig, name: S0.club.name, color: S0.club.color, emblem: S0.club.emblem, ai: false });
+    return true;
+  }
+  // 시즌 시작: 받은 구단(rows)을 빈 자리부터 넣는다. 남는 자리는 컴퓨터 구단 (AI)
+  function olSeat(lg, rows) {
+    const slots = lg.teams.filter(t => t.id !== lg.my), seen = new Set(); let n = 0;
+    rows = (rows || []).filter(r => r && r.snap && !seen.has(r.uid) && seen.add(r.uid)).slice(0, slots.length);
+    const at = {}, rest = [];   // 지난 시즌에도 있던 유저는 같은 자리, 새 유저는 빈 자리부터
+    for (const r of rows) { const t = slots.find(x => x.user === r.uid); if (t) at[t.id] = r; else rest.push(r); }
+    for (const t of slots) if (!at[t.id] && rest.length && !rows.some(r => r.uid === t.user)) at[t.id] = rest.shift();
+    slots.forEach(t => {
+      if (at[t.id]) { olApply(lg, t.id, at[t.id]); n++; return; }
+      if (t.user) {   // 지난 시즌 유저 구단이 빠진 자리: 원래 컴퓨터 구단으로 되돌리고 그 유저 선수는 지운다
+        for (const id of t.roster) if (id.indexOf(t.id + ':u:') === 0) delete lg.players[id];
+        t.user = null; t.sig = null; Object.assign(t, t.base || {}); t.roster = (t.roster || []).filter(id => lg.players[id]); lg.lineups[t.id] = autoLineup(t.roster.map(id => lg.players[id]));
+      }
+      t.ai = true; if (!/ \(AI\)$/.test(t.name)) t.name += ' (AI)';
+    });
+    lg.olSeason = lg.season;   // 이 시즌 상대를 정했다
+    return n;
+  }
+  const olUids = lg => lg.teams.filter(t => t.user && t.id !== lg.my).map(t => t.user);
+  // 시즌 중 최신화: 서버에서 받은 최신 사진으로 바뀐 구단만 다시 넣는다 (포스트시즌 도중에도 다음 경기부터)
+  function olRefresh(lg, rows) { let n = 0; for (const r of rows || []) { const t = lg.teams.find(x => x.user === r.uid); if (t && olApply(lg, t.id, r)) n++; } return n; }
+  // ---------- 온라인 리그전 = 함께 쓰는 리그 (2026-12-05 사용자 결정) ----------
+  //   6팀 · 상대 5팀과 3연전씩 15경기 × 3바퀴 = 팀당 45경기. 시즌은 이틀:
+  //     첫날 한국 시간 9시부터 20분마다 한 경기씩 자동 (23시 40분이 마지막) → 둘째 날 9시부터 포스트시즌 20분마다
+  //     포스트시즌(4위까지, 계단식): 준플레이오프 3위-4위 3전2선승 → 플레이오프 vs 2위 5전3선승 → 한국시리즈 vs 1위 7전4선승
+  //   참가: 시즌 시작(첫날 9시)에 리그전 라인업을 등록해 둔 구단이 자동으로 6팀씩 묶인다 (팀 OVR 비슷한 구단끼리, 모자라면 (AI))
+  //   서버는 라인업 기록만 갖고 있다. 경기는 (리그 시드, 그 경기 시각에 등록돼 있던 라인업)으로 모든 기기가 똑같이 계산한다
+  //   — 그래서 모두에게 같은 순위·기록·우승팀이 나온다
+  const SLG = { teams: 6, cyc: 3, ser: 3, gap: 20 * 60e3, live: 15 * 60e3, reg: 45, post: 18, days: 2, epoch: '2026-12-05' };   // post: 포스트시즌 경기 칸 (최대 3+5+7=15, 무승부 대비 여유)
+  const slT0 = s => Date.parse(s + 'T00:00:00Z');   // 시즌 첫날 한국 시간 9시 = UTC 0시
+  function slSeasonOf(now) {   // 지금 보여 줄 시즌: 시작(첫날 9시)이 지난 가장 최근 시즌
+    const i = Math.round((Date.parse(onDayKey(now) + 'T00:00:00Z') - slT0(SLG.epoch)) / 864e5);
+    let s = dayAdd(SLG.epoch, Math.floor(i / SLG.days) * SLG.days);
+    if (now < slT0(s)) s = dayAdd(s, -SLG.days);
+    return s;
+  }
+  const slNextSeason = s => dayAdd(s, SLG.days);
+  // 경기는 시작 시각부터 15분 동안 생중계처럼 진행되고(관전 가능), 끝난 뒤에야 결과·순위에 반영된다 (남는 5분: 결과 보고 다음 경기 라인업 손보기)
+  const slDoneCount = (s, now) => slStarted(s, now - SLG.live);
+  // g번째 경기 칸의 시작 시각 (0~44 정규시즌, 45~ 포스트시즌)
+  function slTime(s, g) { return g < SLG.reg ? slT0(s) + g * SLG.gap : slT0(s) + 864e5 + (g - SLG.reg) * SLG.gap; }
+  // 지금까지 시작한 경기 칸 수 (서버 online_slnext와 같은 계산)
+  function slStarted(s, now) {
+    const t0 = slT0(s); if (now < t0) return 0;
+    const r = Math.min(SLG.reg, Math.floor((now - t0) / SLG.gap) + 1); if (r < SLG.reg) return r;
+    const t1 = t0 + 864e5; return SLG.reg + (now < t1 ? 0 : Math.min(SLG.post, Math.floor((now - t1) / SLG.gap) + 1));
+  }
+  // 일정: 원형 순환 5라운드, 라운드마다 같은 상대와 3연전. 이걸 3바퀴 (바퀴마다 라운드 순서를 섞고 홈·원정을 바꾼다)
+  function slSched(seed, ids) {
+    const R = makeRng(hash('slsched|' + seed)), n = ids.length, arr = ids.slice(), base = [], out = [];
+    for (let r = 0; r < n - 1; r++) { const d = []; for (let i = 0; i < n / 2; i++) d.push([arr[i], arr[n - 1 - i]]); base.push(d); arr.splice(1, 0, arr.pop()); }
+    let last = -1;
+    for (let c = 0; c < SLG.cyc; c++) {
+      const order = R.shuffle(base.map((_, i) => i));
+      if (order[0] === last) [order[0], order[1]] = [order[1], order[0]];   // 같은 상대와 연전이 이어 붙지 않게
+      last = order[order.length - 1];
+      for (const i of order) { const games = base[i].map(([x, y]) => (c + i) % 2 ? [y, x] : [x, y]); for (let g = 0; g < SLG.ser; g++) out.push(games); }
+    }
+    return out;
+  }
+  // 리그 만들기. info = { env, season, lid, uids: [6자리, null = (AI)] }
+  function slNew(info) {
+    const seed = hash(`sl|${info.env}|${info.season}|${info.lid}`), { teams, players } = makeRosters(seed);
+    const six = teams.slice(0, SLG.teams);
+    for (const t of teams.slice(SLG.teams)) for (const id of t.roster) delete players[id];
+    const lg = { v: 1, mode: 'shared', seed, my: null, club: {}, year: +info.season.slice(0, 4), season: 1, teams: six, players, cards: {}, lineups: {}, sl: { env: info.env, season: info.season, lid: info.lid, uids: info.uids.slice(0, SLG.teams), g: 0, sig: '' } };
+    six.forEach((t, i) => { lg.lineups[t.id] = autoLineup(t.roster.map(id => players[id])); t.ai = !lg.sl.uids[i]; if (t.ai) t.name += ' (AI)'; });
+    const ids = six.map(t => t.id);
+    lg.cur = { season: 1, year: lg.year, sseed: hash(seed + '|S1'), day: 0, sched: slSched(seed, ids), stand: Object.fromEntries(ids.map(id => [id, { w: 0, l: 0, t: 0, rs: 0, ra: 0 }])), stats: {}, done: {}, box: {}, games: [], myBox: {}, myGames: [], rot: Object.fromEntries(ids.map(id => [id, 0])), pUse: {}, post: null, champion: null, phase: 'reg' };
+    return lg;
+  }
+  // 유저 구단 라인업: g번째 경기에 쓰는 사진 = g 이하에서 가장 늦게 등록한 것. lus = { uid: [{ g, snap }] }
+  function slSnapAt(list, g) { let s = null; for (const x of list || []) if (x.g <= g && (!s || x.g >= s.g)) s = x; return s; }
+  function slApplyAt(lg, lus, g) {
+    lg.teams.forEach((t, i) => { const u = lg.sl.uids[i], x = u && slSnapAt(lus[u], g); if (x) olApply(lg, t.id, { uid: u, snap: x.snap }); });
+  }
+  function slRecord(lg, box, d, id) {
+    const cur = lg.cur; box.day = d; box.g = lg.sl.g; cur.done[id] = [box.sc[0], box.sc[1]];
+    rollInjuries(lg, box, d); addBox(cur.stats, box); addStand(cur.stand, box); markUse(lg, box, d);
+    cur.box[id] = box; cur.games.push(id);
+  }
+  function slPostInit(lg) {
+    const cur = lg.cur, st = standList(cur.stand, lg.teams).map(s => s.id);
+    cur.post = { seeds: st.slice(0, 4), rounds: [
+      { key: 'SPO', name: '준플레이오프', hi: st[2], lo: st[3], need: [2, 2], games: [] },
+      { key: 'PO', name: '플레이오프', hi: st[1], lo: null, need: [3, 3], games: [] },
+      { key: 'KS', name: '한국시리즈', hi: st[0], lo: null, need: [4, 4], games: [] },
+    ], idx: 0 };
+    cur.phase = 'post';
+  }
+  function slPostNext(lg) {
+    const cur = lg.cur, P = cur.post; if (!P || cur.phase !== 'post') return null;
+    const r = P.rounds[P.idx], gi = r.games.length + 1;
+    const homeHi = r.key === 'KS' ? [1, 2, 6, 7].indexOf(gi) >= 0 : r.key === 'PO' ? [1, 2, 5].indexOf(gi) >= 0 : gi !== 2;   // 상위 팀 홈: 한국시리즈 1·2·6·7차전, 플레이오프 1·2·5차전, 준PO 1·3차전
+    const [h, a] = homeHi ? [r.hi, r.lo] : [r.lo, r.hi];
+    return { r, gi, a, h, id: `SL-${r.key}${gi}`, dk: 200 + P.idx * 10 + gi };
+  }
+  function slPostRecord(lg, n, box) {
+    const cur = lg.cur, P = cur.post, r = n.r;
+    box.g = lg.sl.g; box.post = 1; box.title = `${r.name} ${n.gi}차전`;
+    rollInjuries(lg, box, n.dk); markUse(lg, box, n.dk);
+    r.games.push({ id: n.id, win: box.win, sc: box.sc, a: n.a, h: n.h });
+    addBox(P.stats || (P.stats = {}), box); cur.box[n.id] = box; cur.games.push(n.id);
+    if (!seriesOver(r)) return;
+    r.winner = seriesWinner(r);
+    if (P.idx < P.rounds.length - 1) { P.idx++; P.rounds[P.idx].lo = r.winner; } else { cur.champion = r.winner; cur.phase = 'done'; }
+  }
+  // upto번째 경기 칸 전까지 진행 (이미 한 경기는 다시 안 한다)
+  function slAdvance(lg, lus, upto) {
+    const cur = lg.cur, L = lg.sl; let n = 0;
+    upto = Math.min(upto, SLG.reg + SLG.post);
+    while (L.g < upto && cur.phase !== 'done') {
+      slApplyAt(lg, lus, L.g);
+      if (L.g < SLG.reg) {
+        const d = L.g;
+        for (const [a, h] of cur.sched[d]) {
+          const id = `SL-${d + 1}-${a}-${h}`;
+          slRecord(lg, playGame(id, cur.sseed, lineupSide(lg, a, lg.lineups[a], d), lineupSide(lg, h, lg.lineups[h], d)), d, id);
+        }
+        cur.day = d + 1;
+        if (cur.day >= SLG.reg) slPostInit(lg);
+      } else {
+        const x = slPostNext(lg);
+        if (x) slPostRecord(lg, x, playGame(x.id, cur.sseed, lineupSide(lg, x.a, lg.lineups[x.a], x.dk, { post: true }), lineupSide(lg, x.h, lg.lineups[x.h], x.dk, { post: true }), { post: true }));
+      }
+      L.g++; n++;
+    }
+    return n;
+  }
+  // 다음 경기 칸: { g, at(시각), games: [[원정, 홈]], post: 시리즈 이름 }
+  function slNext(lg) {
+    const L = lg.sl, cur = lg.cur; if (cur.phase === 'done' || L.g >= SLG.reg + SLG.post) return null;
+    if (L.g < SLG.reg) return { g: L.g, at: slTime(L.season, L.g), games: cur.sched[L.g] };
+    const x = cur.phase === 'post' ? slPostNext(lg) : null;
+    return x ? { g: L.g, at: slTime(L.season, L.g), games: [[x.a, x.h]], post: `${x.r.name} ${x.gi}차전` } : null;
+  }
+  const slTeamOf = (lg, uid) => { const i = lg.sl.uids.indexOf(uid); return i >= 0 ? lg.teams[i].id : null; };
+  function slSummary(lg) {
+    const cur = lg.cur, stand = standList(cur.stand, lg.teams);
+    return seasonSummary({ stats: cur.stats, stand, games: SLG.reg, played: Math.max(1, stand[0].w + stand[0].l + stand[0].t), year: lg.year, seed: lg.seed + ':sl', playerOf: id => lg.players[id], mine: new Set(), final: cur.phase === 'done' || cur.phase === 'post' });
+  }
+  // 다시보기(관전): 그 경기 직전까지 리그를 다시 계산해 같은 선수·같은 시드로 경기를 만든다 → 결과가 박스스코어와 똑같다
+  //   결과가 정해진 경기라 감독 개입(작전·교체)은 없다 (mine -1 = 양쪽 모두 AI)
+  function slWatchGame(info, lus, id) {
+    const lg = slNew(info), m = /^SL-(\d+)-([^-]+)-([^-]+)$/.exec(id), pm = /^SL-(SPO|PO|KS)(\d+)$/.exec(id);
+    let a, h, dk, post = false, title;
+    if (m) { const d = +m[1] - 1; slAdvance(lg, lus, d); slApplyAt(lg, lus, d); a = m[2]; h = m[3]; dk = d; title = `정규시즌 ${d + 1}번째 경기`; }
+    else if (pm) {
+      let x = null, guard = 0; slAdvance(lg, lus, SLG.reg);
+      while (lg.cur.phase === 'post' && guard++ < SLG.post) { x = slPostNext(lg); if (!x || x.id === id) break; slAdvance(lg, lus, lg.sl.g + 1); }
+      if (!x || x.id !== id) return null;
+      slApplyAt(lg, lus, lg.sl.g); a = x.a; h = x.h; dk = x.dk; post = true; title = `${x.r.name} ${x.gi}차전`;
+    } else return null;
+    const o = post ? { post: true } : undefined, nm = t => (lg.teams.find(x => x.id === t) || {}).name;
+    const g = createGame(id, lg.cur.sseed, Object.assign(lineupSide(lg, a, lg.lineups[a], dk, o), { name: nm(a) }), Object.assign(lineupSide(lg, h, lg.lineups[h], dk, o), { name: nm(h) }), Object.assign({ mine: -1 }, o || {}));   // 중계 글에 구단 이름
+    g.id = id; g.day = dk; g.title = title; g.replay = true;
+    g.finish = () => { if (g.closed) return; let r; if (!g.v.done) while (!(r = g.it.next()).done); g.closed = true; };
+    return { g, lg };
+  }
+  // 등록 횟수(하루 3번)는 1군 명단(라인업 칸에 든 선수들)이 바뀔 때만 센다. 같은 선수들 안에서 타순·주전/후보·선발 순서 바꾸기는 자유
+  function luIds(lu) { if (!lu) return ''; const f = a => (a || []).filter(Boolean); return [].concat(lu.bat.map(b => b.id), f(lu.sp).slice(0, 5), [lu.CL, lu.CL2], f(lu.SU), f(lu.MR), f(lu.LR).slice(0, 4), f(lu.BN).slice(0, 5)).filter(Boolean).sort().join(','); }
+  const regSameSet = lg => !!lg.regLu && luIds(lg.regLu) === luIds(lg.lineup);
+  // 이번 시즌 내 선수 기록 (서버 개인 랭킹용). 타자 b = [G,PA,AB,H,2B,3B,HR,BB,K,R,RBI,SB,CS], 투수 p = [G,GS,아웃,BF,H,ER,BB,K,HR,W,L,SV,HLD]
+  const PS_B = ['G', 'PA', 'AB', 'H', 'D', 'T', 'HR', 'BB', 'K', 'R', 'RBI', 'SB', 'CS'], PS_P = ['G', 'GS', 'outs', 'BF', 'H', 'ER', 'BB', 'K', 'HR', 'W', 'L', 'SV', 'HLD'];
+  function onPStats(lg) {
+    const st = (lg.cur && lg.cur.stats) || {}, out = [];
+    for (const id in st) {
+      const p = lgPlayer(lg, id), s = st[id]; if (!p || /^o:/.test(id) || !s) continue;
+      const b = s.b && s.b.PA ? PS_B.map(k => s.b[k] || 0) : null, q = s.p && s.p.G ? PS_P.map(k => s.p[k] || 0) : null;
+      if (b || q) out.push({ id: id.slice(0, 40), n: p.name, pos: p.pos, b, p: q, w: (b ? b[1] : 0) + (q ? q[2] : 0) });
+    }
+    return out.sort((x, y) => y.w - x.w).slice(0, 40).map(x => { delete x.w; return x; });
+  }
+  function onRow(lg) { const O = lg.on, s = onSnap(lg); return { season: O.season, name: lg.club.name, emblem: lg.club.emblem, color: lg.club.color, pts: O.pts, sw: O.sw, sl: O.sl, sd: O.sd, gw: O.gw, gl: O.gl, ovr: s.ovr, snap: s, ps: onPStats(lg) }; }
+
   return {
+    REG_MAX, regMax, regLeft, regSet, regSame, regSameSet, luIds, olApply, olSeat, olUids, olRefresh,
+    SLG, slT0, slSeasonOf, slNextSeason, slDoneCount, slTime, slStarted, slSched, slNew, slAdvance, slNext, slTeamOf, slSummary, slPostNext, slWatchGame,
+    onDayKey, onAgeSeries, onRetire, onAgeReset, actLeft, restOf, onSeasonKey, onSeasonLast, onSeasonLen, onSeasonPrev, onSeasonName, onMonthSeasons, onInit, onRoll, onSnap, onBot, onClean, onFreeLeft, onCanStart, onStart, onGameObj, onPlayGame, onPlaySeries, onDelta, onRow, onPStats, OPP,
     MB, capOf, BAT_POS, VAULT_POS, POS_KO, MONTHS, simPos, natural, dispOvr, ovrOf, effR, offPenalty,
     primeOf, cardFromCareer, ensureFillers, vaultCheck, vaultAdd, vaultRemove, cardPlayer, isBatter, isPitcher,
     ageCards, resetLives, retireCard, retireOwn, retireNum, legendLine, farmMove, inFarm, farmOn, futStandings, futRoster, seasonReport, leagueOffseason, hofInduct, cardLimited: limited, hofTotals, aiSeason, mgrGoal, mgrDone, clubInit, playF, MILE, startAgeOf, primeAgeOf, livesLeft, usesOf, cardUsable,
