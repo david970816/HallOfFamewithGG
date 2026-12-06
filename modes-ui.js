@@ -101,6 +101,7 @@ const ModesUI = (function () {
       ST[m] = G().store.get(MODE[m].key, null);
       // 이도류 카드는 처음 고른 포지션 쪽으로만 — 예전 리그에 이도류로 들어가 있던 선수도 바꾼다
       if (ST[m] && ST[m].cards) for (const id in ST[m].cards) { const p = ST[m].cards[id]; if (p && p.role === 'TW') p.role = ['SP', 'RP', 'CL'].includes(p.pos) ? 'P' : 'B'; }
+      if (ST[m] && ST[m].club && ST[m].teams) { const t = ST[m].teams.find(x => x.id === ST[m].my); if (t && ST[m].club.name) { t.name = ST[m].club.name; t.color = ST[m].club.color || t.color; } }   // 2026-12-07: 예전에 구단 수정한 이름·색을 팀 줄에도
     }
     return ST[m];
   }
@@ -438,6 +439,7 @@ const ModesUI = (function () {
   // ================================================================
   function lgTeamName(lg, id) {
     if (id === M.OPP) { const O = lg.on || {}; return O.ser ? O.ser.snap.club.name : O.last ? O.last.name : '상대 구단'; }   // 온라인 상대 유저 구단
+    if (id === lg.my && lg.club && lg.club.name) return lg.club.name;   // 내 구단: 구단 수정으로 바꾼 이름 (예전 저장의 팀 줄 이름은 만들 때 이름)
     const t = lg.teams.find(x => x.id === id); return t ? t.name : id;
   }
   const luSet = lg => { const lu = lg && lg.lineup; return new Set(lu ? [].concat(lu.bat.map(x => x.id), lu.sp, [lu.CL, lu.CL2], lu.SU || [], lu.MR || [], lu.BN || []).filter(Boolean) : []); };   // 라인업 칸에 든 선수 (후보 포함, 남는 불펜 LR은 제외)
@@ -2008,8 +2010,9 @@ const ModesUI = (function () {
       <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn small ghost" data-act="x-lg-reset">🔄 구단 초기화 (처음부터)</button></div>`);
   }
   function clubChanged(lg) {
+    { const t = lg.teams.find(x => x.id === lg.my); if (t) { t.name = lg.club.name; t.color = lg.club.color; } }   // 관전·순위표 등 팀 줄도 같은 이름·색
     palCache.clear(); saveLeague();
-    if (X.mode === 'on' && lg.on) { lg.on.dirty = true; onSync(lg); }   // 서버 구단 사진(이름·로고·색)도 새로
+    if (X.mode === 'on' && lg.on) { lg.on.dirty = true; onSync(lg).then(ok => { if (ok) { onRankLoad(lg, true); onRerender(); } }); }   // 서버 구단 사진(이름·로고·색)도 새로 · 2026-12-07: 저장되면 순위표도 바로 새로
     G().render(); clubSheet();
   }
   function onSync(lg, row) {
