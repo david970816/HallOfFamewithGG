@@ -131,7 +131,8 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
     teamCompress: 0.85, teamSwing: 0.03,
     // 75차: 특정 구단 우승 쏠림 더 완화 — 커리어마다 시작 전력을 흔들고(teamInit), 해마다 기세를 더 크게(teamSwing2),
     //   지난 시즌 승률이 5할에서 먼 만큼 다음 시즌에 되돌린다(teamParity: 승률 차이 × 이 값만큼 반대로)
-    teamInit: 0.035, teamSwing2: 0.045, teamParity: 0.25,
+    // 76차: 초반 4년 KT 독주(1위 41%) 완화 — 시작 승률을 5할 쪽으로 teamStart만큼만 반영, 변동 폭도 키움
+    teamInit: 0.05, teamSwing2: 0.06, teamParity: 0.4, teamStart: 0.55, rosterSpread: 0.6,
     // 75차: 투수는 노화 하락 폭을 조금 더 크게 (투수 능력치에만 곱한다)
     pitAging: 1.12,
     // 75차: 윈터캠프 — 프로 시즌 전 한 번. 성공하면 고른 능력치 화면 +1 (plus2 확률로 +2), 실패하면 변화 없음
@@ -483,7 +484,7 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
     st.lg = { teams: [], p: {}, nextId: 1, lastStand: null, lgOPS: 0.775, lgERA: 4.18 };
     for (const td of DATA.teams) {
       const t = { id: td.id, name: td.name, color: td.color, act: [], adj: 0, win2026: td.win };
-      const sB = (td.bat - 100) * 0.8, sP = (td.pit - 100) * 0.5;
+      const sB = (td.bat - 100) * 0.8 * BAL.rosterSpread, sP = (td.pit - 100) * 0.5 * BAL.rosterSpread;   // 76차: 구단 간 선수단 차이를 줄여 후반 쏠림 완화
       // 실제 선수 명단: 슬롯 포지션에 맞는 선수를 순서대로 배치 (명단 앞쪽 = 주전 슬롯 우선)
       const real = (DATA.realRosters && DATA.realRosters[td.id] || []).map(s => { const [name, pos, by, star] = s.split(' '); return { name, pos, age: st.year - +by, star: star === 'S' }; }).filter(x => x.age <= 41);
       // 외국인 타자 자리는 간판(S) 국내 타자의 포지션을 피한다
@@ -516,7 +517,7 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
     // 구단 보정: 첫 시즌 기대 승률이 2026 실제 승률과 같도록
     const exp = st.lg.teams.map(t => expectedTeamWAR(st, t));
     const avg = exp.reduce((a, b) => a + b, 0) / exp.length;
-    st.lg.teams.forEach((t, i) => { t.playerExp = 0.5 + (exp[i] - avg) / BAL.warScale / 144; t.adj = t.win2026 - t.playerExp + R.gauss() * BAL.teamInit; });   // 75차: 커리어마다 시작 전력이 조금씩 다르다
+    st.lg.teams.forEach((t, i) => { t.playerExp = 0.5 + (exp[i] - avg) / BAL.warScale / 144; t.adj = 0.5 + (t.win2026 - 0.5) * BAL.teamStart - t.playerExp + R.gauss() * BAL.teamInit; });   // 75차: 커리어마다 시작 전력이 조금씩 다르다
   }
   function expectedTeamWAR(st, t) {
     let w = 0;

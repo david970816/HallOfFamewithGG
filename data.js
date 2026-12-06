@@ -4,13 +4,13 @@ const GAME_DATA = {
   version: 'proto-0.1',
   // 기획서 5.4 팀 전력 표 (2026 기준): 승률, 타격 지수, 투수 지수
   teams: [
-    { id: 'KT',   name: 'KT',   color: '#111111', win: 0.647, bat: 103, pit: 104 },
+    { id: 'KT',   name: 'KT',   color: '#111111', win: 0.600, bat: 101, pit: 101 },
     { id: 'SS',   name: '삼성', color: '#1d4ea0', win: 0.589, bat: 103, pit: 102 },
     { id: 'KIA',  name: 'KIA',  color: '#c8102e', win: 0.556, bat: 103, pit: 108 },
     { id: 'LG',   name: 'LG',   color: '#a50034', win: 0.545, bat: 99,  pit: 96 },
     { id: 'DS',   name: '두산', color: '#131230', win: 0.525, bat: 98,  pit: 114 },
     { id: 'SSG',  name: 'SSG',  color: '#ce0e2d', win: 0.468, bat: 98,  pit: 93 },
-    { id: 'LT',   name: '롯데', color: '#041e42', win: 0.454, bat: 99,  pit: 97 },
+    { id: 'LT',   name: '롯데', color: '#041e42', win: 0.470, bat: 100, pit: 99 },
     { id: 'NC',   name: 'NC',   color: '#315288', win: 0.451, bat: 100, pit: 97 },
     { id: 'HH',   name: '한화', color: '#ff6600', win: 0.407, bat: 102, pit: 100 },
     { id: 'KW',   name: '키움', color: '#820024', win: 0.357, bat: 96,  pit: 93 },
