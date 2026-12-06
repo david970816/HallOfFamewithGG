@@ -1111,7 +1111,8 @@ const ModesUI = (function () {
     const one = all.filter(p => !M.inFarm(lg, p.id)).sort(sorter), two = all.filter(p => M.inFarm(lg, p.id)).sort(sorter);
     const fs = farmOn ? M.futStandings(lg) : null, me = fs && fs.find(s => s.id === lg.my), cap = M.MB.fut.cap;
     const tbl = fs ? `<details class="aw-gg" style="margin-top:8px"><summary class="small">퓨처스 순위 보기</summary><table class="lg x-box"><tr><th>순위</th><th>구단</th><th>승</th><th>패</th><th>무</th><th>승차</th></tr>${fs.map(s => `<tr class="${s.id === lg.my ? 'me' : ''}"><td>${s.rank}</td><td>${esc(s.name)} 2군</td><td>${s.w}</td><td>${s.l}</td><td>${s.t}</td><td>${s.gb ? s.gb.toFixed(1) : '-'}</td></tr>`).join('')}</table></details>` : '';
-    return `<div class="panel"><div class="row" style="align-items:center"><h3 style="margin:0">1군</h3><span class="tiny muted" style="margin-left:8px">${one.length}명 · ★ 지금 라인업</span></div>
+    const capBox = lg.on ? `<div class="panel x-actcap"><b>📥 하루에 보관함에서 ${M.MB.online.actMax}명까지 투입 가능</b><span class="x-actcap-n">오늘 남은 투입 <b class="num">${M.actLeft(lg)}/${M.MB.online.actMax}</b></span></div>` : "";   // 2026-12-07: 랭킹전 하루 투입 제한을 내 선수 맨 위에
+    return `${capBox}<div class="panel"><div class="row" style="align-items:center"><h3 style="margin:0">1군</h3><span class="tiny muted" style="margin-left:8px">${one.length}명 · ★ 지금 라인업</span></div>
         <div class="tiny muted" style="margin:4px 0 6px">이름을 누르면 넣을 자리를 고르고, 초상화를 누르면 이 모드 역대 기록${farmOn ? ' · 2군 ↓ 으로 퓨처스에 보내 키울 수 있다' : ''}</div>
         ${groups(one)}</div>
       ${farmOn ? `<div class="panel x-fut"><div class="row" style="align-items:center;gap:8px"><h3 style="margin:0">🌱 퓨처스 (2군)</h3><span class="tiny muted">${two.length}명</span><span class="spacer"></span><span class="small">${me && me.w + me.l + me.t ? `<b>${me.rank}위</b> ${me.w}-${me.l}${me.t ? '-' + me.t : ''}` : '개막 전'}</span></div>
