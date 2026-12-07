@@ -402,6 +402,44 @@ const ModesUI = (function () {
     if (chk.why === 'dup') { G().render(); return; }
     X.newCard = card; X.sel = null; fullSheet();
   }
+  // ---------- 2026-12-07: 선수 복구 ----------
+  // 서버 6000점 상한 때문에 순위에 못 올라갔던 5명만, 하루 동안(12/8 밤 12시까지) 야구카드에서 보관함에 저장할 수 있다
+  //   그 선수를 은퇴시킨 기기(기록실 dugout_records에 같은 이름·점수·WAR)에서만 버튼이 보인다. 능력치는 카드 앞면(커리어 최고)
+  const RESTORE = { until: Date.parse('2026-12-09T00:00:00+09:00'), from: Date.parse('2026-12-07T00:00:00+09:00'), list: [[8512, 245, 'early'], [6753, 166.5, 'early'], [6644, 230.4, 'std'], [6601, 195.8, 'late'], [6143, 177.7, 'late']] };
+  function restoreRec(name, score) {
+    if (Date.now() >= RESTORE.until) return null;
+    const e = RESTORE.list.find(x => x[0] === +score); if (!e) return null;
+    const r = (G().store.get('dugout_records', []) || []).find(x => x && x.name === name && x.score === e[0] && Math.abs(x.war - e[1]) < 0.11 && x.date >= RESTORE.from && x.card && Array.isArray(x.card.stats));
+    return r ? { r, growth: e[2] } : null;
+  }
+  function restoreCard(R0) {
+    const { r: rec, growth } = R0, d = rec.card, inner = D => { for (let v = 20; v < 99; v += 0.1) if (Sim.disp(v) >= D) return Math.round(v * 10) / 10; return 99; };
+    const keyOf = {}; for (const k of Sim.ALL) keyOf[Sim.LABEL[k]] = k;
+    const r = {}; for (const k of Sim.ALL) r[k] = 30;
+    for (const x of d.stats) { if (keyOf[x[0]]) r[keyOf[x[0]]] = inner(x[1]); if (keyOf[x[2]]) r[keyOf[x[2]]] = inner(x[3]); }
+    const pos = rec.pos === 'OF' ? 'CF' : rec.pos, pit = pos === 'SP' || pos === 'RP' || pos === 'CL', info = String(d.info || ''), ra = +(/(\d+)세 은퇴/.exec(info) || [])[1] || null;
+    // 전성기 나이: WAR가 가장 높은 시즌 (은퇴 나이는 마지막 시즌 다음 나이)
+    const best = (d.rows || []).slice().sort((a, b) => (+b[b.length - 1] || 0) - (+a[a.length - 1] || 0))[0], yr = best ? 2000 + +best[0] : null, pa = yr && ra && d.year ? ra - 1 - (d.year - yr) : null;
+    return { id: 'restore' + rec.score, v: 1, name: rec.name, num: d.num, avatar: d.avatar || 1, color: d.color || '#3d4a5c', team: d.team || '', pos, role: pit ? 'P' : 'B', tw: !!rec.twoWay,
+      bats: /양타/.test(info) ? 'S' : /좌타/.test(info) ? 'L' : 'R', throws: /좌투/.test(info) ? 'L' : 'R', closer: pos === 'CL', r, ovr: M.dispOvr(r, pos), oppOvr: null,
+      primeAge: pa, primeYear: yr, primeSrc: 'restore', growth, aging: 'std',
+      career: { war: Math.round(rec.war * 10) / 10, score: rec.score, hof: !!rec.hof, seasons: (d.rows || []).length, retireAge: ra, aw: (d.aw || []).slice(0, 8) }, savedAt: Date.now() };
+  }
+  const restoreHave = R0 => vault().cards.find(c => c.id === 'restore' + R0.r.score || (c.name === R0.r.name && c.career && c.career.score === R0.r.score));
+  function restoreInner(R0) {
+    const have = restoreHave(R0);
+    return have ? `<div class="panel" style="text-align:center;margin:0"><b>🗂️ 보관함에 저장됨</b> <span class="small muted">${esc(M.POS_KO[have.pos])} · 최고 OVR ${have.ovr}</span></div>`
+      : `<button class="btn red block" data-act="x-restore" data-v="${esc(R0.r.name)}" data-s="${R0.r.score}">♻️ 선수 복구 <span class="tiny">보관함에 저장 · 12월 8일까지</span></button>`;
+  }
+  // 야구카드 아래 (ui.js openCard): 대상이 아니면 빈 문자열
+  function restorePanel(name, score) { try { const R0 = restoreRec(name, score); return R0 ? `<div id="x-restore" style="margin-top:10px">${restoreInner(R0)}</div>` : ''; } catch (e) { return ''; } }
+  function restoreDo(name, score) {
+    const R0 = restoreRec(name, score); if (!R0 || restoreHave(R0)) return;
+    const card = restoreCard(R0), v = vault(), chk = M.vaultCheck(v, card);
+    if (!chk.ok) { if (chk.why === 'full') { X.newCard = card; X.sel = null; fullSheet(); } return; }
+    M.vaultAdd(v, card); saveVault(v);
+    const box = document.getElementById('x-restore'); if (box) box.innerHTML = restoreInner(R0);
+  }
   function fullSheet() {
     const card = X.newCard, same = vault().cards.filter(c => c.pos === card.pos);
     sheet(`<h3>${esc(M.POS_KO[card.pos])} 슬롯이 가득 찼다</h3><div class="small muted">기존 카드 한 장을 골라 삭제하면 새 선수를 저장한다. 취소하면 기존 카드는 그대로.</div>
@@ -2591,6 +2629,7 @@ const ModesUI = (function () {
       case 'x-lu-clear': if (G().armed('x-lu-clear', el, '한 번 더')) { const vv = vault(); vv.lineup = {}; saveVault(vv); G().render(); } break;
       case 'x-devcard': el.textContent = '만드는 중…'; setTimeout(() => { busy(() => devCard(v)); G().render(); }, 30); break;
       case 'x-save': saveFromRetire(); break;
+      case 'x-restore': restoreDo(v, el.dataset.s); break;
       case 'x-card-reuse': { const vv = vault(), c = vv.cards.find(x => x.id === v); if (c) { if (c.rest) { delete c.rest.lg; delete c.rest.ol; }   /* 랭킹전 쉬는 시간은 그대로 */ saveVault(vv); X.msg = `${c.name} 다시 쓰기 — ${M.startAgeOf(c)}세로 새 생활`; closeSheet(); G().render(); } break; }
       case 'x-hof-add': if (G().armed('x-hof-' + v, el, '한 번 더 누르면 명예의 전당에 올린다 (보관함에서 빠진다)')) { const vv = vault(), r = M.hofInduct(vv, v, [league('lg'), league('on')]); if (r.ok) { saveVault(vv); saveBoth(); G().render(); hofSheet(); } else X.msg = r.why === 'full' ? '명예의 전당이 가득 찼다 (10명)' : '올릴 수 없다'; } break;
       case 'x-hof': hofSheet(); break;
@@ -2679,6 +2718,6 @@ const ModesUI = (function () {
     if (/^lg-/.test(x)) lgSelectChange(el);
   });
 
-  return { view, after, retirePanel, _x: X, _st: ST, _reload() { ST.lg = undefined; ST.on = undefined; } };
+  return { view, after, retirePanel, restorePanel, _x: X, _st: ST, _reload() { ST.lg = undefined; ST.on = undefined; } };
 })();
 window.ModesUI = ModesUI;
