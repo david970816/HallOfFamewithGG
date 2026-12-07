@@ -545,6 +545,21 @@
       store.set(KEY_BACKFILL, true);
     }).catch(() => { });   // 실패하면 다음 접속 때 다시
   }
+  // 2026-12-07: 서버의 6000점 상한에 막혀 순위표에 못 올라간 기록 — 이 기기에 남은 기록(이름·카드)을 한 번 다시 올린다 (은퇴한 날짜 그대로)
+  //   서버 상한을 푸는 SQL(supabase-nocap.sql)이 아직이면 실패하고, 다음에 홈에 올 때 다시 시도한다
+  const KEY_RESEND = 'dugout_lb_resend1', RESEND = { from: Date.parse('2026-12-07T00:00:00+09:00'), to: Date.parse('2026-12-10T00:00:00+09:00'), over: 6000 };
+  let resendBusy = false;
+  function resendHigh() {
+    if (!statOK() || resendBusy) return;
+    const done = store.get(KEY_RESEND, []), key = r => r.date + '|' + r.score;
+    const todo = (store.get(KEY_REC, []) || []).filter(r => r && r.name && r.card && !r.online && r.score > RESEND.over && r.date >= RESEND.from && r.date < RESEND.to && done.indexOf(key(r)) < 0);
+    if (!todo.length) return;
+    resendBusy = true;
+    const one = r => lbFetch(`top50?select=id&name=eq.${encodeURIComponent(r.name)}&score=eq.${r.score}&limit=1`)
+      .then(x => x && x.length ? null : lbFetch('top50', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ name: r.name, pos: r.pos, two_way: !!r.twoWay, score: r.score, war: Math.round(r.war * 10) / 10, hof: !!r.hof, avatar: r.card.avatar, color: r.card.color, card: r.card, created_at: new Date(r.date).toISOString() }) }).then(() => { App.lb.at = 0; }))
+      .then(() => { done.push(key(r)); store.set(KEY_RESEND, done); }, () => { });
+    todo.reduce((q, r) => q.then(() => one(r)), Promise.resolve()).then(() => { resendBusy = false; if (App.view === 'home' && !App.lb.at) render(); });
+  }
   function ensureRetNum(st) { const f = st && st.final; if (!f) return null; if (f.retNum === undefined) { try { f.retNum = retiredNumber(st); } catch (e) { f.retNum = null; } } return f.retNum; }
   // 시즌 뱃지 판정 대기 —은퇴 때 들면 적어 두고, 시즌(한국 시간 하루)이 끝난 뒤 접속하면 서버에서 최종 순위를 읽어 판정
   const KEY_BADGE_WAIT = 'dugout_badges_wait';
@@ -722,7 +737,7 @@
     document.querySelectorAll('canvas.pod-av, canvas.cont-av').forEach(cv => drawAvatar(cv, +cv.dataset.av || 1, cv.dataset.color));
     document.querySelectorAll('canvas.badge-pix').forEach(cv => { const b = BADGES.find(x => x.id === cv.dataset.badge); if (b) drawBadge(cv, b, cv.dataset.on === '1'); });   // 65차: 뱃지 도트
     document.querySelectorAll('.badge-grid').forEach(dragScroll);
-    if (App.view === 'home' && Date.now() - (App._judgeAt || 0) > 60000) { App._judgeAt = Date.now(); judgeSeasonBadges(); backfillTop50(); }
+    if (App.view === 'home' && Date.now() - (App._judgeAt || 0) > 60000) { App._judgeAt = Date.now(); judgeSeasonBadges(); backfillTop50(); resendHigh(); }
   }
   // 65차: 가로 줄을 마우스로 끌어서 밀기 + 세로 휠을 가로로 (터치는 브라우저 기본 스와이프)
   function dragScroll(el) {
@@ -2284,10 +2299,10 @@
         <div class="dock"><div class="in"><button class="btn go block" data-act="camp-done">확인</button></div></div>`;
     }
     const keys = Sim.campKeys(st);
-    const btn = k => `<button class="camp-key ${C.k === k ? 'on' : ''}" data-act="camp-pick" data-v="${k}"><span>${esc(Sim.LABEL[k])}</span><b class="num">${Sim.disp(me.r[k])}</b></button>`;
+    const CB = Sim.BAL.camp, btn = k => { const left = Sim.campLeft(st, k); return `<button class="camp-key ${C.k === k ? 'on' : ''}" data-act="camp-pick" data-v="${k}" ${left > 0 ? '' : 'disabled style="opacity:.45"'}><span>${esc(Sim.LABEL[k])} <i class="tiny muted" style="font-style:normal">+${CB.keyMax - left}/${CB.keyMax}</i></span><b class="num">${Sim.disp(me.r[k])}</b></button>`; };
     return `<div class="topbar"><span class="title">윈터캠프</span><span class="spacer"></span><span class="tiny muted">${st.year} 시즌 개막 전</span></div>
       <div class="panel reveal"><h3>집중 훈련할 능력치를 하나 고르자</h3>
-        <div class="small muted" style="margin-bottom:10px">한 시즌에 한 번, 고른 능력치 하나만 훈련한다. 성공하면 조금 오르고, 실패하면 그대로다. 나이가 많을수록 성공하기 어렵다.</div>
+        <div class="small muted" style="margin-bottom:10px">한 시즌에 한 번, 고른 능력치 하나만 훈련한다. 성공하면 조금 오르고, 실패하면 그대로다. 윈터캠프는 ${CB.maxAge}세까지만 열리고, 능력치 하나당 모두 합쳐 +${CB.keyMax}까지만 오른다.</div>
         <div class="small" style="margin-bottom:10px">${me.age}세 · 훈련 성공 가능성 <b>${(p => p >= 0.9 ? '매우 높음' : p >= 0.75 ? '높음' : p >= 0.55 ? '보통' : p >= 0.4 ? '조금 낮음' : '낮음')(Sim.campChance(st))}</b></div>
         <div class="camp-keys">${keys.map(btn).join('')}</div>
         ${C.k ? `<div class="small" style="margin-top:10px">🏋️ ${esc(CAMP_TIP[C.k] || '')}</div>` : ''}</div>

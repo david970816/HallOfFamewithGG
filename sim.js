@@ -11,8 +11,7 @@ const Sim = (function () {
     // 5.1 성장
     // 기획 초안 0.25/0.15/0.05 → 1차 패치: 18세에 이미 PA에 근접해 전원 슈퍼스타가 돼서 대폭 하향
     ageCoef: [[20, 0.07], [23, 0.05], [28, 0.03], [32, 0.01], [99, 0]],   // 55차: 시작 나이 16→17세에 맞춰 성장 구간을 1살씩 미룸
-    hardRetire: 50,
-    retireOffer: { drop: 6, gap: 3, war: 1.5 },   // 56차: 은퇴 권유 — 전성기 OVR 대비 하락폭, 팀 최약 선수와의 차이, 직전 시즌 WAR 기준   // 55차: 42세 강제 은퇴 폐지. 끝없이 이어지지 않게 50세에서만 끝낸다
+    retireOffer: { drop: 6, gap: 3, war: 1.5 },   // 56차: 은퇴 권유 — 전성기 OVR 대비 하락폭, 팀 최약 선수와의 차이, 직전 시즌 WAR 기준   // 55차: 42세 강제 은퇴 폐지. 2026-12-07: 50세 강제 은퇴도 폐지 (나이 제한 없음)
     playCoef: { S: 1.0, B: 0.7, F: 0.5, I: 0.2 },        // 주전 / 백업 / 2군 / 부상
     growthRand: [0.7, 1.3],
     // 2차 패치("자주 대성하게"): 천장이 높은 선수일수록 더 빨리 큰다 → 상위 등급 전성기를 MVP급으로
@@ -141,7 +140,8 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
     // 75차: 윈터캠프 — 프로 시즌 전 한 번. 성공하면 고른 능력치 화면 +1 (plus2 확률로 +2), 실패하면 변화 없음
     //   age: [이 나이 이하, 성공 확률] — 나이가 많을수록 낮다 · over: 잠재력 이상인 능력치는 성공 확률에 이 배율 · plus2는 잠재력 아래 + 28세 이하만
     //   어릴 때는 거의 다 성공, 30세 무렵부터 실패(변화 없음)가 늘어난다
-    camp: { age: [[25, 0.95], [27, 0.92], [29, 0.85], [31, 0.70], [33, 0.55], [35, 0.42], [37, 0.32], [99, 0.22]], over: 0.75, plus2: 0.15 },
+    //   2026-12-07: maxAge세까지만 열린다 · 능력치 하나당 커리어 통틀어 화면 기준 +keyMax 까지 (고령에도 계속 올라 점수가 너무 높아졌다)
+    camp: { maxAge: 30, keyMax: 3, age: [[25, 0.95], [27, 0.92], [29, 0.85], [99, 0.70]], over: 0.75, plus2: 0.15 },
     // 64차: 내 선수 시즌 타석 흔들림 (시즌 배율 범위 × 구간 배율 범위) — 매년 같은 타석 수가 반복되던 문제
     myPAVar: [0.88, 1.06], myPASeg: [0.93, 1.07],
     // 10차: 대학 시절 OVR이 이 이상이면 매년 p 확률로 육성선수 제안
@@ -2245,7 +2245,6 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
     // 강제 이벤트
     if (me.flags.tjPending) { delete me.flags.tjPending; queue(st, 'tj'); }
     // 은퇴·방출
-    if (me.age >= BAL.hardRetire) { retire(st, `${me.age}세, 더 이상 몸이 따라주지 않았다. 유니폼을 벗는다.`); return; }
     const team = teamById(st, me.team);
     const low = groupLowest(st, team, GROUP[me.pos]);
     const mo = myVal(me) - (me.lvPen || 0);
@@ -3491,20 +3490,24 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
   // ================================================================
   // 75차: 윈터캠프 — 프로 시즌을 시작하기 전 한 번, 고른 능력치 하나를 화면 기준 +1 (가끔 +2)
   // ================================================================
-  function campReady(st) { return !!st && !st.done && st.me.stage === 'pro' && st.me.camp !== st.year && !st.pending.length; }
+  function campReady(st) { return !!st && !st.done && st.me.stage === 'pro' && st.me.age <= BAL.camp.maxAge && st.me.camp !== st.year && !st.pending.length && campKeys(st).some(k => campLeft(st, k) > 0); }
+  // 이 능력치가 캠프로 더 오를 수 있는 양 (화면 기준)
+  function campLeft(st, k) { return Math.max(0, BAL.camp.keyMax - ((st.me.campUp || {})[k] || 0)); }
   function campKeys(st) { return st.me.twoWay ? ALL : mainKeys(st.me); }
   // 나이별 기본 성공 확률 (화면 안내용 · 능력치별 잠재력 보정 전)
   function campChance(st) { const a = st.me.age; for (const [lim, p] of BAL.camp.age) if (a <= lim) return p; return 0.2; }
   function doCamp(st, k) {
-    if (!campReady(st) || campKeys(st).indexOf(k) < 0) return null;
+    if (!campReady(st) || campKeys(st).indexOf(k) < 0 || campLeft(st, k) <= 0) return null;
     bind(st);
     const me = st.me, C = BAL.camp, before = disp(me.r[k]), under = me.r[k] < me.pa[k];
     const p = campChance(st) * (under ? 1 : C.over);
     let up = 0, why = null;
     if (before >= 99) why = 'cap';
     else if (R.chance(p)) up = under && me.age <= 28 && R.chance(C.plus2) ? 2 : 1;
-    else why = !under ? 'cap' : me.age >= 32 ? 'age' : 'luck';   // 실패 이유 (결과 문구용)
+    else why = !under ? 'cap' : 'luck';   // 실패 이유 (결과 문구용)
+    up = Math.min(up, campLeft(st, k));
     if (up) { me.r[k] = clamp(Math.max(me.r[k], undisp(Math.min(99, before + up))), 20, 99); if (me.shown) me.shown[k] = me.r[k]; }
+    { const d = disp(me.r[k]) - before; if (d > 0) (me.campUp || (me.campUp = {}))[k] = (me.campUp[k] || 0) + d; }
     me.camp = st.year;
     return { k, label: LABEL[k], before, after: disp(me.r[k]), why };
   }
@@ -3540,7 +3543,7 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
     newGame, makeCandidates, playSeason, pendingItem, choose, voluntaryRetire, careerScore,
     view, debug, interest, draftRange, man, teamName, velo, ovrAt, valAt, expWAR, scoreParts, mainKeys, oppKeys, LCFG, cfgOf, leagueList, myLeagueId, findTeam,
     AVG, OBP, SLG, OPS, ERA, IP, ipTxt, rate3, posName, hofGoals, salaryLeverage, AGENCY, fmtBatShort, fmtPitShort,
-    PROF, OPT, disp, dispD, campReady, campKeys, campChance, doCamp, canPost, requestPosting, canReturnKBO, requestKboReturn, changeFocus, shopState, shopBuy, _internal: { batRates, pitRates, batExp, pitExp, ERA_SCALE, FORM0, batWAR, pitWAR, defLine },
+    PROF, OPT, disp, dispD, campReady, campKeys, campLeft, campChance, doCamp, canPost, requestPosting, canReturnKBO, requestKboReturn, changeFocus, shopState, shopBuy, _internal: { batRates, pitRates, batExp, pitExp, ERA_SCALE, FORM0, batWAR, pitWAR, defLine },
   };
 })();
 if (typeof module !== 'undefined') module.exports = Sim;
