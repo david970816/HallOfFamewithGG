@@ -405,10 +405,11 @@ const ModesUI = (function () {
   // ---------- 2026-12-07: 선수 복구 ----------
   // 서버 6000점 상한 때문에 순위에 못 올라갔던 5명만, 하루 동안(12/8 밤 12시까지) 야구카드에서 보관함에 저장할 수 있다
   //   그 선수를 은퇴시킨 기기(기록실 dugout_records에 같은 이름·점수·WAR)에서만 버튼이 보인다. 능력치는 카드 앞면(커리어 최고)
-  const RESTORE = { until: Date.parse('2026-12-09T00:00:00+09:00'), from: Date.parse('2026-12-07T00:00:00+09:00'), list: [[8512, 245, 'early'], [6753, 166.5, 'early'], [6644, 230.4, 'std'], [6601, 195.8, 'late'], [6143, 177.7, 'late']] };
+  const RESTORE = { until: Date.parse('2026-12-09T00:00:00+09:00'), from: Date.parse('2026-12-07T00:00:00+09:00'), list: [[8512, 245, 'early'], [6753, 166.5, 'early'], [6644, 230.4, 'std'], [6601, 195.8, 'late'], [6143, 177.7, 'late'], [4797, 133.6, 'early', Date.parse('2026-12-12T00:00:00+09:00')]] };
+  // 2026-12-09: 김명빈(4797점) — 은퇴 때 보관함 저장을 못 한 유저 요청으로 전용 코드, 12/11 밤 12시까지
+  const restoreUntil = e => (e && e[3]) || RESTORE.until;
   function restoreRec(name, score) {
-    if (Date.now() >= RESTORE.until) return null;
-    const e = RESTORE.list.find(x => x[0] === +score); if (!e) return null;
+    const e = RESTORE.list.find(x => x[0] === +score); if (!e || Date.now() >= restoreUntil(e)) return null;
     const r = (G().store.get('dugout_records', []) || []).find(x => x && x.name === name && x.score === e[0] && Math.abs(x.war - e[1]) < 0.11 && x.date >= RESTORE.from && x.card && Array.isArray(x.card.stats));
     return r ? { r, growth: e[2] } : null;
   }
@@ -429,17 +430,40 @@ const ModesUI = (function () {
   function restoreInner(R0) {
     const have = restoreHave(R0);
     return have ? `<div class="panel" style="text-align:center;margin:0"><b>🗂️ 보관함에 저장됨</b> <span class="small muted">${esc(M.POS_KO[have.pos])} · 최고 OVR ${have.ovr}</span></div>`
-      : `<button class="btn red block" data-act="x-restore" data-v="${esc(R0.r.name)}" data-s="${R0.r.score}">♻️ 선수 복구 <span class="tiny">보관함에 저장 · 12월 8일까지</span></button>`;
+      : `<button class="btn red block" data-act="x-restore" data-v="${esc(R0.r.name)}" data-s="${R0.r.score}">♻️ 선수 복구 <span class="tiny">보관함에 저장</span></button>`;
   }
   // 야구카드 아래 (ui.js openCard): 대상이 아니면 빈 문자열
-  function restorePanel(name, score) { try { const R0 = restoreRec(name, score); return R0 ? `<div id="x-restore" style="margin-top:10px">${restoreInner(R0)}</div>` : ''; } catch (e) { return ''; } }
-  function restoreDo(name, score) {
-    const R0 = restoreRec(name, score); if (!R0 || restoreHave(R0)) return;
+  // 기기 기록이 없는 유저(다른 브라우저 등)용: 운영자가 준 복구 코드 → 서버 야구카드로 복구. 게임에는 코드의 SHA-256 값만 있다
+  const RESTORE_H = { 4797: '05d35e914793c73e0f9909f46dd9fe8417103575a17b1bb84e1b09a5a687f134', 8512: 'b5446c4910f3af7d738bd07bffb2edb5558ed57f14a49ceb6f2ff6d93051c46a', 6753: 'fcc134cfcb5ce2783def7967f70b12f3559042aefaa148c329d2e850c41398cc', 6644: 'a330fd9627a475f5247f4c75341129f0762678007878e9e24f424dab9bad8f7a', 6601: 'bea936bfd60079cb8facaa6cd414bdb77cb9210a5f1284e9c4e845c9e4bfe76b', 6143: 'd679e35e4cb7e7e95464f95ae963a7b009bab27db86d548abd7d832c10554811' };
+  function restorePanel(name, score, row) {
+    try {
+      const R0 = restoreRec(name, score); if (R0) return `<div id="x-restore" style="margin-top:10px">${restoreInner(R0)}</div>`;
+      const e = RESTORE.list.find(x => x[0] === +score);
+      if (!e || Date.now() >= restoreUntil(e) || !row || Math.abs(row.war - e[1]) > 0.11) return '';
+      X.restR = { r: { name, score: +score, pos: row.pos, war: +row.war, hof: row.hof, twoWay: row.two_way, card: row.card }, growth: e[2] };
+      if (restoreHave(X.restR)) return `<div id="x-restore" style="margin-top:10px">${restoreInner(X.restR)}</div>`;
+      return `<div id="x-restore" style="margin-top:10px"><div class="panel" style="margin:0"><div class="small" style="margin-bottom:6px"><b>♻️ 선수 복구</b> <span class="tiny muted">이 선수의 주인만 · 받은 복구 코드를 입력</span></div><div class="row" style="gap:8px"><input id="x-rest-code" class="input" maxlength="16" placeholder="복구 코드" autocomplete="off" autocapitalize="characters" style="flex:1;min-width:0;font-size:16px;padding:10px"><button class="btn small red" data-act="x-restore-code">복구</button></div><div id="x-rest-msg" class="x-err small"></div></div></div>`;
+    } catch (e) { return ''; }
+  }
+  function restoreCode() {
+    const R0 = X.restR, inp = document.getElementById('x-rest-code'); if (!R0 || !inp || Date.now() >= restoreUntil(RESTORE.list.find(x => x[0] === R0.r.score))) return;
+    const say = t => { const m = document.getElementById('x-rest-msg'); if (m) m.textContent = t; }, code = inp.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (!code) return say('복구 코드를 입력해 주세요.');
+    crypto.subtle.digest('SHA-256', new TextEncoder().encode(R0.r.score + '|' + code)).then(b => {
+      if (Array.from(new Uint8Array(b), x => x.toString(16).padStart(2, '0')).join('') !== RESTORE_H[R0.r.score]) return say('코드가 맞지 않습니다.');
+      restoreSave(R0);
+    }).catch(() => say('이 브라우저에서는 할 수 없습니다.'));
+  }
+  function restoreSave(R0) {
+    if (restoreHave(R0)) return;
     const card = restoreCard(R0), v = vault(), chk = M.vaultCheck(v, card);
     if (!chk.ok) { if (chk.why === 'full') { X.newCard = card; X.sel = null; fullSheet(); } return; }
-    M.vaultAdd(v, card); saveVault(v);
-    const box = document.getElementById('x-restore'); if (box) box.innerHTML = restoreInner(R0);
+    M.vaultAdd(v, card);
+    const box = document.getElementById('x-restore');
+    if (saveVault(v) === false) { if (box) box.innerHTML = '<div class="panel x-err small" style="margin:0">기기 저장 공간이 부족해 저장하지 못했습니다.</div>'; return; }
+    if (box) box.innerHTML = restoreInner(R0);
   }
+  function restoreDo(name, score) { const R0 = restoreRec(name, score); if (R0) restoreSave(R0); }
   function fullSheet() {
     const card = X.newCard, same = vault().cards.filter(c => c.pos === card.pos);
     sheet(`<h3>${esc(M.POS_KO[card.pos])} 슬롯이 가득 찼다</h3><div class="small muted">기존 카드 한 장을 골라 삭제하면 새 선수를 저장한다. 취소하면 기존 카드는 그대로.</div>
@@ -2630,6 +2654,7 @@ const ModesUI = (function () {
       case 'x-devcard': el.textContent = '만드는 중…'; setTimeout(() => { busy(() => devCard(v)); G().render(); }, 30); break;
       case 'x-save': saveFromRetire(); break;
       case 'x-restore': restoreDo(v, el.dataset.s); break;
+      case 'x-restore-code': restoreCode(); break;
       case 'x-card-reuse': { const vv = vault(), c = vv.cards.find(x => x.id === v); if (c) { if (c.rest) { delete c.rest.lg; delete c.rest.ol; }   /* 랭킹전 쉬는 시간은 그대로 */ saveVault(vv); X.msg = `${c.name} 다시 쓰기 — ${M.startAgeOf(c)}세로 새 생활`; closeSheet(); G().render(); } break; }
       case 'x-hof-add': if (G().armed('x-hof-' + v, el, '한 번 더 누르면 명예의 전당에 올린다 (보관함에서 빠진다)')) { const vv = vault(), r = M.hofInduct(vv, v, [league('lg'), league('on')]); if (r.ok) { saveVault(vv); saveBoth(); G().render(); hofSheet(); } else X.msg = r.why === 'full' ? '명예의 전당이 가득 찼다 (10명)' : '올릴 수 없다'; } break;
       case 'x-hof': hofSheet(); break;

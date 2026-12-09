@@ -749,18 +749,18 @@
       if (moved) { const w = el.firstElementChild ? el.firstElementChild.offsetWidth + 8 : 1; el.scrollTo({ left: Math.round(el.scrollLeft / w) * w, behavior: 'smooth' }); } });
     el.addEventListener('wheel', e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && el.scrollWidth > el.clientWidth) { const max = el.scrollWidth - el.clientWidth; if ((e.deltaY > 0 && el.scrollLeft < max) || (e.deltaY < 0 && el.scrollLeft > 0)) { e.preventDefault(); el.scrollLeft += e.deltaY; } } }, { passive: false });
   }
-  function openCard(name, card, score) {
+  function openCard(name, card, score, row) {
     if (!card || !Array.isArray(card.stats) || !Array.isArray(card.rows)) return;
     App._recCard = card;
     const url = drawCard(card).toDataURL('image/png');
     $modal.innerHTML = `<div class="card-overlay" data-act="reccard-close"><div class="card-box">
       <img src="${url}" alt="${esc(name)} 야구카드 (앞·뒤)">
-      <div class="row" style="gap:8px;margin-top:10px"><button class="btn" data-act="reccard-save" style="flex:1">이미지 저장</button><button class="btn go" data-act="reccard-close" style="flex:1">닫기</button></div>${window.ModesUI ? ModesUI.restorePanel(name, score) : ''}
+      <div class="row" style="gap:8px;margin-top:10px"><button class="btn" data-act="reccard-save" style="flex:1">이미지 저장</button><button class="btn go" data-act="reccard-close" style="flex:1">닫기</button></div>${window.ModesUI ? ModesUI.restorePanel(name, score, row) : ''}
     </div></div>`;
   }
   function showRecCard(key) {
     if (/^o\d+$/.test(key || '')) {   // 온라인 기록: 누를 때 카드 한 장만 받는다
-      lbFetch(`top50?select=name,score,card&id=eq.${key.slice(1)}`).then(rows => { if (rows && rows[0]) openCard(rows[0].name, rows[0].card, rows[0].score); }).catch(() => { });
+      lbFetch(`top50?select=name,score,pos,war,hof,two_way,card&id=eq.${key.slice(1)}`).then(rows => { if (rows && rows[0]) openCard(rows[0].name, rows[0].card, rows[0].score, rows[0]); }).catch(() => { });
       return;
     }
     const recs = store.get(KEY_REC, []);
