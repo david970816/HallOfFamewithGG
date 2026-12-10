@@ -2197,12 +2197,12 @@ const ModesUI = (function () {
       return `<div class="x-on-ser"><div class="x-on-log ${e.w > e.l ? 'w' : e.w < e.l ? 'l' : ''}"><span>${esc(e.emblem || '⚾')} ${esc(e.name)} <span class="tiny muted">OVR ${e.ovr}</span></span><b class="num">${e.w}:${e.l}${e.t ? ':' + e.t : ''}</b><span class="num x-on-d">${sgn(e.d)}</span></div>${chips ? `<div class="x-on-gcs">${chips}</div>` : ''}</div>`;
     }).join('');
   }
-  // 시리즈 결과 이름: 3-0 스윕 · 패승승 역스윕 · 2승 위닝시리즈 · 1승2패 루징시리즈 · 0-3 스윕패 · 같으면 무승부
+  // 시리즈 결과 이름: 3-0 스윕 · 2승 위닝시리즈 · 1승2패 루징시리즈 · 0-3 역스윕 (2026-12-10: 패승승을 역스윕이라 부르던 것 바로잡음) · 같으면 무승부
   function serTag(e, gs) {
-    const R = (gs || []).map(g => g.r), w = e.w, l = e.l;
+    const w = e.w, l = e.l;
     if (w === l) return { t: '무승부 시리즈', c: '' };
-    if (w > l) return w === 3 ? { t: '🧹 스윕', c: 'w' } : R.length === 3 && R[0] < 0 && R[1] > 0 && R[2] > 0 ? { t: '🔥 역스윕', c: 'w' } : { t: '위닝시리즈', c: 'w' };
-    return l === 3 ? { t: '스윕패', c: 'l' } : { t: '루징시리즈', c: 'l' };
+    if (w > l) return w === 3 ? { t: '🧹 스윕', c: 'w' } : { t: '위닝시리즈', c: 'w' };
+    return l === 3 ? { t: '역스윕', c: 'l' } : { t: '루징시리즈', c: 'l' };
   }
   const serWhere = (e, gs) => { const h = e.home != null ? (e.home ? 1 : 0) : gs.length && gs.every(g => g.h === gs[0].h) ? gs[0].h : null; return h == null ? '홈·원정' : h ? '홈 3연전' : '원정 3연전'; };
   const gcHTML = (lg, gs) => gs.map((g, i) => {
@@ -2234,7 +2234,7 @@ const ModesUI = (function () {
     const btn = ON.finding ? '<button class="btn go block x-on-find" disabled>🔎 상대 찾는 중…</button>'
       : `<button class="btn go block x-on-find" data-act="x-on-find" ${can && !errs.length ? '' : 'disabled'}>🔄 갱신 — 새 상대와 시리즈 진행</button>`;
     const note = !can ? `<div class="tiny muted" style="margin-top:6px">오늘 갱신 ${U.free}번을 다 썼다. 한국 시간 자정이 지나면 다시 ${U.free}번.</div>`
-      : `<div class="tiny muted" style="margin-top:6px">점수가 비슷한 유저 구단과 3연전 — 홈 3연전과 원정 3연전을 번갈아 한다. 시리즈 승 +${U.win} (스윕 +${U.win + U.sweep}) · 패 ${U.lose} (스윕패 ${U.lose + U.swept}) · 나보다 점수 높은 상대일수록 더 받고 덜 잃는다.</div>`;
+      : `<div class="tiny muted" style="margin-top:6px">점수가 비슷한 유저 구단과 3연전 — 홈 3연전과 원정 3연전을 번갈아 한다. 시리즈 승 +${U.win} (스윕 +${U.win + U.sweep}) · 패 ${U.lose} (역스윕 ${U.lose + U.swept}) · 나보다 점수 높은 상대일수록 더 받고 덜 잃는다.</div>`;
     const off = !onSrv() || ON.err ? '<div class="tiny muted" style="margin-top:6px">서버에 연결되지 않으면 연습 상대(AI)와 붙는다. 점수는 연결되면 올라간다.</div>' : '';
     return `${stat}<div class="panel">${btn}${errs.length ? fixBox(errs) : note}${off}</div>${regBar(lg)}${res}`;
   }
@@ -2680,11 +2680,11 @@ const ModesUI = (function () {
         const nm = document.getElementById('x-club-name'); const c = X.create; if (nm) c.name = nm.value.trim();
         const team = GAME_DATA.teams.find(t => t.id === c.slot);
         ST[X.mode] = M.newLeague({ seed: (Math.random() * 1e9) >>> 0, slot: c.slot, name: c.name || team.name, emblem: c.emblem, color: c.color || team.color, online: X.mode !== 'lg', real: X.mode === 'on', ol: X.mode === 'ol' }); league().club.uni = Object.assign({}, UNI_DEF, c.uni || {});
-        if (X.mode === 'on') { const K = G().store.get('gg_on_keep', null), O = league().on; if (K) { O.coins = K.coins; O.hist = K.hist || []; if (K.season === O.season) Object.assign(O, { pts: K.pts, sw: K.sw, sl: K.sl, sd: K.sd, gw: K.gw, gl: K.gl, gt: K.gt, log: K.log || [] }); if ((K.day || K.season) === O.day) Object.assign(O, { used: K.used, paid: K.paid }); } }   // 같은 시즌이면 점수·기록, 같은 날이면 무료 횟수까지
+        if (X.mode === 'on') { const K = G().store.get('gg_on_keep', null), O = league().on; if (K) { O.coins = K.coins; O.hist = K.hist || []; if (K.season === O.season) Object.assign(O, { pts: K.pts, sw: K.sw, sl: K.sl, sd: K.sd, gw: K.gw, gl: K.gl, gt: K.gt, log: K.log || [], ser: K.ser || null }); if ((K.day || K.season) === O.day) Object.assign(O, { used: K.used, paid: K.paid }); } }   // 같은 시즌이면 점수·기록·진행 중 시리즈 (2026-12-10: 초기화하면 하던 시리즈가 사라지고 경기 패만 남던 문제), 같은 날이면 무료 횟수까지
         M.signCards(league(), vault()); saveLeague(); X.tab = vault().cards.length ? 'lineup' : X.mode === 'on' ? 'bat' : 'prog'; G().render(); break;
       }
       case 'x-lg-reset': if (G().armed('x-lg-reset', el, '한 번 더 누르면 이 리그 기록이 모두 지워지고 구단 만들기로')) { { const vv = vault(), n = M.resetLives(league(), vv), k = keepMgr(league(), vv); if (n || k) saveVault(vv); }   // 뛴 카드 기록을 명전 통산용으로 옮긴다 (사용 횟수는 온라인만)
-        if (X.mode === 'on' && league() && league().on) { const O = league().on; G().store.set('gg_on_keep', { season: O.season, day: O.day, pts: O.pts, used: O.used, paid: O.paid, coins: O.coins, sw: O.sw, sl: O.sl, sd: O.sd, gw: O.gw, gl: O.gl, gt: O.gt, log: O.log, hist: O.hist }); }   // 온라인: 초기화해도 오늘 점수·무료 횟수·코인은 그대로 (초기화로 점수를 되돌리지 못하게)
+        if (X.mode === 'on' && league() && league().on) { const O = league().on; G().store.set('gg_on_keep', { season: O.season, day: O.day, pts: O.pts, used: O.used, paid: O.paid, coins: O.coins, sw: O.sw, sl: O.sl, sd: O.sd, gw: O.gw, gl: O.gl, gt: O.gt, log: O.log, hist: O.hist, ser: O.ser || null }); }   // 온라인: 초기화해도 오늘 점수·무료 횟수·코인은 그대로 (초기화로 점수를 되돌리지 못하게)
         ST[X.mode] = null; saveLeague(); X.create = null; X.tab = 'prog'; X.lsub = null; closeSheet(); G().render(); } break;
       // 진행: 계산은 바로 하고 원작과 같은 로딩 화면을 보여 준다
       case 'x-lg-month': { X.calM = null;
