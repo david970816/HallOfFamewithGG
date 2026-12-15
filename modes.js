@@ -1155,13 +1155,22 @@ const Modes = (function () {
     const i = (lg.own || []).indexOf(id), p = i >= 0 && lg.players[id];
     if (!p) return { ok: false, why: '은퇴시킬 수 없는 선수' };
     if (lg.cur.phase === 'post') return { ok: false, why: '포스트시즌 중에는 은퇴시킬 수 없다' };
-    if (lg.on) {   // 2026-12-15: 랭킹전은 은퇴식 없이 구단에서 내보낸다. 등록 라인업에 있는 선수는 대신 들어갈 선수가 없을 수 있어 못 내보낸다
-      if (lg.regLu && JSON.stringify(lg.regLu).indexOf(JSON.stringify(id)) >= 0) return { ok: false, why: '등록 라인업에 있는 선수는 내보낼 수 없다. 라인업에서 빼고 등록한 뒤 내보내자' };
+    if (lg.on) {   // 2026-12-15: 랭킹전은 은퇴식 없이 구단에서 내보낸다. 등록 라인업에 있으면 그 자리를 다른 선수로 채운다 (등록 횟수는 안 쓴다) · 대신 들어갈 선수가 없으면 못 내보낸다
+      const keep = JSON.stringify({ own: lg.own, lineup: lg.lineup, regLu: lg.regLu || null, farm: lg.farm || null, roster: (lg.teams.find(t => t.id === lg.my) || {}).roster || null });
+      const holes = lu => lu ? lu.bat.filter(b => !b.id).length + (lu.sp || []).slice(0, 5).filter(x => !x).length + (lu.CL ? 0 : 1) : 0;
+      const h0 = holes(lg.regLu), h1 = holes(lg.lineup);
+      const drop = lu => { if (!lu) return; for (const b of lu.bat) if (b.id === id) b.id = null; for (const k of ['sp', 'SU', 'MR', 'LR', 'BN']) if (lu[k]) lu[k] = lu[k].map(x => x === id ? null : x); for (const k of ['CL', 'CL2']) if (lu[k] === id) lu[k] = null; };
       if (lg.farm) lg.farm = lg.farm.filter(x => x !== id);
       lg.own.splice(i, 1);
-      const lu = lg.lineup;
-      if (lu) { for (const b of lu.bat) if (b.id === id) b.id = null; for (const k of ['sp', 'SU', 'MR', 'LR', 'BN']) if (lu[k]) lu[k] = lu[k].map(x => x === id ? null : x); for (const k of ['CL', 'CL2']) if (lu[k] === id) lu[k] = null; }
+      drop(lg.lineup); drop(lg.regLu);
       syncMyRoster(lg); fillEmpty(lg);
+      if (lg.regLu) { const cur = lg.lineup; lg.lineup = lg.regLu; fillEmpty(lg); lg.lineup = cur; }
+      if (holes(lg.regLu) > h0 || holes(lg.lineup) > h1) {   // 빈자리가 생기면 되돌린다
+        const k = JSON.parse(keep); lg.own = k.own; lg.lineup = k.lineup; if (k.regLu) lg.regLu = k.regLu; if (k.farm) lg.farm = k.farm;
+        const t = lg.teams.find(x => x.id === lg.my); if (t && k.roster) t.roster = k.roster;
+        return { ok: false, why: `${p.name} 자리에 대신 들어갈 선수가 없어 내보낼 수 없다. 보관함 선수를 먼저 넣자` };
+      }
+      lg.on.dirty = true;
       return { ok: true, e: { id, name: p.name }, out: true };
     }
     const e = ownRetired(lg, p, true);
