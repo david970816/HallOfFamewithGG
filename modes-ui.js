@@ -131,7 +131,12 @@ const ModesUI = (function () {
   function sheet(html) { G().$modal.innerHTML = `<div class="overlay" data-act="x-close"><div class="sheet x-sheet">${html}</div></div>`; drawAvatars(G().$modal); }
   function closeSheet() { G().$modal.innerHTML = ''; }
   function drawAvatars(root) { (root || document).querySelectorAll('canvas.x-av').forEach(cv => G().drawAvatar(cv, +cv.dataset.av || 1, cv.dataset.color)); }
-  const batLine = b => b && b.PA ? `${r3(Sim.AVG(b))} ${b.H}안타 ${b.HR}홈런 ${b.RBI}타점${b.SB ? ` ${b.SB}도루` : ""} · OPS ${r3(Sim.OPS(b))}` : '';
+  const batLine = b => b && b.PA ? `${r3(Sim.AVG(b))} ${b.AB}타수 ${b.H}안타 ${b.HR}홈런 ${b.RBI}타점${b.SB ? ` ${b.SB}도루` : ""} · OPS ${r3(Sim.OPS(b))}` : '';
+  // 2026-12-15: 랭킹전 기록은 연도 대신 시즌 이름 (12-1시즌 · 프리시즌). x.on = 그 기록의 랭킹전 시즌 키
+  const seasonLbl = (lg, x) => { const k = lg && lg.on ? (x.now ? lg.on.season : x.on) : null; if (!k) return x.year; const n = M.onSeasonName(k); return n === "프리시즌" ? n : `${n}시즌`; };
+  // wRC+ 기준값: 리그모드는 그 시즌 리그 평균 (지난 시즌은 저장값), 랭킹전은 내 선수 기록만 있어 KBO 평균 근사값
+  const lwOf = (lg, x) => lg && lg.on ? null : x.now ? Sim.lgWOBA(Object.keys(lg.cur.stats).map(k => lg.cur.stats[k].b)) : x.lw || null;
+  const wrcTxt = (b, L) => { const v = b && b.PA ? Sim.wRCp(b, L) : null; return v == null ? "-" : v; };
   const pitLine = p => p && p.outs ? `${p.W}승 ${p.L}패${p.SV ? ` ${p.SV}세이브` : ''}${p.HLD ? ` ${p.HLD}홀드` : ''} · ${ipT(p)}이닝 ERA ${f2(Sim.ERA(p))} ${p.K}K` : '';
 
   // ================================================================
@@ -854,13 +859,14 @@ const ModesUI = (function () {
   function lgHistHTML(lg, id) {
     const R = (lg.cardRec && lg.cardRec[id]) || { seasons: [] }, s = lg.cur && lg.cur.stats[id];
     const done = lg.cur.phase === 'done' && R.seasons.some(x => x.season === lg.cur.season);
-    const rows = R.seasons.map(x => ({ year: x.year, b: x.b, p: x.p, champ: x.champ, titles: x.titles || [] }));
+    const rows = R.seasons.map(x => ({ year: x.year, on: x.on, lw: x.lw, b: x.b, p: x.p, champ: x.champ, titles: x.titles || [] }));
     if (s && !done) rows.push({ year: lg.cur.year, b: s.b, p: s.p, now: true, titles: [] });
     const tb = {}, tp = {}; for (const r of rows) { if (r.b) addTo(tb, r.b); if (r.p) addTo(tp, r.p); }
-    const ln = (b, pp) => [b && b.PA ? batLine(b) : '', pp && pp.outs ? pitLine(pp) : ''].filter(Boolean).join(' / ');
+    for (const r of rows) if (r.b && r.b.PA) r.wrc = Sim.wRCp(r.b, lwOf(lg, r));   // 2026-12-15: wRC+
+    const ln = (b, pp, w) => [b && b.PA ? batLine(b) + (w != null ? ` · wRC+ ${w}` : '') : '', pp && pp.outs ? pitLine(pp) : ''].filter(Boolean).join(' / ');
     const C = lg.clubRec && lg.clubRec.car[id], old = !R.seasons.length && C && C.to < lg.cur.year;   // 연도별 기록이 없던 예전 시즌 (원래 구단 선수): 구단 기록실 합계로
-    const lines = rows.map(r => `<div><b>${r.year}</b>${r.now ? ' <span class="tiny muted">진행</span>' : ''}${r.champ ? ' 🏆' : ''} ${ln(r.b, r.p) || '<span class="muted">출전 없음</span>'}${r.titles.length ? ` <span class="tiny">🏅${esc(r.titles.join(' · '))}</span>` : ''}</div>`).join('');
-    const tot = rows.length > 1 ? `<div class="x-tot" style="margin-top:4px"><b>통산</b> ${ln(tb, tp) || '-'}</div>` : '';
+    const lines = rows.map(r => `<div><b>${seasonLbl(lg, r)}</b>${r.now ? ' <span class="tiny muted">진행</span>' : ''}${r.champ ? ' 🏆' : ''} ${ln(r.b, r.p, r.wrc) || '<span class="muted">출전 없음</span>'}${r.titles.length ? ` <span class="tiny">🏅${esc(r.titles.join(' · '))}</span>` : ''}</div>`).join('');
+    const tot = rows.length > 1 ? `<div class="x-tot" style="margin-top:4px"><b>통산</b> ${ln(tb, tp, Sim.wRCsum(rows.filter(r => r.b).map(r => ({ PA: r.b.PA, wrc: r.wrc })))) || '-'}</div>` : '';
     const oldTxt = old ? `<div class="tiny muted" style="margin-top:4px">${C.from}~${C.to} 합계 (연도별 기록 없음): ${ln(C.b, C.p) || '-'}</div>` : '';
     return `<h4 class="x-h4">${MODE[X.mode].title} 역대 기록</h4><div class="small">${lines || '<span class="muted">아직 이 모드에서 뛴 기록이 없다.</span>'}${tot}${oldTxt}</div>`;
   }
@@ -942,6 +948,14 @@ const ModesUI = (function () {
   // 70차: 보관함 카드 첫 투입 — 시작 나이 고르기 (20~30세). 한 번 넣으면 은퇴하기 전에는 못 바꾼다
   function agePickSheet(pid) {
     const c = vault().cards.find(x => 'v:' + x.id === pid); if (!c) return;
+    if (X.mode === 'on') {   // 2026-12-15: 랭킹전은 나이 없이 전성기 능력치로 바로 투입
+      sheet(`<h3>${esc(c.name)} · 투입</h3>
+        <div class="small muted" style="margin-bottom:8px">랭킹전에는 나이가 없다. 넣으면 계속 <b>전성기 능력치 (최고 OVR ${c.ovr})</b>로 뛴다.</div>
+        <button class="btn go block" data-act="x-age-pick" data-v="0" data-id="${esc(pid)}">전성기 능력치로 투입</button>
+        <div class="tiny muted" style="margin-top:6px">오늘 새 투입 <b>${M.actLeft(league())}/${M.MB.online.actMax}장</b> 남음 · 한 번 더 누르면 투입된다</div>
+        <button class="btn small block" data-act="x-close-btn" style="margin-top:12px">취소</button>`);
+      return;
+    }
     const pa = M.primeAgeOf(c), ages = Array.from({ length: M.MB.age.startMax - M.MB.age.startMin + 1 }, (_, i) => M.MB.age.startMin + i);
     sheet(`<h3>${esc(c.name)} · 시작 나이</h3>
       <div class="small muted" style="margin-bottom:8px">최고 OVR ${c.ovr}. 최고 OVR만 카드와 같고, 성장 속도와 노화 시점은 넣을 때마다 새로 정해진다. 어리게 넣을수록 낮게 시작하고, 많이 뛸수록 잘 자란다 (성장 유형도 반영). <b>한 번 넣으면 은퇴하기 전에는 나이를 바꿀 수 없다.</b></div>
@@ -1014,7 +1028,7 @@ const ModesUI = (function () {
       const a = avOf(p), ovr = p.fresh ? p.ovr : (p.ovr || M.dispOvr(p.r, p.pos)), tag = p.fresh ? '<span class="chip red">새로 투입</span>' : p.card ? '<span class="chip">보관함</span>' : '';
       return `<button class="x-ros-row ${role[p.id] ? 'on' : ''}" data-act="x-ros" data-v="${esc(p.id)}">
         <canvas class="x-av" width="16" height="16" data-av="${a.av}" data-color="${esc(a.color)}"></canvas>
-        <span class="x-ros-mid"><b>${role[p.id] ? '★' : ''}${esc(p.name)}</b> ${tag}<span class="tiny muted">${esc(M.isCloser(p) ? '마무리' : M.POS_KO[p.pos] || p.pos)}${p.fresh ? ' · 최고 OVR' : p.age ? ` · ${p.age}세` : ''}${hurtLeft(p) ? ' · 🚑' : ''}${role[p.id] ? ` · <b>${esc(role[p.id])}</b>` : ''}</span></span>
+        <span class="x-ros-mid"><b>${role[p.id] ? '★' : ''}${esc(p.name)}</b> ${tag}<span class="tiny muted">${esc(M.isCloser(p) ? '마무리' : M.POS_KO[p.pos] || p.pos)}${p.fresh ? ' · 최고 OVR' : p.age && X.mode !== 'on' ? ` · ${p.age}세` : ''}${hurtLeft(p) ? ' · 🚑' : ''}${role[p.id] ? ` · <b>${esc(role[p.id])}</b>` : ''}</span></span>
         <b class="num x-ros-ovr">${ovr}</b></button>`;
     };
     const tab = (k, t) => `<button class="${sec === k ? 'on' : ''}" data-act="x-ros-sec" data-v="${k}">${t} ${all.filter(p => grp(p) === k).length}</button>`;
@@ -1033,7 +1047,7 @@ const ModesUI = (function () {
     } else {
       for (const k of pkeys(lg)) { const slot = k[0] === 's' ? 'SP' : k === 'CL' ? 'CL' : 'RP'; if (M.fitsSlot(p, slot)) opts.push({ x: 'lg-pp', k, label: pkLabel(k), cur: pkGet(lu, k) }); }
     }
-    sheet(`<h3>${esc(p.name)} · 넣을 자리</h3><div class="small muted" style="margin-bottom:8px">${p.fresh ? '보관함에서 새로 투입한다. 자리를 고르면 시작 나이를 정한다.' : '고른 자리에 있던 선수와 바뀐다.'}</div>
+    sheet(`<h3>${esc(p.name)} · 넣을 자리</h3><div class="small muted" style="margin-bottom:8px">${p.fresh ? (X.mode === 'on' ? '보관함에서 새로 투입한다. 랭킹전은 나이 없이 전성기 능력치로 뛴다.' : '보관함에서 새로 투입한다. 자리를 고르면 시작 나이를 정한다.') : '고른 자리에 있던 선수와 바뀐다.'}</div>
       <div class="x-pk-list">${opts.map(o => `<button class="x-pk-item ${o.cur === id ? 'sel' : ''}" data-act="x-ros-put" data-x="${o.x}" data-i="${o.i == null ? '' : o.i}" data-k="${o.k || ''}" data-v="${esc(id)}"><div class="x-cand"><div class="x-cand-mid"><b>${esc(o.label)}</b> <span class="tiny muted">지금: ${o.cur === id ? '이 선수' : nm(o.cur)}</span></div></div></button>`).join('') || '<div class="small muted">이 선수가 설 수 있는 자리가 없다.</div>'}</div>
       <div class="row" style="gap:8px;margin-top:12px">${p.fresh ? '' : `<button class="btn small" data-act="x-pinfo" data-m="lg" data-v="${esc(id)}" data-s="${esc(p.pos)}" style="flex:1">🃏 카드 보기</button>`}<button class="btn small" data-act="x-close-btn" style="flex:1">닫기</button></div>`);
   }
@@ -1161,9 +1175,9 @@ const ModesUI = (function () {
       const champs = R ? R.seasons.filter(x => x.champ).length : 0, titles = R ? R.seasons.reduce((n, x) => n + (x.titles || []).length, 0) : 0;
       const growing = p.baseR && Object.keys(p.baseR).some(k => p.r[k] < p.baseR[k] - 0.05) && (p.agStart == null || p.age < p.agStart);
       const tag = p.fresh ? '<span class="chip red">새로 투입</span>' : p.card ? '<span class="chip">보관함</span>' : '';
-      const info = p.fresh ? `<span class="tiny muted">${esc(M.POS_KO[p.pos] || p.pos)} · 최고 OVR ${p.ovr} · 누르면 나이를 골라 1군에 합류</span>`
-        : `<span class="tiny muted">${esc(M.isCloser(p) ? '마무리' : M.POS_KO[p.pos] || p.pos)} · OVR ${p.ovr || M.dispOvr(p.r, p.pos)}${p.age ? ` · <b>${p.age}세</b>` : ''}${growing ? ` (성장 중${p.lastF ? ` · 지난 시즌 출전 성장 ×${p.lastF}` : ''})` : ''}${role[p.id] ? ` · <b>${esc(role[p.id])}</b>` : ''}</span>`;
-      const stats = p.fresh ? '' : `<div class="tiny">${lg.cur.year} 1군: ${ln(s1) || '<span class="muted">출전 기록 없음</span>'}${farm ? `<br>퓨처스: ${ln(s2) || '<span class="muted">출전 기록 없음</span>'}` : ''}${hurtLeft(p) ? ` <b class="x-warn">🚑 부상 ${hurtLeft(p)}경기 결장</b>` : ''}</div>`;
+      const info = p.fresh ? `<span class="tiny muted">${esc(M.POS_KO[p.pos] || p.pos)} · 최고 OVR ${p.ovr} · ${lg.on ? '누르면 전성기 능력치로 1군에 합류' : '누르면 나이를 골라 1군에 합류'}</span>`
+        : `<span class="tiny muted">${esc(M.isCloser(p) ? '마무리' : M.POS_KO[p.pos] || p.pos)} · OVR ${p.ovr || M.dispOvr(p.r, p.pos)}${p.age && !lg.on ? ` · <b>${p.age}세</b>` : ''}${growing ? ` (성장 중${p.lastF ? ` · 지난 시즌 출전 성장 ×${p.lastF}` : ''})` : ''}${role[p.id] ? ` · <b>${esc(role[p.id])}</b>` : ''}</span>`;
+      const stats = p.fresh ? '' : `<div class="tiny">${lg.on ? seasonLbl(lg, { now: true }) : lg.cur.year + ' 1군'}: ${ln(s1) || '<span class="muted">출전 기록 없음</span>'}${farm ? `<br>퓨처스: ${ln(s2) || '<span class="muted">출전 기록 없음</span>'}` : ''}${hurtLeft(p) ? ` <b class="x-warn">🚑 부상 ${hurtLeft(p)}경기 결장</b>` : ''}</div>`;
       const pick = p.fresh ? `data-act="x-fresh" data-v="${esc(p.id)}"` : !farm ? `data-act="x-ros" data-v="${esc(p.id)}"` : '';   // 새로 투입은 나이만 골라 1군으로 (라인업은 따로)
       return `<div class="x-myrow ${role[p.id] ? 'x-inlu' : ''}"><button class="x-myav" ${p.fresh ? '' : `data-act="x-myp" data-v="${esc(p.id)}"`} title="역대 기록"><canvas class="x-av" width="16" height="16" data-av="${a.av}" data-color="${esc(a.color)}"></canvas></button>
         <${pick ? 'button' : 'div'} class="x-myinfo" ${pick}><div><b>${inLu.has(p.id) ? '★' : ''}${esc(p.name)}</b> ${tag}${champs ? ` <span class="chip gold">🏆${champs}</span>` : ''}${titles ? ` <span class="chip">🏅${titles}</span>` : ''}</div>${info}${stats}</${pick ? 'button' : 'div'}>${mv}</div>`;
@@ -1181,7 +1195,7 @@ const ModesUI = (function () {
         <div class="tiny muted" style="margin:4px 0 6px">2군 선수는 1군 경기에 못 나오고 퓨처스에서 뛴다. 많이 뛸수록 다음 해 더 자란다.</div>
         ${two.length ? groups(two) : '<div class="small muted">2군 선수가 없다. 1군 목록에서 2군 ↓ 로 내려 보자.</div>'}${tbl}</div>` : ''}
       ${fresh.length ? `<div class="panel"><div class="row" style="align-items:center"><h3 style="margin:0">🗂️ 보관함 · 아직 안 넣은 선수</h3><span class="tiny muted" style="margin-left:8px">${fresh.length}명</span></div>
-        <div class="tiny muted" style="margin:4px 0 6px">누르면 시작 나이(20~30세)를 골라 1군에 합류한다. 라인업에는 1군 목록에서 따로 넣는다${lg.mode !== 'online' ? ' · 새 선수 영입은 겨울(시즌 종료 후 ~ 다음 시즌 개막 전)에만 된다' : ''}</div>${groups(fresh)}</div>` : signWait(lg)}`;
+        <div class="tiny muted" style="margin:4px 0 6px">${lg.on ? '누르면 전성기 능력치로 1군에 합류한다 (랭킹전은 나이가 없다).' : '누르면 시작 나이(20~30세)를 골라 1군에 합류한다.'} 라인업에는 1군 목록에서 따로 넣는다${lg.mode !== 'online' ? ' · 새 선수 영입은 겨울(시즌 종료 후 ~ 다음 시즌 개막 전)에만 된다' : ''}</div>${groups(fresh)}</div>` : signWait(lg)}`;
   }
   // 75차: 리그모드 영입 기간(겨울)이 아닐 때 — 기다리는 보관함 선수 수만 알려 준다
   function signWait(lg) {
@@ -1195,15 +1209,17 @@ const ModesUI = (function () {
     const lg = league(), p = M.lgPlayer(lg, id); if (!p) return;
     const R = lg.cardRec[id] || { seasons: [] }, s = lg.cur.stats[id], a = avOf(p);
     const done = lg.cur.phase === 'done' && R.seasons.some(x => x.season === lg.cur.season);
-    const rows = R.seasons.map(x => ({ year: x.year, b: x.b, p: x.p, war: x.war, titles: x.titles || [], champ: x.champ }));
+    const rows = R.seasons.map(x => ({ year: x.year, on: x.on, lw: x.lw, b: x.b, p: x.p, war: x.war, titles: x.titles || [], champ: x.champ }));
     if (s && !done) rows.push({ year: lg.cur.year, b: s.b, p: s.p, war: null, titles: [], champ: false, now: true });
     const isP = M.isPitcher(p) && p.role !== 'TW', showB = !isP || rows.some(r => r.b && r.b.PA), showP = isP || rows.some(r => r.p && r.p.outs);
     const tb = {}, tp = {}; let war = 0; for (const r of rows) { if (r.b) addTo(tb, r.b); if (r.p) addTo(tp, r.p); war += r.war || 0; }
-    const yr = r => `${r.year}${r.now ? '<span class="tiny muted"> 진행</span>' : ''}${r.champ ? ' 🏆' : ''}`;
-    const batTab = `<div class="tbl-scroll"><table class="lg x-box"><tr><th>연도</th><th>경기</th><th>타율</th><th>안타</th><th>홈런</th><th>타점</th><th>득점</th><th>도루</th><th>OPS</th><th>WAR</th></tr>
-      ${rows.filter(r => r.b && r.b.PA).map(r => `<tr><td>${yr(r)}</td><td>${r.b.G}</td><td>${r3(Sim.AVG(r.b))}</td><td>${r.b.H}</td><td>${r.b.HR}</td><td>${r.b.RBI}</td><td>${r.b.R}</td><td>${r.b.SB}</td><td>${r3(Sim.OPS(r.b))}</td><td>${r.war != null ? r.war : '-'}</td></tr>`).join('')}
-      <tr class="x-tot"><td>통산</td><td>${tb.G || 0}</td><td>${tb.AB ? r3(Sim.AVG(tb)) : '-'}</td><td>${tb.H || 0}</td><td>${tb.HR || 0}</td><td>${tb.RBI || 0}</td><td>${tb.R || 0}</td><td>${tb.SB || 0}</td><td>${tb.AB ? r3(Sim.OPS(tb)) : '-'}</td><td>${Math.round(war * 10) / 10}</td></tr></table></div>`;
-    const pitTab = `<div class="tbl-scroll"><table class="lg x-box"><tr><th>연도</th><th>경기</th><th>승</th><th>패</th><th>세</th><th>홀</th><th>이닝</th><th>ERA</th><th>삼진</th><th>WAR</th></tr>
+    for (const r of rows) if (r.b && r.b.PA) r.wrc = Sim.wRCp(r.b, lwOf(lg, r));   // 2026-12-15: wRC+
+    const wrcT = Sim.wRCsum(rows.filter(r => r.b).map(r => ({ PA: r.b.PA, wrc: r.wrc })));
+    const yr = r => `${seasonLbl(lg, r)}${r.now ? '<span class="tiny muted"> 진행</span>' : ''}${r.champ ? ' 🏆' : ''}`;   // 랭킹전은 '12-1시즌'
+    const batTab = `<div class="tbl-scroll"><table class="lg x-box"><tr><th>${lg.on ? '시즌' : '연도'}</th><th>경기</th><th>타수</th><th>타율</th><th>안타</th><th>홈런</th><th>타점</th><th>득점</th><th>도루</th><th>OPS</th><th>wRC+</th><th>WAR</th></tr>
+      ${rows.filter(r => r.b && r.b.PA).map(r => `<tr><td>${yr(r)}</td><td>${r.b.G}</td><td>${r.b.AB}</td><td>${r3(Sim.AVG(r.b))}</td><td>${r.b.H}</td><td>${r.b.HR}</td><td>${r.b.RBI}</td><td>${r.b.R}</td><td>${r.b.SB}</td><td>${r3(Sim.OPS(r.b))}</td><td>${r.wrc != null ? r.wrc : '-'}</td><td>${r.war != null ? r.war : '-'}</td></tr>`).join('')}
+      <tr class="x-tot"><td>통산</td><td>${tb.G || 0}</td><td>${tb.AB || 0}</td><td>${tb.AB ? r3(Sim.AVG(tb)) : '-'}</td><td>${tb.H || 0}</td><td>${tb.HR || 0}</td><td>${tb.RBI || 0}</td><td>${tb.R || 0}</td><td>${tb.SB || 0}</td><td>${tb.AB ? r3(Sim.OPS(tb)) : '-'}</td><td>${wrcT != null ? wrcT : '-'}</td><td>${Math.round(war * 10) / 10}</td></tr></table></div>`;
+    const pitTab = `<div class="tbl-scroll"><table class="lg x-box"><tr><th>${lg.on ? "시즌" : "연도"}</th><th>경기</th><th>승</th><th>패</th><th>세</th><th>홀</th><th>이닝</th><th>ERA</th><th>삼진</th><th>WAR</th></tr>
       ${rows.filter(r => r.p && r.p.outs).map(r => `<tr><td>${yr(r)}</td><td>${r.p.G}</td><td>${r.p.W}</td><td>${r.p.L}</td><td>${r.p.SV}</td><td>${r.p.HLD}</td><td>${ipT(r.p)}</td><td>${f2(Sim.ERA(r.p))}</td><td>${r.p.K}</td><td>${r.war != null ? r.war : '-'}</td></tr>`).join('')}
       <tr class="x-tot"><td>통산</td><td>${tp.G || 0}</td><td>${tp.W || 0}</td><td>${tp.L || 0}</td><td>${tp.SV || 0}</td><td>${tp.HLD || 0}</td><td>${tp.outs ? ipT(tp) : '0'}</td><td>${tp.outs ? f2(Sim.ERA(tp)) : '-'}</td><td>${tp.K || 0}</td><td>${showB ? '' : Math.round(war * 10) / 10}</td></tr></table></div>`;
     const champs = rows.filter(r => r.champ).map(r => r.year), titles = rows.flatMap(r => r.titles.map(t => `${r.year} ${t}`));
@@ -2133,7 +2149,7 @@ const ModesUI = (function () {
     if (!r) return;
     if (r.daily) { X.msg = `🌅 새 날 — 무료 갱신 ${M.MB.online.free}번이 다시 생겼다 (시즌은 ${dkTxt(M.onSeasonLast(lg.on.season))}까지)`; saveOn(lg); return; }
     if (pend) onSync(lg, pend);
-    X.msg = `🌅 새 랭킹전 시즌 — ${seasonTxt(lg.on.season)} — 점수는 ${M.MB.online.pts0}점부터 다시.${r.played ? ` 선수 나이는 처음 넣은 나이로 돌아갔다${r.gone.length ? ` · 👋 은퇴: ${r.gone.map(g => `${g.name}(${g.age}세)`).join(', ')}` : ''}` : ''}`;
+    X.msg = `🌅 새 랭킹전 시즌 — ${seasonTxt(lg.on.season)} — 점수는 ${M.MB.online.pts0}점부터 다시.${r.played ? ` 선수 능력치는 그대로 전성기${r.gone.length ? ` · 👋 은퇴: ${r.gone.map(g => `${g.name}(${g.age}세)`).join(', ')}` : ''}` : ''}`;
     if (r.played) saveVault(vv);
     ON.rank = null; X.onRankS = null; saveOn(lg);
   }
@@ -2618,10 +2634,11 @@ const ModesUI = (function () {
       }
       case 'x-fresh': X.pk = null; agePickSheet(v); break;   // 71차: 보관함 선수 → 나이 골라 1군 합류 (라인업에는 직접 넣는다)
       case 'x-age-pick': {   // 70차: 보관함 카드 첫 투입 (나이 확정)
-        if (!G().armed('x-age-' + v, el, `${v}세로 투입`)) break;
+        if (!G().armed('x-age-' + v, el, X.mode === 'on' ? '한 번 더 누르면 투입' : `${v}세로 투입`)) break;
         const lg = league(), id = el.dataset.id, p = M.activateCard(lg, vault(), id.replace(/^v:/, ''), +v);
         closeSheet();
-        if (!p && lg.on && M.actLeft(lg) <= 0) X.msg = `오늘 새 카드 투입 ${M.MB.online.actMax}장을 다 썼다 — 내일 다시 넣을 수 있다`; else if (p) { saveLeague(); X.msg = X.pk ? `${p.name} ${p.age}세로 투입 (OVR ${p.ovr})` : `${p.name} ${p.age}세로 1군 합류 (OVR ${p.ovr}) — 라인업에는 따로 넣으면 된다`; doPick(id); } else X.msg = '투입할 수 없는 카드다';
+        const how = p && p.age ? `${p.age}세로` : '전성기 능력치로';   // 랭킹전은 나이 없음
+        if (!p && lg.on && M.actLeft(lg) <= 0) X.msg = `오늘 새 카드 투입 ${M.MB.online.actMax}장을 다 썼다 — 내일 다시 넣을 수 있다`; else if (p) { saveLeague(); X.msg = X.pk ? `${p.name} ${how} 투입 (OVR ${p.ovr})` : `${p.name} ${how} 1군 합류 (OVR ${p.ovr}) — 라인업에는 따로 넣으면 된다`; doPick(id); } else X.msg = '투입할 수 없는 카드다';
         G().render(); break;
       }
       case 'x-pinfo': {

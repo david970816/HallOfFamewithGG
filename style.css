@@ -555,6 +555,19 @@ table.lg tr.me td { background: rgba(196,53,43,.1); font-weight: 800; }
 @keyframes troShine { 0%, 100% { filter: brightness(1); } 50% { filter: brightness(1.35); } }
 @keyframes troPop { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .tro-overlay *, .tro-overlay { animation: none !important; } }
+/* 2026-12-15: 개인 시상식 */
+.aw-overlay { overflow-y: auto; align-items: safe center; background: radial-gradient(circle at 50% 26%, rgba(245,197,66,.42), rgba(15,20,32,.98) 58%), #0f1420; }   /* 결산이 비치지 않게 */
+.aw-stage { position: relative; width: 190px; height: 196px; margin: 0 auto 16px; }
+.aw-spot { position: absolute; left: 50%; top: -24px; width: 230px; height: 230px; transform: translateX(-50%); background: radial-gradient(ellipse 50% 50% at 50% 50%, rgba(255,240,180,.55), rgba(255,240,180,0) 100%); animation: troFade .9s ease-out both; pointer-events: none; }
+.aw-av { position: absolute; left: 50%; bottom: 40px; width: 120px; height: 120px; margin-left: -60px; image-rendering: pixelated; filter: drop-shadow(0 6px 10px rgba(0,0,0,.35)); animation: awRise .8s cubic-bezier(.2,.9,.3,1.2) .15s both; }
+.aw-medal { position: absolute; left: 50%; top: 116px; width: 44px; margin-left: -22px; text-align: center; font-size: 34px; line-height: 1; transform-origin: 50% -30px; filter: drop-shadow(0 3px 6px rgba(0,0,0,.4)); animation: awDrop .7s cubic-bezier(.2,.9,.3,1.3) .8s both, awSwing 2.2s ease-in-out 1.6s infinite; }
+.aw-medal.crown { top: 14px; transform-origin: 50% 100%; animation: awDrop .7s cubic-bezier(.2,.9,.3,1.3) .8s both; }   /* MVP 왕관은 머리 위에 */
+.aw-podium { position: absolute; left: 50%; bottom: 0; width: 130px; height: 42px; margin-left: -65px; border-radius: 8px 8px 0 0; background: linear-gradient(#f5d76e, #b8860b); color: #5a3d00; font-weight: 900; font-size: 18px; display: flex; align-items: center; justify-content: center; box-shadow: 0 6px 16px rgba(0,0,0,.35), inset 0 2px 0 rgba(255,255,255,.5); animation: troPop .4s ease-out both; }
+.awc-list { display: grid; gap: 6px; margin: 8px 0 10px; }
+.awc-list span { display: block; padding: 7px 10px; border-radius: 10px; background: rgba(255,255,255,.1); box-shadow: inset 0 0 0 1px rgba(245,215,110,.45); font-size: 15px; font-weight: 800; color: #fff3c4; animation: troPop .45s ease-out both; }
+@keyframes awRise { 0% { transform: translateY(60px) scale(.8); opacity: 0; } 70% { transform: translateY(-6px) scale(1.04); opacity: 1; } 100% { transform: none; opacity: 1; } }
+@keyframes awDrop { 0% { transform: translateY(-140px); opacity: 0; } 100% { transform: none; opacity: 1; } }
+@keyframes awSwing { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(6deg); } }
 /* 34차: 공지 강조 문구 */
 .guide-sec p.notice-hl { margin-top: 12px; padding: 12px 10px; border-radius: 10px; text-align: center; font-size: 17px; font-weight: 900; letter-spacing: -.01em; color: var(--ink); background: var(--paper2); box-shadow: inset 0 0 0 1.5px var(--gold); }
 /* 34차: 새 공지·패치노트 빨간 점 */

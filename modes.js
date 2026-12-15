@@ -935,7 +935,7 @@ const Modes = (function () {
     if (!c || c.filler || !cardUsable(c, lg) || !canSign(lg)) return null;
     const p = cardPlayer(c); if (lg.cards[p.id]) return lg.cards[p.id];
     if (lg.on && actLeft(lg) <= 0) return null;   // 랭킹전: 하루 새 카드 투입 5장
-    lg.cards[p.id] = newLife(p, c, age);
+    lg.cards[p.id] = lg.on ? primeLife(p, c) : newLife(p, c, age);   // 2026-12-15: 랭킹전은 나이 없이 전성기 능력치 그대로
     if (lg.on) { const d = onDayKey(); if (!lg.on.act || lg.on.act.day !== d) lg.on.act = { day: d, n: 0 }; lg.on.act.n++; }
     fixNums(lg); syncMyRoster(lg);
     return lg.cards[p.id];
@@ -1020,6 +1020,24 @@ const Modes = (function () {
     p.ovr = dispOvr(p.r, p.pos);
     p.agStart = agStartOf(p);
     return p;
+  }
+  // 2026-12-15 결정: 온라인 랭킹전 카드는 나이가 없다 — 넣으면 계속 전성기(카드) 능력치. 나이 먹기·성장·노화·나이 은퇴 없음
+  function primeLife(p, c) {
+    p.pa = primeAgeOf(c); p.baseR = Object.assign({}, c.r); p.r = Object.assign({}, c.r); p.age = null; p.age0 = null; p.noAge = 1;
+    p.life = usesOf(c) + 1; p.aging = c.aging || 'std'; p.growth = c.growth || 'std';
+    rateCache.delete(p); p.ovr = dispOvr(p.r, p.pos);
+    return p;
+  }
+  // 예전에 나이를 골라 넣은 랭킹전 카드도 전성기 능력치로 (한 번)
+  function onNoAge(lg) {
+    if (!lg.on || lg.on.noAge) return 0;
+    let n = 0;
+    for (const id in lg.cards) {
+      const p = lg.cards[id]; if (id.indexOf('v:') !== 0 || p.filler || !p.baseR || p.noAge) continue;
+      p.r = Object.assign({}, p.baseR); p.age = null; p.age0 = null; p.noAge = 1; rateCache.delete(p); p.ovr = dispOvr(p.r, p.pos); n++;
+    }
+    lg.on.noAge = 1; lg.on.retPend = []; lg.on.ageN = 0; lg.on.dirty = true;
+    return n;
   }
   // 예전 리그에 이미 들어 있던 카드: 지금 능력치 그대로
   function lifeInit(p, c) { if (p.pa != null) return; p.pa = primeAgeOf(c); p.age = p.age || p.pa; p.baseR = Object.assign({}, c.r); p.life = usesOf(c) + 1; p.aging = c.aging || 'std'; }
@@ -1499,13 +1517,14 @@ const Modes = (function () {
     const sum = leagueSummary(lg, true);
     cur.awards = sum.awards;
     // 보관함 카드 모드별 기록 (원작 기록과 별개)
+    const lw = S.lgWOBA(Object.keys(cur.stats).map(k => cur.stats[k].b));   // 2026-12-15: 이 시즌 리그 wRC+ 기준값
     for (const id of Object.keys(lg.cards).concat((lg.own || []).filter(x => !lg.cards[x]))) {   // 73차: 원래 구단 선수도 시즌 기록을 남긴다
       const s = cur.stats[id], ps = cur.post && cur.post.stats && cur.post.stats[id], fs = cur.fut && cur.fut.stats[id];
       if (!s && !ps && !fs) continue;
       const c = lg.cards[id] || lg.players[id]; if (!c) continue;
       const rec = lg.cardRec[id] || (lg.cardRec[id] = { name: c.name, pos: c.pos, seasons: [] });
       const e = s && sum.stats.bat.concat(sum.stats.pit).find(x => x.n === c.name && x.t === s.t);
-      rec.seasons.push({ season: cur.season, year: cur.year, b: s ? s.b : null, p: s ? s.p : null, pb: ps ? ps.b : null, pp: ps ? ps.p : null, fb: fs ? fs.b : undefined, fp: fs ? fs.p : undefined, titles: awardsOf(sum.awards, id), war: e ? e.war : null, champ: cur.champion === lg.my });
+      rec.seasons.push({ season: cur.season, year: cur.year, lw: lw || undefined, b: s ? s.b : null, p: s ? s.p : null, pb: ps ? ps.b : null, pp: ps ? ps.p : null, fb: fs ? fs.b : undefined, fp: fs ? fs.p : undefined, titles: awardsOf(sum.awards, id), war: e ? e.war : null, champ: cur.champion === lg.my });
     }
     const myRank = stand.find(s => s.id === lg.my);
     lg.hist.push({
@@ -1880,8 +1899,9 @@ const Modes = (function () {
   Object.assign(MB.online, { free: 5, cost: 3, coin0: 6, coinW: 2, coinL: 1, pts0: 1000, win: 20, sweep: 10, lose: -10, swept: -10, diffK: 25, diffMax: 10, games: 3, recent: 5 });
   // 랭킹전 시즌: 5일 (2026-12-05 결정). 2026-12-05부터 5일씩 끊는다 — 시즌 이름 = 시작 날짜. 무료 갱신은 날마다 다시 5번
   // 2026-12-06 결정: 정식 시즌은 2026-12-07(출시일)부터 5일씩, 이름은 "시작한 달-그 달의 몇 번째 시즌" (12-1, 12-2 … 1-1). 그 전은 프리시즌 (예전 기준 12-05~12-06)
-  Object.assign(MB.online, { seasonDays: 5, epoch: '2026-12-16', epoch0: '2026-12-05', actMax: 5, restMs: 864e5 });   // actMax: 하루 새 카드 투입 · restMs: 은퇴 뒤 쉬는 시간 (2026-12-06 결정)
+  Object.assign(MB.online, { seasonDays: 5, epoch: '2027-01-01', epoch0: '2026-12-05', actMax: 5, restMs: 864e5 });   // actMax: 하루 새 카드 투입 · restMs: 은퇴 뒤 쉬는 시간 (2026-12-06 결정)
     // 2026-12-07 결정(다시): 출시(12/7) 뒤 12/15까지는 프리시즌 하나로 묶고, 정식 시즌은 12/16부터 (12월: 12/16~20, 21~25, 26~31). 서버는 supabase-online4.sql로 긴 프리시즌 점수도 받는다
+    // 2026-12-15 결정(다시): 12월 한 달(12/5~12/31)을 프리시즌 하나로, 정식 시즌은 2027-01-01부터 (1-1 시즌). 서버는 supabase-online10.sql로 한 달 치 프리시즌 점수를 받는다
   function onDayKey(t) { return new Date((t == null ? Date.now() : t) + 9 * 3600e3).toISOString().slice(0, 10); }   // 한국 시간 날짜 'YYYY-MM-DD'
   const dayAdd = (key, n) => new Date(Date.parse(key + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
   // 2026-12-06 결정: 시즌은 매달 1일에 시작해서 5일씩. 달 끝에 하루 남으면 마지막 시즌을 6일로, 하루 모자라면 4일 시즌 (31일 달: 5·5·5·5·5·6, 29일 달: 5·5·5·5·5·4).
@@ -1896,7 +1916,7 @@ const Modes = (function () {
   }
   function onSeasonKey(day) {
     const E = MB.online.epoch;
-    if (day < E) return MB.online.epoch0;   // 정식 시즌 전은 프리시즌 하나 (12/5~12/15)
+    if (day < E) return MB.online.epoch0;   // 정식 시즌 전은 프리시즌 하나 (12/5~12/31)
     let s = null; for (const q of onMonthSeasons(day)) if (q <= day) s = q; return s;
   }
   const onSeasonLast = s => {   // 시즌 마지막 날
@@ -1918,7 +1938,8 @@ const Modes = (function () {
   }
   // 날이 바뀌면 무료 갱신 5번이 다시 생기고, 시즌(5일)이 바뀌면 새 시즌: 경기를 했으면 정리(카드 기록·나이 먹기·은퇴). 시리즈 도중이면 끝난 뒤에
   function onRoll(lg, vault, key) {
-    const O = lg.on; if (!O) { onInit(lg, key); return null; }
+    const O = lg.on; if (!O) { onInit(lg, key); lg.on.noAge = 1; return null; }
+    onNoAge(lg);   // 2026-12-15: 예전 카드 나이 없애기 (한 번)
     if (O.ser) return null;
     if (O.season === onSeasonKey(key)) {
       if ((O.day || O.season) === key) return null;
@@ -2070,7 +2091,7 @@ const Modes = (function () {
     const c = Z.snap.club, e = { uid: Z.uid, bot: Z.bot || undefined, name: c.name, emblem: c.emblem, color: c.color, ovr: Z.snap.ovr, opPts: Z.pts, w, l, t: Z.res.length - w - l, d: O.pts - before, pts: O.pts, coin, home: Z.home, ids: Z.ids.slice(), gs: (Z.gs || []).slice() };
     O.log.push(e); if (O.log.length > 100) O.log.shift();   // 이번 시즌(5일) 시리즈
     O.last = e; O.ser = null; O.dirty = true;   // dirty: 서버에 아직 안 올렸다
-    e.aged = onAgeSeries(lg);
+    e.aged = 0;   // 2026-12-15: 랭킹전은 나이를 먹지 않는다 (onAgeSeries 안 씀)
     return e;
   }
   // ---------- 랭킹전 나이 (2026-12-06 결정) ----------
@@ -2110,10 +2131,10 @@ const Modes = (function () {
       const id = 'v:' + c.id, p = lg.cards[id]; if (!p || c.filler) continue;
       const q = cardPlayer(c); q.num = p.num; if (p.bats != null) { q.bats = p.bats; q.throws = p.throws; }
       rateCache.delete(p);
-      lg.cards[id] = newLife(q, c, p.age0 || p.age);
+      lg.cards[id] = primeLife(q, c);   // 2026-12-15: 나이 없이 전성기 능력치
       n++;
     }
-    lg.on.ageN = 0; lg.on.retPend = [];
+    lg.on.ageN = 0; lg.on.retPend = []; lg.on.noAge = 1;
     return n;
   }
   function onPlayGame(lg) { const g = onGameObj(lg); if (!g) return null; g.finish(); return g.v.box; }

@@ -276,6 +276,23 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
   function OBP(s) { return s.PA ? (s.H + s.BB) / s.PA : 0; }
   function SLG(s) { return s.AB ? (s.H + s.D + 2 * s.T + 3 * s.HR) / s.AB : 0; }
   function OPS(s) { return OBP(s) + SLG(s); }
+  // wRC+ (2026-12-15): 리그 평균 타자 = 100. 출루 종류마다 득점 가치를 다르게 매긴 wOBA를 리그 평균과 비교한다
+  //   가중치는 KBO 근사값. 몸에 맞는 공·희생플라이는 기록하지 않아 뺀다. 구장 보정 없음
+  const WOBA_W = { BB: 0.69, S: 0.89, D: 1.27, T: 1.62, HR: 2.10 }, WOBA_SCALE = 1.2, LGW0 = { w: 0.335, r: 0.125 };   // LGW0: 리그 평균을 모를 때 (KBO 평균 근사)
+  function wOBA(s) { if (!s || !s.PA) return 0; const s1 = s.H - (s.D || 0) - (s.T || 0) - s.HR; return (WOBA_W.BB * s.BB + WOBA_W.S * s1 + WOBA_W.D * (s.D || 0) + WOBA_W.T * (s.T || 0) + WOBA_W.HR * s.HR) / s.PA; }
+  // 리그 기준값 { w: 평균 wOBA, r: 타석당 득점 } — 타격 기록 묶음에서
+  function lgWOBA(list) {
+    let pa = 0, num = 0, r = 0;
+    for (const s of list) { if (!s || !s.PA) continue; pa += s.PA; num += wOBA(s) * s.PA; r += s.R || 0; }
+    return pa >= 500 ? { w: Math.round(num / pa * 10000) / 10000, r: Math.round((r / pa || LGW0.r) * 10000) / 10000 } : null;
+  }
+  function wRCp(s, L) {
+    if (!s || !s.PA) return null;
+    L = L && L.w ? L : LGW0;
+    return Math.round(((wOBA(s) - L.w) / WOBA_SCALE + L.r) / L.r * 100);
+  }
+  // 여러 시즌 합: 시즌마다 기준이 달라서 타석 가중 평균
+  function wRCsum(rows) { let pa = 0, v = 0; for (const x of rows) { if (x && x.wrc != null && x.PA) { pa += x.PA; v += x.wrc * x.PA; } } return pa ? Math.round(v / pa) : null; }
   function ERA(s) { return s.outs ? s.ER * 27 / s.outs : 0; }
   function IP(s) { return s.outs / 3; }
   // 62차: 이닝 표기는 실제 야구처럼 (6과 1/3이닝 → 6.1, 2/3 → 6.2)
@@ -1028,6 +1045,7 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
       if (pi && pi.outs) { lgER += pi.ER; lgOuts += pi.outs; }
     }
     lg.lgOPS = lgPA ? lgOB / lgPA + lgSL / lgAB : 0.775;
+    lg.lgW = lgWOBA(lines.map(p => p.season.bat).concat(pro && mine.season.bat1 ? [mine.season.bat1] : []));   // 2026-12-15: wRC+ 기준값
     lg.lgERA = lgOuts ? lgER * 27 / lgOuts : 4.18;
     lg.lgAVG = 0; { let h = 0, ab = 0; lines.forEach(p => { if (p.season.bat) { h += p.season.bat.H; ab += p.season.bat.AB; } }); lg.lgAVG = ab ? h / ab : 0; }
     for (const p of lines) {
@@ -1155,6 +1173,7 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
       if (s) { lgER += s.ER; lgOuts += s.outs; }
     }
     L.lgOPS = lgPA ? lgOB / lgPA + lgSL / lgAB : 0.775;
+    L.lgW = lgWOBA(lines.map(p => p.season.bat));
     L.lgERA = lgOuts ? lgER * 27 / lgOuts : 4.18;
     for (const p of lines) p.season.war = p.season.bat ? batWAR(p.season.bat, p.r, p.pos, L.lgOPS) : pitWAR(p.season.pit, L.lgERA);
     let myWAR = 0;
@@ -1666,7 +1685,7 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
     // 75차: 반응 (팬 · 스카우팅 리포트 · 구단 내 평판)
     try { res.react = seasonReact(st, res, { injAll }); res.news = res.react.fan; } catch (e) { res.react = null; }
     const zB = injAll && (me.role === 'B' || me.twoWay) ? emptyBat() : null, zP = injAll && (me.role === 'P' || me.twoWay) ? emptyPit() : null;
-    st.hist.push({ year: st.year, age: me.age, team: team.name, teamId: team.id, lg: cfgOf(st.lg).id, pos: me.twoWay ? 'TW' : me.pos, ofPos: me.pos === 'OF' ? me.ofPos || null : undefined, lvl: segs1 >= 1 ? '1군' : '2군', starter: segsS >= BAL.starterSegs || undefined, inj: injAll || undefined, def: m.def || null, futBat: b2.PA ? b2 : null, futPit: p2.outs ? p2 : null, psBat: post.me && post.me.bat || null, psPit: post.me && post.me.pit || null, bat: b1.PA ? b1 : (b2.PA ? Object.assign({ fut: true }, b2) : zB), pit: p1.outs ? p1 : (p2.outs ? Object.assign({ fut: true }, p2) : zP), war: myWAR, warB: me.twoWay ? m.warB : undefined, warP: me.twoWay ? m.warP : undefined, note: res.awards.join(', ') });
+    st.hist.push({ year: st.year, age: me.age, team: team.name, teamId: team.id, lg: cfgOf(st.lg).id, pos: me.twoWay ? 'TW' : me.pos, ofPos: me.pos === 'OF' ? me.ofPos || null : undefined, lvl: segs1 >= 1 ? '1군' : '2군', starter: segsS >= BAL.starterSegs || undefined, inj: injAll || undefined, def: m.def || null, futBat: b2.PA ? b2 : null, futPit: p2.outs ? p2 : null, psBat: post.me && post.me.bat || null, psPit: post.me && post.me.pit || null, bat: b1.PA ? b1 : (b2.PA ? Object.assign({ fut: true }, b2) : zB), pit: p1.outs ? p1 : (p2.outs ? Object.assign({ fut: true }, p2) : zP), war: myWAR, wrc: b1.PA ? wRCp(b1, st.lg.lgW) : undefined, warB: me.twoWay ? m.warB : undefined, warP: me.twoWay ? m.warP : undefined, note: res.awards.join(', ') });
     me.lastSeason = { war: myWAR, warB: m.warB, warP: m.warP, avg: b1.PA >= 100 ? AVG(b1) : null, ops: b1.PA >= 100 ? OPS(b1) : null, era: p1.outs >= 90 ? ERA(p1) : null, starter: segsS >= 2 || (me.role === 'P' && m.pacc.su >= 2), firstSegs: segs1, injured: !!m.injText, bigInjury: m.segs.filter(s => s === 'I').length >= 2, cl: m.pacc.cl, su: m.pacc.su, gs: p1.GS || 0 };
     // 25차: 시즌 대부분을 마무리로 뛰었다면 이미 마무리 투수로 본다 (결산에서 "마무리 맡아라" 제안이 뒤늦게 나오던 문제)
     if (me.role === 'P' && !me.twoWay && me.pos === 'RP' && m.pacc.cl >= 2 && !me.flags.closer) me.flags.closer = true;
@@ -3542,7 +3561,7 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
     BAL, LABEL, POSNAME, BAT, PIT, ALL, GROUP,
     newGame, makeCandidates, playSeason, pendingItem, choose, voluntaryRetire, careerScore,
     view, debug, interest, draftRange, man, teamName, velo, ovrAt, valAt, expWAR, scoreParts, mainKeys, oppKeys, LCFG, cfgOf, leagueList, myLeagueId, findTeam,
-    AVG, OBP, SLG, OPS, ERA, IP, ipTxt, rate3, posName, hofGoals, salaryLeverage, AGENCY, fmtBatShort, fmtPitShort,
+    AVG, OBP, SLG, OPS, wOBA, lgWOBA, wRCp, wRCsum, LGW0, ERA, IP, ipTxt, rate3, posName, hofGoals, salaryLeverage, AGENCY, fmtBatShort, fmtPitShort,
     PROF, OPT, disp, dispD, campReady, campKeys, campLeft, campChance, doCamp, canPost, requestPosting, canReturnKBO, requestKboReturn, changeFocus, shopState, shopBuy, _internal: { batRates, pitRates, batExp, pitExp, ERA_SCALE, FORM0, batWAR, pitWAR, defLine },
   };
 })();

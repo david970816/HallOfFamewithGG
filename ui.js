@@ -1173,9 +1173,9 @@
     const tot = sumLines(list, 'bat'), warT = list.reduce((a, r) => a + (r.war || 0), 0);
     const hasDef = list.some(r => r.def), defT = sumLines(list, 'def');
     const dcell = d => hasDef ? (d ? `<td>${d.DEF > 0 ? '+' : ''}${f1(d.DEF)}</td><td>${d.E}</td><td>${d.CH ? r3((d.CH - d.E) / d.CH) : '-'}</td>` : '<td>-</td><td>-</td><td>-</td>') : '';
-    const line = (b, first, second, war, d) => `<tr><td>${first}</td><td>${second}</td><td>${b.G || '-'}</td><td>${b.PA}</td><td>${r3(Sim.AVG(b))}</td><td>${b.H}</td><td>${b.HR}</td><td>${b.RBI}</td><td>${b.R || 0}</td><td>${b.SB || 0}</td><td>${b.BB}</td><td>${b.K}</td><td>${r3(Sim.OBP(b))}</td><td>${r3(Sim.SLG(b))}</td><td>${r3(Sim.OPS(b))}</td>${dcell(d)}${withWar ? `<td>${war == null ? '-' : f1(war)}</td>` : ''}</tr>`;
-    return `<h4 class="sub-h">${label}</h4><div class="tbl-scroll"><table class="lg rec"><tr><th>연도</th><th>팀</th><th>경기</th><th>타석</th><th>타율</th><th>안타</th><th>홈런</th><th>타점</th><th>득점</th><th>도루</th><th>볼넷</th><th>삼진</th><th>출루율</th><th>장타율</th><th>OPS</th>${hasDef ? '<th>수비 기여</th><th>실책</th><th>수비율</th>' : ''}${withWar ? '<th>WAR</th>' : ''}</tr>
-      ${list.map(r => line(r.bat, r.year, esc(r.team), r.war, r.def)).join('')}${list.length > 1 ? line(tot, '합계', `${list.length}시즌`, withWar ? warT : null, hasDef && defT.CH ? defT : null).replace('<tr>', '<tr class="tot">') : ''}</table></div>`;
+    const line = (b, first, second, war, d, w) => `<tr><td>${first}</td><td>${second}</td><td>${b.G || '-'}</td><td>${b.PA}</td><td>${r3(Sim.AVG(b))}</td><td>${b.H}</td><td>${b.HR}</td><td>${b.RBI}</td><td>${b.R || 0}</td><td>${b.SB || 0}</td><td>${b.BB}</td><td>${b.K}</td><td>${r3(Sim.OBP(b))}</td><td>${r3(Sim.SLG(b))}</td><td>${r3(Sim.OPS(b))}</td><td>${w == null ? "-" : w}</td>${dcell(d)}${withWar ? `<td>${war == null ? '-' : f1(war)}</td>` : ''}</tr>`;
+    return `<h4 class="sub-h">${label}</h4><div class="tbl-scroll"><table class="lg rec"><tr><th>연도</th><th>팀</th><th>경기</th><th>타석</th><th>타율</th><th>안타</th><th>홈런</th><th>타점</th><th>득점</th><th>도루</th><th>볼넷</th><th>삼진</th><th>출루율</th><th>장타율</th><th>OPS</th><th>wRC+</th>${hasDef ? '<th>수비 기여</th><th>실책</th><th>수비율</th>' : ''}${withWar ? '<th>WAR</th>' : ''}</tr>
+      ${list.map(r => line(r.bat, r.year, esc(r.team), r.war, r.def, r.wrc)).join('')}${list.length > 1 ? line(tot, '합계', `${list.length}시즌`, withWar ? warT : null, hasDef && defT.CH ? defT : null, Sim.wRCsum(list.map(r => ({ PA: r.bat.PA, wrc: r.wrc })))).replace('<tr>', '<tr class="tot">') : ''}</table></div>`;
   }
   function pitTable(rows, label, withWar) {
     const list = rows.filter(r => r.pit);
@@ -1200,7 +1200,8 @@
   function tabTotal(st) {
     const me = st.me, car = st.car;
     const pro = st.hist.filter(h => !['HS', 'UNIV', 'IND', 'MIL'].includes(histLg(h)));
-    const topRows = pro.map(h => ({ year: h.year, team: `${h.team}${histLg(h) !== 'KBO' ? ` (${histLg(h)})` : ''}`, bat: h.bat && !h.bat.fut && (h.bat.PA || h.inj) ? h.bat : null, pit: h.pit && !h.pit.fut && (h.pit.outs || h.inj) ? h.pit : null, war: h.war, def: h.def || null }));
+    const topRows = pro.map(h => ({ year: h.year, team: `${h.team}${histLg(h) !== 'KBO' ? ` (${histLg(h)})` : ''}`, bat: h.bat && !h.bat.fut && (h.bat.PA || h.inj) ? h.bat : null, pit: h.pit && !h.pit.fut && (h.pit.outs || h.inj) ? h.pit : null, war: h.war, def: h.def || null,
+      wrc: h.bat && !h.bat.fut && h.bat.PA ? (h.wrc != null ? h.wrc : Sim.wRCp(h.bat, null)) : null }));   // 2026-12-15: wRC+ (이번 업데이트 전 시즌은 KBO 평균 근사값 기준)
     // 구단별
     const byTeam = [];
     const amRows = st.hist.filter(h => ['HS', 'UNIV', 'IND', 'MIL'].includes(histLg(h))).map(h => ({ year: h.year, team: histLg(h) === 'HS' ? '고교 야구부' : histLg(h) === 'IND' ? '독립리그' : histLg(h) === 'MIL' ? h.team : `${h.team} (대학)`, bat: h.bat && h.bat.PA ? h.bat : null, pit: h.pit && h.pit.outs ? h.pit : null, war: null }));
@@ -1216,7 +1217,7 @@
     }).join('');
     const tb = car.bat, tp = car.pit;
     const box = (v, k) => `<div><b>${v}</b><span>${k}</span></div>`;
-    const batBox = tb && tb.PA ? `<div class="season-sum">${box(r3(Sim.AVG(tb)), '타율')}${box(tb.H, '안타')}${box(tb.HR, '홈런')}${box(tb.RBI, '타점')}</div><div class="season-sum">${box(tb.SB, '도루')}${box(r3(Sim.OBP(tb)), '출루율')}${box(r3(Sim.SLG(tb)), '장타율')}${box(r3(Sim.OPS(tb)), 'OPS')}</div>` : '';
+    const batBox = tb && tb.PA ? `<div class="season-sum">${box(r3(Sim.AVG(tb)), '타율')}${box(tb.H, '안타')}${box(tb.HR, '홈런')}${box(tb.RBI, '타점')}</div><div class="season-sum">${box(tb.SB, '도루')}${box(r3(Sim.OBP(tb)), '출루율')}${box(r3(Sim.SLG(tb)), '장타율')}${box(r3(Sim.OPS(tb)), 'OPS')}</div>${(() => { const w = Sim.wRCsum(topRows.filter(r => r.bat && r.wrc != null).map(r => ({ PA: r.bat.PA, wrc: r.wrc }))); return w == null ? '' : `<div class="small muted" style="margin-top:6px">통산 wRC+ <b style="color:var(--ink)">${w}</b> <span class="tiny">(리그 평균 타자 = 100)</span></div>`; })()}` : '';
     const pitBox = tp && tp.outs ? `<div class="season-sum">${box(tp.W + '-' + tp.L, '승-패')}${box(tp.SV, '세이브')}${box(ip(tp), '이닝')}${box(f2(Sim.ERA(tp)), 'ERA')}</div><div class="season-sum">${box(tp.K, '탈삼진')}${box(tp.HLD || 0, '홀드')}${box(f2(tp.outs ? (tp.BB + tp.H) * 3 / tp.outs : 0), 'WHIP')}${box(tp.G, '경기')}</div>` : '';
     return `<div class="panel"><h3>구단별 기록</h3>${teamBlock || '<div class="muted small">아직 기록이 없다.</div>'}${byTeam.length ? `<div class="tiny muted" style="margin-top:6px">구단 이름을 누르면 접고 펼 수 있다 · 각 구단의 시즌별 기록과 합계</div>` : ''}</div>
       <div class="panel"><h3>프로 1군 통산</h3>
@@ -1375,6 +1376,7 @@
     const batRow = (s, war, label) => `${label ? `<div class="tiny muted" style="margin:6px 0 4px">${label}</div>` : ''}<div class="statline six">${box(r3(Sim.AVG(s)), '타율')}${box(s.HR, '홈런')}${box(s.RBI, '타점')}${box(s.SB || 0, '도루')}${box(r3(Sim.OPS(s)), 'OPS')}${war == null ? box(s.PA, '타석') : box(f1(war), 'WAR')}</div>`;
     const pitRow = (s, war, label) => `${label ? `<div class="tiny muted" style="margin:6px 0 4px">${label}</div>` : ''}<div class="statline ${war == null ? 'six' : 'seven'}">${box(ip(s), '이닝')}${box(f2(Sim.ERA(s)), 'ERA')}${box((s.W || 0) + '-' + (s.L || 0), '승-패')}${box(s.HLD || 0, '홀드')}${box(s.SV || 0, '세이브')}${box(s.K || 0, '탈삼진')}${war == null ? '' : box(f1(war), 'WAR')}</div>`;
     if (b && b.PA) html += batRow(b, isAm ? null : (res.warB != null ? res.warB : res.war), (p && p.outs) ? '타격' : '');
+    if (b && b.PA && !isAm && App.st) { const h = App.st.hist.find(x => x.year === res.year && x.wrc != null); if (h) html += `<div class="tiny muted" style="margin-top:4px">wRC+ <b style="color:var(--ink)">${h.wrc}</b> · 리그 평균 타자 = 100</div>`; }   // 2026-12-15
     if (p && p.outs) html += pitRow(p, isAm ? null : (res.warP != null ? res.warP : res.war), (b && b.PA) ? '투구' : '');
     if (!html && (fb || fp)) {
       const mn = res.minor || '2군(퓨처스)';
@@ -1691,8 +1693,36 @@
     if (res.team && /\(우승\)/.test(res.team.record || '')) list.push(`${res.year} 대학리그 우승`);
     return list.length ? { list, who: res.team ? res.team.name : '' } : null;
   }
+  // 2026-12-15: 개인 시상식 — 시즌 결산을 보기 전에 내 캐릭터가 시상대에서 상을 받는다. 여러 개면 아래에 한꺼번에
+  const AW_SKIP = /우승|발탁|커리어 하이|각성|이도류 시즌/;
+  const awIcon = a => /MVP/.test(a) ? '👑' : /골든글러브/.test(a) ? '🧤' : /신인왕/.test(a) ? '🌱' : /투수상|투수$/.test(a) ? '⚾' : /왕$|1위/.test(a) ? '🥇' : '🏅';
+  function maybeAwards() {
+    const st = App.st, res = App.res;
+    if (App.view !== 'result' || !st || !res || res._aw) return false;
+    res._aw = true;
+    const list = (res.awards || []).filter(a => a && !AW_SKIP.test(a));
+    if (!list.length) return false;
+    const me = st.me, colors = ['#d4a52f', '#f5d76e', '#ffffff', '#c4352b', '#8fb3ff'];
+    let conf = '';
+    for (let i = 0; i < 36; i++) conf += `<i style="left:${(i * 43) % 100}%;background:${colors[i % colors.length]};animation-delay:${(1 + (i * 0.12) % 1.8).toFixed(2)}s;animation-duration:${(2.4 + (i % 5) * 0.3).toFixed(2)}s"></i>`;
+    const top = list.find(a => /MVP/.test(a)) || list[0];
+    App.troView = App.view;
+    $modal.innerHTML = `<div class="tro-overlay aw-overlay" data-act="trophy-ok">
+      <div class="hof-confetti">${conf}</div>
+      <div class="tro-box">
+        <div class="aw-stage"><div class="aw-spot"></div><canvas class="aw-av" width="16" height="16"></canvas><div class="aw-medal${awIcon(top) === '👑' ? ' crown' : ''}">${awIcon(top)}</div><div class="aw-podium">${res.year}</div></div>
+        <div class="hof-kicker">AWARDS</div>
+        <div class="tro-big">${list.length > 1 ? `${list.length}관왕!` : esc(list[0])}</div>
+        ${list.length > 1 ? `<div class="awc-list">${list.map((a, i) => `<span style="animation-delay:${(1.05 + i * 0.16).toFixed(2)}s">${awIcon(a)} ${esc(a)}</span>`).join('')}</div>` : `<div class="tro-sub">${res.year}년 · ${esc(res.team ? res.team.name : '')}</div>`}
+        <div class="tro-msg">${esc(me.name)}, 시상대에 올랐다!</div>
+        <button class="btn go" data-act="trophy-ok">시즌 결산 보기</button>
+      </div></div>`;
+    const cv = $modal.querySelector('.aw-av'); if (cv) drawAvatar(cv, me.avatar || 1, me.team ? TEAMCOLOR(me.team) : '#3d4a5c');
+    return true;
+  }
   function maybeTrophy() {
     if (App.st && App.st.done && App.view === 'retire') return;
+    if (maybeAwards()) return;   // 시상식이 먼저, 우승컵은 '시즌 결산 보기'를 누른 뒤
     const t = trophyTitles();
     if (!t) return;
     const me = App.st.me;
@@ -2583,7 +2613,7 @@
         break;
       case 'ret-ok': if (e.target.closest('.hof-box') && !e.target.closest('[data-act="ret-ok"].btn')) break; App.st._retSeen = true; save(); $modal.innerHTML = ''; window.scrollTo(0, 0); break;
       case 'hof-replay': showHof(); break;
-      case 'trophy-ok': if (e.target.closest('.tro-box') && !e.target.closest('[data-act="trophy-ok"].btn')) break; $modal.innerHTML = ''; App.troView = null; break;
+      case 'trophy-ok': if (e.target.closest('.tro-box') && !e.target.closest('[data-act="trophy-ok"].btn')) break; $modal.innerHTML = ''; App.troView = null; if (App.view === 'result') maybeTrophy(); break;   // 시상식 뒤 우승컵 (있으면)
       case 'intl-skip': App.intlShown = App.intlRes.games.length; render(); break;
       case 'intl-done': App.intlRes = null; if (nextIsCall()) { showEvent(); break; } if (App.afterIntl) { const f = App.afterIntl; App.afterIntl = null; f(); break; } App.view = 'main'; render(); window.scrollTo(0, 0); if (App.st.pending.length) showEvent(); break;
       case 'tf-open': App.tfOpen = true; App.tfPick = []; render(); break;
