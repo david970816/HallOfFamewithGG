@@ -2186,6 +2186,7 @@ const ModesUI = (function () {
     if (!lg) return viewLeagueCreate();
     if (!lg.on) { M.onInit(lg, M.onDayKey()); saveOn(lg); }
     if (!lg.regLu) { lg.reg = { day: M.onDayKey(), n: 0, first: true }; M.regSet(lg, lg.reg.day, true); saveOn(lg); }   // 예전 구단: 지금 라인업을 등록한 걸로 (첫 등록은 무료)
+    if (lg.on && !lg.on.noAge2) { const n = M.onNoAge(lg, vault()); saveOn(lg); if (n) X.msg = '랭킹전 선수가 모두 전성기 능력치로 돌아왔다'; }   // 2026-12-15 고침: 나이 없애기를 놓친 구단
     onRollUI(lg);
     M.signCards(lg, vault());
     const O = lg.on;

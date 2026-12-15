@@ -1033,14 +1033,17 @@ const Modes = (function () {
     return p;
   }
   // 예전에 나이를 골라 넣은 랭킹전 카드도 전성기 능력치로 (한 번)
-  function onNoAge(lg) {
-    if (!lg.on || lg.on.noAge) return 0;
+  function onNoAge(lg, vault) {
+    // 2026-12-15 고침: 오늘 이미 랭킹전을 열었던 구단은 onRoll이 같은 날이라 여기까지 안 와서 나이가 안 없어졌다 → 화면에 들어올 때마다 부르고, 보관함 카드 능력치(전성기)로 되돌린다 (noAge2 = 한 번 더)
+    if (!lg.on || lg.on.noAge2) return 0;
+    const V = {}; for (const c of (vault && vault.cards) || []) V['v:' + c.id] = c;
     let n = 0;
     for (const id in lg.cards) {
-      const p = lg.cards[id]; if (id.indexOf('v:') !== 0 || p.filler || !p.baseR || p.noAge) continue;
-      p.r = Object.assign({}, p.baseR); p.age = null; p.age0 = null; p.noAge = 1; rateCache.delete(p); p.ovr = dispOvr(p.r, p.pos); n++;
+      const p = lg.cards[id], c = V[id]; if (id.indexOf('v:') !== 0 || p.filler) continue;
+      const src = c && c.r ? c.r : p.baseR; if (!src) continue;
+      p.baseR = Object.assign({}, src); p.r = Object.assign({}, src); p.age = null; p.age0 = null; p.noAge = 1; rateCache.delete(p); p.ovr = dispOvr(p.r, p.pos); n++;
     }
-    lg.on.noAge = 1; lg.on.retPend = []; lg.on.ageN = 0; lg.on.dirty = true;
+    lg.on.noAge = 1; lg.on.noAge2 = 1; lg.on.retPend = []; lg.on.ageN = 0; lg.on.dirty = true;
     return n;
   }
   // 예전 리그에 이미 들어 있던 카드: 지금 능력치 그대로
@@ -1959,8 +1962,8 @@ const Modes = (function () {
   }
   // 날이 바뀌면 무료 갱신 5번이 다시 생기고, 시즌(5일)이 바뀌면 새 시즌: 경기를 했으면 정리(카드 기록·나이 먹기·은퇴). 시리즈 도중이면 끝난 뒤에
   function onRoll(lg, vault, key) {
-    const O = lg.on; if (!O) { onInit(lg, key); lg.on.noAge = 1; return null; }
-    onNoAge(lg);   // 2026-12-15: 예전 카드 나이 없애기 (한 번)
+    const O = lg.on; if (!O) { onInit(lg, key); lg.on.noAge = 1; lg.on.noAge2 = 1; return null; }
+    onNoAge(lg, vault);   // 2026-12-15: 예전 카드 나이 없애기 (한 번)
     if (O.ser) return null;
     if (O.season === onSeasonKey(key)) {
       if ((O.day || O.season) === key) return null;
@@ -2380,7 +2383,7 @@ const Modes = (function () {
     ageCards, resetLives, retireCard, retireOwn, retireNum, legendLine, farmMove, inFarm, farmOn, futStandings, futRoster, seasonReport, leagueOffseason, hofInduct, cardLimited: limited, hofTotals, aiSeason, mgrGoal, mgrDone, clubInit, playF, MILE, startAgeOf, primeAgeOf, livesLeft, usesOf, cardUsable,
     playGame, createGame, handOf, watchDay, watchPost, playPostGame, postNext, postSkipOthers, myHurt, isHurt, isCloser, nextSp, canReorderRot, autoLineup, myAutoLineup, autoBench, BN_N, clearMyLineup, fillEmpty, hasEmpty, bpN, condOf, tiredDrop, nowDay, benchPitchers, fitsSlot, myLineupFit, checkLineup, makeRosters,
     gameDate, dateTxt, postDate,
-    newLeague, signCards, activateCard, freshCards, canSign, inPre, preNext, startPreview, renameKo, ownPlayers, myPool, lgPlayer, playLeagueDay, playLeagueDays, seriesLeft, nextOpp, playLeagueMonth, playLeagueAll, leagueStandings, leaguePostInit, playLeagueSeries, playLeaguePostAll, nextLeagueSeason, monthOf, seriesWins, leaders,
+    newLeague, signCards, activateCard, onNoAge, freshCards, canSign, inPre, preNext, startPreview, renameKo, ownPlayers, myPool, lgPlayer, playLeagueDay, playLeagueDays, seriesLeft, nextOpp, playLeagueMonth, playLeagueAll, leagueStandings, leaguePostInit, playLeagueSeries, playLeaguePostAll, nextLeagueSeason, monthOf, seriesWins, leaders,
     seasonSummary, leagueSummary, awardsOf, USER_CLUBS,
     _t: { hash, makeRng, standList, addBox, emptyStat },
   };
