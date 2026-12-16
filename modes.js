@@ -1655,7 +1655,7 @@ const Modes = (function () {
   }
   function farmMove(lg, id, down, vault) {
     const p = lg.cards[id] || ((lg.own || []).indexOf(id) >= 0 ? lg.players[id] : null);   // 71차: 원래 구단 선수도 2군에
-    if (!p || p.filler || !farmOn(lg)) return { ok: false, why: '2군에 보낼 수 없는 선수' };
+    if (!p || p.filler || !(farmOn(lg) || modeKey(lg) === 'on')) return { ok: false, why: '2군에 보낼 수 없는 선수' };   // 2026-12-16: 랭킹전은 퓨처스 경기 없이 2군 보관함으로만
     if (lg.cur.phase === 'post') return { ok: false, why: '포스트시즌 중에는 1·2군을 바꿀 수 없다' };
     const F = farmOf(lg);
     if (down) {
@@ -1667,6 +1667,11 @@ const Modes = (function () {
     } else { const i = F.indexOf(id); if (i >= 0) F.splice(i, 1); }
     if (vault) signCards(lg, vault);
     syncMyRoster(lg); fillEmpty(lg);   // 라인업에서 빠진 자리는 남는 선수로
+    if (lg.on && lg.regLu && down) {   // 2026-12-16: 랭킹전 등록 라인업에서도 빼고 빈자리는 남는 선수로 (등록 횟수는 안 쓴다)
+      const lu = lg.regLu; for (const b of lu.bat) if (b.id === id) b.id = null; for (const k of ["sp", "SU", "MR", "LR", "BN"]) if (lu[k]) lu[k] = lu[k].map(x => x === id ? null : x); for (const k of ["CL", "CL2"]) if (lu[k] === id) lu[k] = null;
+      const cur = lg.lineup; lg.lineup = lu; fillEmpty(lg); lg.lineup = cur;
+    }
+    if (lg.on) lg.on.dirty = true;
     return { ok: true };
   }
   const FUT_POS = ['C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF', 'DH', 'C', '2B', 'SS', 'CF', '1B', 'SP', 'SP', 'SP', 'SP', 'SP', 'RP', 'RP', 'RP', 'RP', 'RP', 'RP'];

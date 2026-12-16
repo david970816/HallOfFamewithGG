@@ -388,20 +388,34 @@ const ModesUI = (function () {
       <div class="x-agebtns">${opts.map(a => `<button class="x-agebtn ${a === sel ? 'on' : ''}" data-act="${act}" data-v="${a}" ${id ? `data-id="${esc(id)}"` : ''}><b class="num">${a}세</b><span class="tiny">${a === pa ? '전성기' : `−${(pa - a) * M.MB.age.grow}`}</span></button>`).join('')}</div></div>`;
   }
   // ---------- 은퇴 화면: 보관함에 저장 ----------
+  // 2026-12-16: 투수는 보관할 때 선발·불펜·마무리를 고른다 (기본은 커리어에서 뛴 보직). 고른 보직 기준으로 슬롯을 세고 OVR도 다시 잰다
+  const PIT_ROLES = [['SP', '선발'], ['RP', '불펜'], ['CL', '마무리']];
+  function vaultCardOf(st) {
+    const card = M.cardFromCareer(st, G().cardData(st));
+    if (!PIT_ROLES.some(x => x[0] === card.pos)) return card;
+    const pick = X.pPick && X.pPick.id === card.id ? X.pPick.pos : null;
+    if (pick && pick !== card.pos) { card.pos = pick; card.ovr = M.dispOvr(card.r, pick); }
+    card.closer = card.pos === 'CL';
+    return card;
+  }
+  function pitRolePick(card) {
+    if (!PIT_ROLES.some(x => x[0] === card.pos)) return '';
+    return `<div class="seg" style="margin-top:8px">${PIT_ROLES.map(([k, t]) => `<button class="${card.pos === k ? 'on' : ''}" data-act="x-ppos" data-v="${k}" data-id="${esc(card.id)}">${t}</button>`).join('')}</div>`;
+  }
   function retirePanel(st) {
     if (!st || !st.final) return '';
     let card;
-    try { card = M.cardFromCareer(st, G().cardData(st)); } catch (e) { return ''; }
+    try { card = vaultCardOf(st); } catch (e) { return ''; }
     const v = vault(), have = v.cards.find(c => c.id === card.id);
     if (have) return `<div class="panel reveal x-save"><b>🗂️ 보관함에 저장됨</b><div class="small muted">${esc(M.POS_KO[have.pos])} 슬롯 · 최고 OVR ${have.ovr}</div><button class="btn small" data-act="x-go" data-v="x-vault" style="margin-top:8px">보관함 보기</button></div>`;
     const chk = M.vaultCheck(v, card);
     return `<div class="panel reveal x-save"><div class="row" style="align-items:center;gap:10px"><div style="flex:1"><b>🗂️ 확장 모드 보관함</b><div class="small muted">${esc(M.POS_KO[card.pos])} 슬롯 ${chk.same.length}/${M.capOf(card.pos)} · 최고 OVR <b>${card.ovr}</b></div></div>
-      <button class="btn small primary" data-act="x-save">보관함에 저장</button></div>
+      <button class="btn small primary" data-act="x-save">보관함에 저장</button></div>${pitRolePick(card)}
       <div class="tiny muted" style="margin-top:6px">저장한 선수는 리그모드·온라인모드 라인업에 넣을 수 있다. 원작 기록은 그대로 남는다.</div></div>`;
   }
   function saveFromRetire() {
     const st = G().App.st; if (!st || !st.final) return;
-    const card = M.cardFromCareer(st, G().cardData(st));   // 70차: 시작 나이는 리그 라인업에 넣을 때 고른다
+    const card = vaultCardOf(st);   // 70차: 시작 나이는 리그 라인업에 넣을 때 고른다 · 투수는 고른 보직으로
     const v = vault(), chk = M.vaultCheck(v, card);
     if (chk.ok) { M.vaultAdd(v, card); saveVault(v); G().render(); return; }
     if (chk.why === 'dup') { G().render(); return; }
@@ -1167,18 +1181,18 @@ const ModesUI = (function () {
     const sorter = (a, b) => grp(a) - grp(b) || (grp(a) === 1 ? oi(a) - oi(b) : 0) || (inLu.has(b.id) - inLu.has(a.id)) ||(b.ovr || M.dispOvr(b.r, b.pos)) - (a.ovr || M.dispOvr(a.r, a.pos));
     const own = (lg.own || []).map(id => lg.players[id]).filter(Boolean), cards = Object.keys(lg.cards).map(id => M.lgPlayer(lg, id)).filter(Boolean);
     const all = own.concat(cards), fresh = M.freshCards(lg, vault());
-    const farmOn = M.farmOn(lg), F = lg.cur.fut;
+    const farmOn = M.farmOn(lg), park = farmOn || X.mode === 'on', F = lg.cur.fut;   // 2026-12-16: park = 2군에 넣을 수 있다 (랭킹전은 퓨처스 경기 없는 2군 보관함)
     const row = p => {
       const farm = M.inFarm(lg, p.id), s1 = lg.cur.stats[p.id], s2 = farm && F ? F.stats[p.id] : null, a = avOf(p), R = lg.cardRec[p.id];
       const ln = s => s ? [batLine(s.b), pitLine(s.p)].filter(Boolean).join(' / ') : '';
-      const mv = farmOn && (p.card || (lg.own || []).indexOf(p.id) >= 0) && !p.fresh && !p.filler && lg.cur.phase !== 'post' ? `<button class="btn small ghost x-farm-btn" data-act="x-farm" data-v="${esc(p.id)}" data-on="${farm ? 0 : 1}">${farm ? '1군 ↑' : '2군 ↓'}</button>` : '';
+      const mv = park && (p.card || (lg.own || []).indexOf(p.id) >= 0) && !p.fresh && !p.filler && lg.cur.phase !== 'post' ? `<button class="btn small ghost x-farm-btn" data-act="x-farm" data-v="${esc(p.id)}" data-on="${farm ? 0 : 1}">${farm ? '1군 ↑' : '2군 ↓'}</button>` : '';
       const rel = lg.on && (lg.own || []).indexOf(p.id) >= 0 && !p.fresh && lg.cur.phase !== 'post' ? `<button class="btn small ghost x-farm-btn" data-act="x-retire" data-v="${esc(p.id)}" data-own="1" title="구단에서 내보내기">🗑️</button>` : '';   // 2026-12-15: 랭킹전 기존 구단 선수 내보내기
       const champs = R ? R.seasons.filter(x => x.champ).length : 0, titles = R ? R.seasons.reduce((n, x) => n + (x.titles || []).length, 0) : 0;
       const growing = p.baseR && Object.keys(p.baseR).some(k => p.r[k] < p.baseR[k] - 0.05) && (p.agStart == null || p.age < p.agStart);
       const tag = p.fresh ? '<span class="chip red">새로 투입</span>' : p.card ? '<span class="chip">보관함</span>' : '';
       const info = p.fresh ? `<span class="tiny muted">${esc(M.POS_KO[p.pos] || p.pos)} · 최고 OVR ${p.ovr} · ${lg.on ? '누르면 전성기 능력치로 1군에 합류' : '누르면 나이를 골라 1군에 합류'}</span>`
         : `<span class="tiny muted">${esc(M.isCloser(p) ? '마무리' : M.POS_KO[p.pos] || p.pos)} · OVR ${p.ovr || M.dispOvr(p.r, p.pos)}${p.age && !lg.on ? ` · <b>${p.age}세</b>` : ''}${growing ? ` (성장 중${p.lastF ? ` · 지난 시즌 출전 성장 ×${p.lastF}` : ''})` : ''}${role[p.id] ? ` · <b>${esc(role[p.id])}</b>` : ''}</span>`;
-      const stats = p.fresh ? '' : `<div class="tiny">${lg.on ? seasonLbl(lg, { now: true }) : lg.cur.year + ' 1군'}: ${ln(s1) || '<span class="muted">출전 기록 없음</span>'}${farm ? `<br>퓨처스: ${ln(s2) || '<span class="muted">출전 기록 없음</span>'}` : ''}${hurtLeft(p) ? ` <b class="x-warn">🚑 부상 ${hurtLeft(p)}경기 결장</b>` : ''}</div>`;
+      const stats = p.fresh ? '' : `<div class="tiny">${lg.on ? seasonLbl(lg, { now: true }) : lg.cur.year + ' 1군'}: ${ln(s1) || '<span class="muted">출전 기록 없음</span>'}${farm && farmOn ? `<br>퓨처스: ${ln(s2) || '<span class="muted">출전 기록 없음</span>'}` : ''}${hurtLeft(p) ? ` <b class="x-warn">🚑 부상 ${hurtLeft(p)}경기 결장</b>` : ''}</div>`;
       const pick = p.fresh ? `data-act="x-fresh" data-v="${esc(p.id)}"` : !farm ? `data-act="x-ros" data-v="${esc(p.id)}"` : '';   // 새로 투입은 나이만 골라 1군으로 (라인업은 따로)
       return `<div class="x-myrow ${role[p.id] ? 'x-inlu' : ''}"><button class="x-myav" ${p.fresh ? '' : `data-act="x-myp" data-v="${esc(p.id)}"`} title="역대 기록"><canvas class="x-av" width="16" height="16" data-av="${a.av}" data-color="${esc(a.color)}"></canvas></button>
         <${pick ? 'button' : 'div'} class="x-myinfo" ${pick}><div><b>${inLu.has(p.id) ? '★' : ''}${esc(p.name)}</b> ${tag}${champs ? ` <span class="chip gold">🏆${champs}</span>` : ''}${titles ? ` <span class="chip">🏅${titles}</span>` : ''}</div>${info}${stats}</${pick ? 'button' : 'div'}>${mv}${rel}</div>`;
@@ -1190,8 +1204,11 @@ const ModesUI = (function () {
     const tbl = fs ? `<details class="aw-gg" style="margin-top:8px"><summary class="small">퓨처스 순위 보기</summary><table class="lg x-box"><tr><th>순위</th><th>구단</th><th>승</th><th>패</th><th>무</th><th>승차</th></tr>${fs.map(s => `<tr class="${s.id === lg.my ? 'me' : ''}"><td>${s.rank}</td><td>${esc(s.name)} 2군</td><td>${s.w}</td><td>${s.l}</td><td>${s.t}</td><td>${s.gb ? s.gb.toFixed(1) : '-'}</td></tr>`).join('')}</table></details>` : '';
     const capBox = lg.on ? `<div class="panel x-actcap"><b>📥 하루에 보관함에서 ${M.MB.online.actMax}명까지 투입 가능</b><span class="x-actcap-n">오늘 남은 투입 <b class="num">${M.actLeft(lg)}/${M.MB.online.actMax}</b></span></div>` : "";   // 2026-12-07: 랭킹전 하루 투입 제한을 내 선수 맨 위에
     return `${capBox}<div class="panel"><div class="row" style="align-items:center"><h3 style="margin:0">1군</h3><span class="tiny muted" style="margin-left:8px">${one.length}명 · ★ 지금 라인업</span></div>
-        <div class="tiny muted" style="margin:4px 0 6px">이름을 누르면 넣을 자리를 고르고, 초상화를 누르면 이 모드 역대 기록${lg.on ? ' · 🗑️ 로 기존 구단 선수를 내보낼 수 있다' : ''}${farmOn ? ' · 2군 ↓ 으로 퓨처스에 보내 키울 수 있다' : ''}</div>
+        <div class="tiny muted" style="margin:4px 0 6px">이름을 누르면 넣을 자리를 고르고, 초상화를 누르면 이 모드 역대 기록${lg.on ? ' · 🗑️ 로 기존 구단 선수를 내보낼 수 있다' : ''}${farmOn ? ' · 2군 ↓ 으로 퓨처스에 보내 키울 수 있다' : park ? ' · 2군 ↓ 으로 2군 보관함에 넣으면 라인업에서 빠진다' : ''}</div>
         ${groups(one)}</div>
+      ${!farmOn && park ? `<div class="panel x-fut"><div class="row" style="align-items:center;gap:8px"><h3 style="margin:0">🗂️ 2군 보관함</h3><span class="tiny muted">${two.length}명</span></div>
+        <div class="tiny muted" style="margin:4px 0 6px">2군 보관함 선수는 라인업에 들어가지 않고 경기에도 안 나온다. 1군 ↑ 으로 언제든 다시 올릴 수 있다.</div>
+        ${two.length ? groups(two) : '<div class="small muted">2군 보관함이 비어 있다. 1군 목록에서 2군 ↓ 로 넣어 보자.</div>'}</div>` : ''}
       ${farmOn ? `<div class="panel x-fut"><div class="row" style="align-items:center;gap:8px"><h3 style="margin:0">🌱 퓨처스 (2군)</h3><span class="tiny muted">${two.length}명</span><span class="spacer"></span><span class="small">${me && me.w + me.l + me.t ? `<b>${me.rank}위</b> ${me.w}-${me.l}${me.t ? '-' + me.t : ''}` : '개막 전'}</span></div>
         <div class="tiny muted" style="margin:4px 0 6px">2군 선수는 1군 경기에 못 나오고 퓨처스에서 뛴다. 많이 뛸수록 다음 해 더 자란다.</div>
         ${two.length ? groups(two) : '<div class="small muted">2군 선수가 없다. 1군 목록에서 2군 ↓ 로 내려 보자.</div>'}${tbl}</div>` : ''}
@@ -2672,6 +2689,7 @@ const ModesUI = (function () {
       case 'x-lu-clear': if (G().armed('x-lu-clear', el, '한 번 더')) { const vv = vault(); vv.lineup = {}; saveVault(vv); G().render(); } break;
       case 'x-devcard': el.textContent = '만드는 중…'; setTimeout(() => { busy(() => devCard(v)); G().render(); }, 30); break;
       case 'x-save': saveFromRetire(); break;
+      case 'x-ppos': X.pPick = { id: el.dataset.id, pos: v }; G().render(); break;   // 2026-12-16: 투수 보관 보직 고르기
       case 'x-restore': restoreDo(v, el.dataset.s); break;
       case 'x-restore-code': restoreCode(); break;
       case 'x-card-reuse': { const vv = vault(), c = vv.cards.find(x => x.id === v); if (c) { if (c.rest) { delete c.rest.lg; delete c.rest.ol; }   /* 랭킹전 쉬는 시간은 그대로 */ saveVault(vv); X.msg = `${c.name} 다시 쓰기 — ${M.startAgeOf(c)}세로 새 생활`; closeSheet(); G().render(); } break; }
