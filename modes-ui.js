@@ -2194,11 +2194,29 @@ const ModesUI = (function () {
   }
   function onOppSheet() {
     const lg = league('on'), Z = lg && lg.on.ser; if (!Z) return;
-    const P = Z.snap.P, L = Z.snap.lu, nm = id => P[id] ? `${esc(P[id].n)} <span class="tiny muted">${M.dispOvr(P[id].r, P[id].pos)}</span>` : '<span class="muted">-</span>';
-    sheet(`<h3>${esc(Z.snap.club.emblem)} ${esc(Z.snap.club.name)} 라인업</h3><div class="tiny muted" style="margin-bottom:8px">${Z.bot ? '연습 상대 (AI)' : '이 유저가 마지막으로 올린 라인업'} · 팀 OVR ${Z.snap.ovr}</div>
-      <table class="lg x-box"><tr><th>타순</th><th>위치</th><th>선수 · OVR</th></tr>${L.bat.map((b, i) => `<tr><td>${i + 1}</td><td>${esc(M.POS_KO[b.slot] || b.slot)}</td><td>${nm(b.id)}</td></tr>`).join('')}</table>
-      <table class="lg x-box" style="margin-top:8px"><tr><th>보직</th><th>투수 · OVR</th></tr>${L.sp.map((id, i) => `<tr><td>${i + 1}선발</td><td>${nm(id)}</td></tr>`).join('')}<tr><td>마무리</td><td>${nm(L.CL)}</td></tr></table>
+    snapSheet(Z.snap, Z.bot ? '연습 상대 (AI)' : '이 유저가 마지막으로 올린 라인업');
+  }
+  // 2026-12-16: 상대 라인업 보기 (지금 시리즈 · 랭킹 · 내 전적). snap = 서버 라인업 사진 { club, lu, P, ovr }
+  function snapSheet(snap, sub) {
+    const P = snap.P || {}, L = snap.lu || {}, f = a => (a || []).filter(Boolean), c = snap.club || {};
+    const nm = id => P[id] ? `${esc(P[id].n)} <span class="tiny muted">${M.dispOvr(P[id].r, P[id].pos)}</span>` : '<span class="muted">-</span>';
+    const pen = [].concat(L.CL ? [['마무리', L.CL]] : [], f(L.SU).map(id => ['셋업', id]), f(L.MR).map(id => ['중계', id]), f(L.LR).map(id => ['롱릴리프', id]));
+    sheet(`<h3>${esc(c.emblem || '⚾')} ${esc(c.name || '상대 구단')} 라인업</h3><div class="tiny muted" style="margin-bottom:8px">${esc(sub)}${snap.ovr ? ` · 팀 OVR ${snap.ovr}` : ''}</div>
+      <table class="lg x-box"><tr><th>타순</th><th>위치</th><th>선수 · OVR</th></tr>${(L.bat || []).map((b, i) => `<tr><td>${i + 1}</td><td>${esc(M.POS_KO[b.slot] || b.slot)}</td><td>${nm(b.id)}</td></tr>`).join('')}</table>
+      <table class="lg x-box" style="margin-top:8px"><tr><th>보직</th><th>투수 · OVR</th></tr>${f(L.sp).map((id, i) => `<tr><td>${i + 1}선발</td><td>${nm(id)}</td></tr>`).join('')}${pen.map(([t, id]) => `<tr><td>${t}</td><td>${nm(id)}</td></tr>`).join('')}</table>
+      ${f(L.BN).length ? `<div class="tiny" style="margin-top:8px"><b>벤치</b> ${f(L.BN).map(nm).join(' · ')}</div>` : ''}
       <button class="btn small block" data-act="x-close-btn" style="margin-top:12px">닫기</button>`);
+  }
+  // 랭킹(순위 r) 또는 내가 상대한 유저 구단(u)의 라인업을 서버에서 받아 보여 준다
+  function onLuFetch(s, r, u) {
+    if (!onSrv()) return;
+    sheet('<div class="small muted">라인업 불러오는 중…</div>');
+    onPost('online_csnap', { e: onEnv(), s, r: r ? +r : null, u: u || null }).then(rows => {
+      const x = rows && rows[0];
+      if (!x || !x.snap || !x.snap.P) { sheet('<div class="small muted">이 구단의 라인업을 찾지 못했다.</div><button class="btn small block" data-act="x-close-btn" style="margin-top:12px">닫기</button>'); return; }
+      const snap = Object.assign({}, x.snap, { club: { name: x.name, emblem: x.emblem, color: x.color }, ovr: x.ovr });
+      snapSheet(snap, `${r ? `${r}위 · ` : ''}${x.pts}점${x.cur ? '' : ' · 지금 올라가 있는 라인업'}`);
+    }).catch(() => sheet('<div class="small muted">라인업을 불러오지 못했다. 잠시 뒤 다시 눌러 보자.</div><button class="btn small block" data-act="x-close-btn" style="margin-top:12px">닫기</button>'));
   }
   function viewOnline() {
     const lg = league();
@@ -2310,7 +2328,7 @@ const ModesUI = (function () {
     if (!R || (R.loading && !R.list)) body = '<div class="small muted">불러오는 중…</div>';
     else if (R.err) body = '<div class="small muted">순위를 불러오지 못했다. Supabase에서 supabase-online.sql을 실행했는지 확인.</div>';
     else if (!R.list.length) body = '<div class="small muted">아직 이 시즌에 기록한 구단이 없다.</div>';
-    else body = `<table class="lg x-box x-on-rank"><tr><th>순위</th><th>구단</th><th>점수</th><th>승패</th><th>OVR</th></tr>${R.list.map(r => `<tr class="${r.me ? 'me' : ''}"><td>${r.rk}</td><td>${esc(r.emblem || '⚾')} ${esc(r.name)}</td><td class="num"><b>${r.pts}</b></td><td class="num">${r.gw == null ? "-" : `${r.gw}승 ${r.gl}패`}</td><td class="num">${r.ovr}</td></tr>`).join('')}</table>
+    else body = `<table class="lg x-box x-on-rank"><tr><th>순위</th><th>구단</th><th>점수</th><th>승패</th><th>OVR</th></tr>${R.list.map(r => `<tr class="${r.me ? 'me' : ''}"><td>${r.rk}</td><td><button class="x-lu-btn" data-act="x-on-lu" data-s="${s}" data-r="${r.rk}" title="라인업 보기">${esc(r.emblem || '⚾')} ${esc(r.name)}</button></td><td class="num"><b>${r.pts}</b></td><td class="num">${r.gw == null ? "-" : `${r.gw}승 ${r.gl}패`}</td><td class="num">${r.ovr}</td></tr>`).join('')}</table>
       <div class="tiny muted" style="margin-top:6px">${R.list[0].total}구단 · 시즌 마지막 날(${dkTxt(M.onSeasonLast(s))}) 한국 시간 자정에 마감 · 같은 점수면 먼저 도달한 구단이 위</div>`;
     const kinds = `<div class="x-seg" style="margin-bottom:8px">${[["team", "🏆 구단"], ["bat", "🏏 타자"], ["pit", "⚾ 투수"]].map(([k, t]) => `<button class="${(X.onRankK || "team") === k ? "on" : ""}" data-act="x-on-rk" data-v="${k}">${t}</button>`).join("")}</div>`;
     if ((X.onRankK || "team") !== "team") return `<div class="panel">${hd("🏅", "개인 랭킹")}${kinds}${sw}${onPRankHTML(lg, s)}</div>`;
@@ -2321,9 +2339,9 @@ const ModesUI = (function () {
     const O = lg.on, Z = O.ser;
     const sers = O.log.slice().reverse().map(e => {
       const gs = onGs(lg, e), tag = serTag(e, gs), o = { name: e.name, emblem: e.emblem }, h = gs.length ? gs[0].h : 1;
-      return `<div class="x-on-ser"><div class="x-on-log ${tag.c}"><span>${h ? 'vs' : '@'} ${esc(o.emblem || '⚾')} ${esc(o.name)} <span class="tiny muted">${serWhere(e, gs)}</span></span><b class="num">${e.w}:${e.l}${e.t ? ':' + e.t : ''}</b><span class="x-ser-tag ${tag.c}">${tag.t}</span><span class="num x-on-d">${sgn(e.d)}</span></div>${gs.length ? `<div class="x-on-gcs col">${gcHTML(lg, gs)}</div>` : ''}</div>`;
+      return `<div class="x-on-ser"><div class="x-on-log ${tag.c}"><span>${h ? 'vs' : '@'} ${e.uid && !e.bot ? `<button class="x-lu-btn" data-act="x-on-lu" data-s="${O.season}" data-u="${esc(e.uid)}" title="라인업 보기">${esc(o.emblem || '⚾')} ${esc(o.name)}</button>` : `${esc(o.emblem || '⚾')} ${esc(o.name)}`} <span class="tiny muted">${serWhere(e, gs)}</span></span><b class="num">${e.w}:${e.l}${e.t ? ':' + e.t : ''}</b><span class="x-ser-tag ${tag.c}">${tag.t}</span><span class="num x-on-d">${sgn(e.d)}</span></div>${gs.length ? `<div class="x-on-gcs col">${gcHTML(lg, gs)}</div>` : ''}</div>`;
     }).join('');
-    const live = Z && Z.ids.length ? `<div class="x-on-ser"><div class="x-on-log"><span>${Z.home === false ? '@' : 'vs'} ${esc(Z.snap.club.emblem || '⚾')} ${esc(Z.snap.club.name)} <span class="tiny muted">${Z.home == null ? '' : Z.home ? '홈 3연전' : '원정 3연전'}</span></span><b class="num">${Z.res.filter(x => x > 0).length}:${Z.res.filter(x => x < 0).length}</b><span class="x-ser-tag">진행 중</span><span></span></div><div class="x-on-gcs col">${gcHTML(lg, Z.gs || [])}</div></div>` : '';
+    const live = Z && Z.ids.length ? `<div class="x-on-ser"><div class="x-on-log"><span>${Z.home === false ? '@' : 'vs'} <button class="x-lu-btn" data-act="x-on-opp" title="라인업 보기">${esc(Z.snap.club.emblem || '⚾')} ${esc(Z.snap.club.name)}</button> <span class="tiny muted">${Z.home == null ? '' : Z.home ? '홈 3연전' : '원정 3연전'}</span></span><b class="num">${Z.res.filter(x => x > 0).length}:${Z.res.filter(x => x < 0).length}</b><span class="x-ser-tag">진행 중</span><span></span></div><div class="x-on-gcs col">${gcHTML(lg, Z.gs || [])}</div></div>` : '';
     return `<div class="panel"><div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">📋 내 전적 · ${esc(M.onSeasonName(O.season))}${M.onSeasonName(O.season) === '프리시즌' ? '' : ' 시즌'}</h3><span class="tiny muted num">시리즈 ${O.sw}-${O.sl}${O.sd ? '-' + O.sd : ''} · 경기 ${O.gw}승 ${O.gl}패${O.gt ? ` ${O.gt}무` : ''}</span></div>
       ${live || sers ? `<div style="margin-top:8px">${live}${sers}</div>` : '<div class="small muted" style="margin-top:6px">이번 시즌에 치른 시리즈가 아직 없다.</div>'}
       <div class="tiny muted" style="margin-top:8px">시리즈마다 3경기 (홈/원정). 경기를 누르면 박스스코어. 이번 시즌 기록만 남고, 시즌이 바뀌면 처음부터 다시 쌓인다.</div></div>`;
@@ -2748,6 +2766,7 @@ const ModesUI = (function () {
       case 'x-ol-hof': OL.hof = null; G().render(); break;
       case 'x-on-box': onBoxSheet(league(), v); break;
       case 'x-on-opp': onOppSheet(); break;
+      case 'x-on-lu': onLuFetch(el.dataset.s, el.dataset.r, el.dataset.u); break;   // 2026-12-16: 랭킹·내 전적에서 상대 라인업
       case 'x-on-rank': { X.onRankS = v || null; if ((X.onRankK || 'team') === 'team') onRankLoad(league(), true); else onPRankLoad(league(), true); G().render(); break; }
       case 'x-on-rk': X.onRankK = v; X.onRankC = null; if (v !== 'team') onPRankLoad(league()); G().render(); break;
       case 'x-on-rc': X.onRankC = v; onPRankLoad(league()); G().render(); break;

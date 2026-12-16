@@ -1153,3 +1153,4 @@ button.x-on-gc { cursor: pointer; }
 .x-actcap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; border: 2px solid var(--gold, #d4a017); background: rgba(212, 160, 23, .12); font-size: 15px; }
 .x-actcap-n { font-size: 13px; }
 .x-actcap-n .num { font-size: 16px; }
+.x-lu-btn { border: 0; background: none; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; text-decoration: underline dotted rgba(0,0,0,.35); text-underline-offset: 3px; }   /* 2026-12-16: 누르면 상대 라인업 */
