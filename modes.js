@@ -1653,6 +1653,15 @@ const Modes = (function () {
     if (!pool.some(p => fitsSlot(p, 'CL'))) return '마무리가 없어진다';
     return '';   // 부상은 경기 때 대신 나갈 선수로 메우므로 여기서는 세지 않는다
   }
+  // 2026-12-16: 랭킹전 2군 보관함에서 보관함 카드 빼기 — 구단에서만 빠지고 보관함에는 남는다 (다시 넣으면 하루 투입 수를 쓴다) · 기록은 남긴다
+  function onDropCard(lg, id) {
+    const p = lg.cards[id];
+    if (!lg.on || !p || p.filler || id.indexOf('v:') !== 0) return { ok: false, why: '뺄 수 없는 선수' };
+    if (!inFarm(lg, id)) return { ok: false, why: '2군 보관함에 있는 선수만 뺄 수 있다' };
+    lg.farm = lg.farm.filter(x => x !== id); delete lg.cards[id];
+    syncMyRoster(lg); fillEmpty(lg); lg.on.dirty = true;
+    return { ok: true, e: { id, name: p.name }, out: true };
+  }
   function farmMove(lg, id, down, vault) {
     const p = lg.cards[id] || ((lg.own || []).indexOf(id) >= 0 ? lg.players[id] : null);   // 71차: 원래 구단 선수도 2군에
     if (!p || p.filler || !(farmOn(lg) || modeKey(lg) === 'on')) return { ok: false, why: '2군에 보낼 수 없는 선수' };   // 2026-12-16: 랭킹전은 퓨처스 경기 없이 2군 보관함으로만
@@ -2397,7 +2406,7 @@ const Modes = (function () {
     ageCards, resetLives, retireCard, retireOwn, retireNum, legendLine, farmMove, inFarm, farmOn, futStandings, futRoster, seasonReport, leagueOffseason, hofInduct, cardLimited: limited, hofTotals, aiSeason, mgrGoal, mgrDone, clubInit, playF, MILE, startAgeOf, primeAgeOf, livesLeft, usesOf, cardUsable,
     playGame, createGame, handOf, watchDay, watchPost, playPostGame, postNext, postSkipOthers, myHurt, isHurt, isCloser, nextSp, canReorderRot, autoLineup, myAutoLineup, autoBench, BN_N, clearMyLineup, fillEmpty, hasEmpty, bpN, condOf, tiredDrop, nowDay, benchPitchers, fitsSlot, myLineupFit, checkLineup, makeRosters,
     gameDate, dateTxt, postDate,
-    newLeague, signCards, activateCard, onNoAge, freshCards, canSign, inPre, preNext, startPreview, renameKo, ownPlayers, myPool, lgPlayer, playLeagueDay, playLeagueDays, seriesLeft, nextOpp, playLeagueMonth, playLeagueAll, leagueStandings, leaguePostInit, playLeagueSeries, playLeaguePostAll, nextLeagueSeason, monthOf, seriesWins, leaders,
+    newLeague, signCards, activateCard, onNoAge, onDropCard, freshCards, canSign, inPre, preNext, startPreview, renameKo, ownPlayers, myPool, lgPlayer, playLeagueDay, playLeagueDays, seriesLeft, nextOpp, playLeagueMonth, playLeagueAll, leagueStandings, leaguePostInit, playLeagueSeries, playLeaguePostAll, nextLeagueSeason, monthOf, seriesWins, leaders,
     seasonSummary, leagueSummary, awardsOf, USER_CLUBS,
     _t: { hash, makeRng, standList, addBox, emptyStat },
   };
