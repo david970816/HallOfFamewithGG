@@ -3207,7 +3207,8 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
         c.home = null;   // 52차: 고향팀 할인 제안 없앰 (고향 대신 연고 지역 → 드래프트 우선 관심)
         // 13차: 해외 FA (KBO 1군 faSvc 시즌 이상·병역 해결)
         c.ab = !me.abroad && cfgOf(st.lg).id === 'KBO' && me.svc >= BAL.abroad.faSvc && me.milDone && me.age <= BAL.abroad.maxAge + 2 ? overseasOffers(st, 'fa').slice(0, 3)
-          : me.abroad === 'NPB' && me.age <= BAL.abroad.maxAge + 2 && st.L.MLB ? overseasOffers(st, 'fa').filter(o => o.cid === 'MLB').slice(0, 3) : [];   // 73차: 일본 계약이 끝나면 메이저리그 FA 제안도
+          : me.abroad === 'NPB' && me.age <= BAL.abroad.maxAge + 2 && st.L.MLB ? overseasOffers(st, 'fa').filter(o => o.cid === 'MLB').slice(0, 3)   // 73차: 일본 계약이 끝나면 메이저리그 FA 제안도
+          : me.abroad === 'MLB' && me.age <= BAL.abroad.maxAge + 5 && st.L.NPB ? overseasOffers(st, 'fa').filter(o => o.cid === 'NPB').slice(0, 3) : [];   // 2026-12-18: 메이저 계약이 끝나면 일본 FA 제안도 (베테랑도 가니까 38세까지 · 일본 평가 기준은 그대로)
         c.kbo = !!me.abroad;   // 64차: KBO 복귀는 따로 협상 (원소속팀 우선 → 다른 구단)
         c.n = offers.length;
         // 27차: FA 계약금 (연봉 1억 이상 제안에만, 총 연봉의 30~45%)
@@ -3223,7 +3224,7 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
         if (c.off3) a.push(`다른 제안: ${tn(c.off3.team)} ${faTerms(c.off3)}`);
         a.push(`원소속 잔류: ${tn(c.stay.team)} ${faTerms(c.stay)}`);
         if (c.home) a.push(`고향팀: ${tn(c.home.team)} ${faTerms(c.home)}`);
-        if (c.kbo) a.push(me.origin !== 'us' && me.kboTeam ? `KBO로 돌아간다 (원소속 ${teamName(st, me.kboTeam)}와 먼저 협상)` : 'KBO로 돌아간다 (KBO 구단들의 제안을 받는다)');
+        if (c.kbo) a.push(me.origin !== 'us' && me.kboTeam ? `KBO로 돌아간다 (원소속 ${tj(st, me.kboTeam, "과", "와")} 먼저 협상)` : 'KBO로 돌아간다 (KBO 구단들의 제안을 받는다)');
         (c.ab || []).forEach(o => a.push(`해외 FA · ${LCFG[o.cid].short}: ${teamName(st, o.team)}${lastRankTxt(st, o.team)} ${o.yrs}년 연 ${man(o.sal)}`));
         c.opts = [c.best ? 'best' : null, c.best && !me.abroad ? 'nego' : null, c.off2 ? 'off2' : null, c.off3 ? 'off3' : null, 'stay', c.home ? 'home' : null, c.kbo ? 'kbo' : null].filter(Boolean).concat((c.ab || []).map((o, j) => 'ab' + j));
         return a;
