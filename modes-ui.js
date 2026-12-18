@@ -112,7 +112,7 @@ const ModesUI = (function () {
 
   // ---------- 공용 조각 ----------
   function topbar(title, back) {
-    return `<div class="topbar"><button class="btn small" data-act="${back ? 'x-go' : 'home'}" data-v="${back || ''}">${back ? '← 뒤로' : '홈'}</button><span class="title">${esc(title)}</span><span class="spacer"></span><span class="chip red">베타</span></div>`;
+    return `<div class="topbar"><button class="btn small" data-act="${back ? 'x-go' : 'home'}" data-v="${back || ''}">${back ? '← 뒤로' : '홈'}</button><span class="title">${esc(title)}</span><span class="spacer"></span>${title === '선수 보관함' ? '<span class="chip red">베타</span>' : ''}</div>`;
   }
   const av = (c, size) => `<canvas class="x-av" width="16" height="16" data-av="${+c.avatar || 1}" data-color="${esc(c.color || '#3d4a5c')}" style="width:${size || 34}px;height:${size || 34}px"></canvas>`;
   // 카드 위 작은 표시: 사용 횟수 점 3개 · 은퇴해 쉬는 중 · 다 씀
