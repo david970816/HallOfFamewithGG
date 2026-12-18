@@ -427,6 +427,10 @@ table.stat tr.tot td { font-weight: 800; border-top: 2px solid var(--ink); }
 .statline.six { grid-template-columns: repeat(6, 1fr); gap: 4px; }
 .statline.seven { grid-template-columns: repeat(7, 1fr); gap: 3px; }
 .statline.seven b { font-size: 15px; }
+.statline.eight { grid-template-columns: repeat(8, 1fr); gap: 3px; }   /* 2026-12-18: 칸이 많으면 글자를 줄여 한 줄에 */
+.statline.eight b { font-size: 13.5px; letter-spacing: -.3px; }
+.statline.seven span, .statline.eight span { font-size: 9.5px; letter-spacing: -.3px; white-space: nowrap; }
+.statline.eight div { padding: 7px 1px; }
 .statline div { background: var(--paper2); border-radius: 10px; padding: 7px 2px; }
 .statline b { display: block; font-size: 17px; font-weight: 900; font-variant-numeric: tabular-nums; }
 .statline span { font-size: 10.5px; color: var(--mute); font-weight: 700; }
@@ -517,6 +521,8 @@ table.lg tr.me td { background: rgba(196,53,43,.1); font-weight: 800; }
   .card-name h2 { font-size: 19px; }
   .statline b { font-size: 15px; }
   .statline.seven b { font-size: 13.5px; }
+  .statline.eight b { font-size: 12px; }
+  .statline.eight span { font-size: 9px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

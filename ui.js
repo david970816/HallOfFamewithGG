@@ -1373,10 +1373,11 @@
     const b = res.bat, p = res.pit, fb = res.futBat, fp = res.futPit;
     const isAm = res.stage !== 'pro';
     let html = '';
-    const batRow = (s, war, label) => `${label ? `<div class="tiny muted" style="margin:6px 0 4px">${label}</div>` : ''}<div class="statline six">${box(r3(Sim.AVG(s)), '타율')}${box(s.HR, '홈런')}${box(s.RBI, '타점')}${box(s.SB || 0, '도루')}${box(r3(Sim.OPS(s)), 'OPS')}${war == null ? box(s.PA, '타석') : box(f1(war), 'WAR')}</div>`;
+    // 2026-12-18: 안타·타석도 칸에 넣는다. 칸이 많으면 글자를 줄여 한 줄에 (seven · eight)
+    const batRow = (s, war, label) => `${label ? `<div class="tiny muted" style="margin:6px 0 4px">${label}</div>` : ''}<div class="statline ${war == null ? 'seven' : 'eight'}">${box(r3(Sim.AVG(s)), '타율')}${box(s.H || 0, '안타')}${box(s.HR, '홈런')}${box(s.RBI, '타점')}${box(s.SB || 0, '도루')}${box(r3(Sim.OPS(s)), 'OPS')}${box(s.PA, '타석')}${war == null ? '' : box(f1(war), 'WAR')}</div>`;
     const pitRow = (s, war, label) => `${label ? `<div class="tiny muted" style="margin:6px 0 4px">${label}</div>` : ''}<div class="statline ${war == null ? 'six' : 'seven'}">${box(ip(s), '이닝')}${box(f2(Sim.ERA(s)), 'ERA')}${box((s.W || 0) + '-' + (s.L || 0), '승-패')}${box(s.HLD || 0, '홀드')}${box(s.SV || 0, '세이브')}${box(s.K || 0, '탈삼진')}${war == null ? '' : box(f1(war), 'WAR')}</div>`;
     if (b && b.PA) html += batRow(b, isAm ? null : (res.warB != null ? res.warB : res.war), (p && p.outs) ? '타격' : '');
-    if (b && b.PA && !isAm) { const h = App.st && App.st.hist.find(x => x.year === res.year && x.wrc != null); html += `<div class="tiny muted" style="margin-top:4px">${b.PA}타석${h ? ` · wRC+ <b style="color:var(--ink)">${h.wrc}</b>` : ''}</div>`; }   // 프로는 칸에 WAR가 들어가서 타석은 아래 회색 줄에   // 2026-12-15
+    if (b && b.PA && !isAm && App.st) { const h = App.st.hist.find(x => x.year === res.year && x.wrc != null); if (h) html += `<div class="tiny muted" style="margin-top:4px">wRC+ <b style="color:var(--ink)">${h.wrc}</b></div>`; }   // 2026-12-15 · 2026-12-18: 안타·타석은 칸으로 옮겼다
     if (p && p.outs) html += pitRow(p, isAm ? null : (res.warP != null ? res.warP : res.war), (b && b.PA) ? '투구' : '');
     if (!html && (fb || fp)) {
       const mn = res.minor || '2군(퓨처스)';
