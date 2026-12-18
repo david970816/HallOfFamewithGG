@@ -139,19 +139,6 @@ const ModesUI = (function () {
   const wrcTxt = (b, L) => { const v = b && b.PA ? Sim.wRCp(b, L) : null; return v == null ? "-" : v; };
   const pitLine = p => p && p.outs ? `${p.W}승 ${p.L}패${p.SV ? ` ${p.SV}세이브` : ''}${p.HLD ? ` ${p.HLD}홀드` : ''} · ${ipT(p)}이닝 ERA ${f2(Sim.ERA(p))} ${p.K}K` : '';
 
-  // ================================================================
-  // 확장 모드 첫 화면
-  // ================================================================
-  function viewHub() {
-    const lg = league('lg'), ol = league('ol'), on = league('on');
-    return `${topbar('감독모드')}
-      <div class="panel"><h3>골글 들고 명전으로 확장판</h3><div class="small">원작에서 키운 선수를 <b>보관함</b>에 저장하고, 내 구단 라인업에 넣어 시즌을 치른다. 선수는 원작 프로 시절 가장 높았던 <b>최고 OVR</b>을 기준으로 뛴다. 리그에 넣을 때 고른 나이부터 자라고 늙는다.</div></div>
-      <button class="btn block x-hub-btn" data-act="x-go" data-v="x-league"><span>🏟️ 리그모드</span><span class="tiny muted">${lg ? `${esc(lg.club.emblem)} ${esc(lg.club.name)} · ${lg.cur.season}시즌` : '내 구단 vs 컴퓨터 9팀 · 144경기'}</span></button>
-      <button class="btn block x-hub-btn${OL_ON ? '' : ' x-hub-off'}" ${OL_ON ? 'data-act="x-go" data-v="x-onleague"' : 'disabled aria-disabled="true"'}><span>🌐 온라인 리그전</span><span class="tiny muted">${!OL_ON ? '준비 중 · 다음 업데이트에서 열린다' : ol ? `${esc(ol.club.emblem)} ${esc(ol.club.name)}` : '함께 쓰는 6팀 리그 · 이틀 시즌 · 20분마다 한 경기'}</span></button>
-      <button class="btn block x-hub-btn" data-act="x-go" data-v="x-online"><span>🏆 온라인 랭킹전</span><span class="tiny muted">${on && on.on ? `${esc(on.club.emblem)} ${esc(on.club.name)} · 이번 시즌 ${on.on.season === M.onSeasonKey(M.onDayKey()) ? on.on.pts : M.MB.online.pts0}점` : `유저 구단과 3연전 · 매달 1일부터 ${M.MB.online.seasonDays}일 시즌 랭킹`}</span></button>
-      ${AUTH_ON && onSrv() ? `<div class="row x-auth-line" style="align-items:center;gap:6px;margin:2px 0 8px">${authOn() ? `<span class="tiny muted">🔐 ${esc(authGet().email || "로그인됨")}</span><span class="spacer"></span><button class="btn small ghost" data-act="x-auth-out">로그아웃</button>` : `<span class="tiny muted">온라인 리그전·랭킹전은 이메일 로그인이 필요하다</span>`}</div>` : ""}
-      <div class="panel small muted">베타 버전이다. 기록은 이 브라우저에만 저장된다. 선수 보관함은 홈 화면에서 연다.</div>`;
-  }
 
   // ================================================================
   // 선수 보관함
@@ -271,10 +258,10 @@ const ModesUI = (function () {
       return `<div class="x-vpos"><div class="x-vpos-h"><b>${M.POS_KO[pos]}</b><span class="tiny muted">${list.length}/${M.capOf(pos)}</span></div>
         <div class="x-vgrid">${list.map(c => miniCard(c)).join('')}${'<div class="x-card empty"><span class="tiny muted">빈 슬롯</span></div>'.repeat(empty)}</div></div>`;
     }).join('');
-    return `${topbar('선수 보관함', X.vaultHome ? '' : 'x-hub')}${msgBox()}
+    return `${topbar('선수 보관함')}${msgBox()}
       <button class="btn block x-hof-btn" data-act="x-hof">🏛 명예의 전당 <span class="tiny">${(v.hof || []).length}/${M.MB.age.hof}</span></button>
       ${luField(v)}
-      <div class="panel small">원작에서 은퇴한 선수를 <b>은퇴 결산 화면의 '보관함에 저장'</b>으로 넣는다. 주 포지션 슬롯에 저장되고 포지션마다 ${M.MB.vaultPerPos}명까지(선발 6 · 불펜 7 · 마무리 2). 리그모드 라인업에 넣을 때 시작 나이(20~30세)를 고른다. 카드를 누르면 상세·삭제.</div>
+      <div class="panel small">원작에서 은퇴한 선수를 <b>은퇴 결산 화면의 '보관함에 저장'</b>으로 넣는다. 주 포지션 슬롯에 저장되고 포지션마다 ${M.MB.vaultPerPos}명까지(선발 6 · 불펜 7 · 마무리 2). 온라인 랭킹전에는 나이 없이 최고 OVR로 뛴다. 카드를 누르면 상세·삭제.</div>
       ${LOCAL ? `<div class="panel small"><b>개발용</b> (내 컴퓨터에서만 보임) — 봇이 원작 커리어를 자동으로 끝까지 돌려 카드를 만든다.<div class="row wrap" style="gap:6px;margin-top:8px">${M.VAULT_POS.map(p => `<button class="btn small" data-act="x-devcard" data-v="${p}">+ ${M.POS_KO[p]}</button>`).join('')}<button class="btn small" data-act="x-devcard" data-v="TW">+ 이도류</button></div></div>` : ''}
       <div class="panel">${rows}</div>`;
   }
@@ -296,13 +283,12 @@ const ModesUI = (function () {
   // 카드 생활: 사용 횟수(3번) · 모드별 지금 나이 · 은퇴해 쉬는 중 · 시작 나이 · 다시 쓰기 · 명예의 전당
   function lifeHTML(c) {
     const left = M.livesLeft(c), used = M.usesOf(c), lives = M.MB.age.lives, rest = c.rest || {}, hof = (vault().hof || []).length;
-    const now = ['lg', 'ol', 'on'].map(k => { const L = league(k), p = L && L.cards['v:' + c.id]; return p && p.age ? `${k === 'lg' ? '리그' : k === 'ol' ? '온라인 리그전' : '온라인 랭킹전'} 지금 <b>${p.age}세</b> · OVR ${p.ovr}` : rest[k] ? `${k === 'lg' ? '리그' : '온라인'}에서 은퇴함` : ''; }).filter(Boolean);
+    const now = ['ol', 'on'].map(k => { const L = league(k), p = L && L.cards['v:' + c.id]; return p && p.age ? `${k === 'lg' ? '리그' : k === 'ol' ? '온라인 리그전' : '온라인 랭킹전'} 지금 <b>${p.age}세</b> · OVR ${p.ovr}` : rest[k] ? `${k === 'lg' ? '리그' : '온라인'}에서 은퇴함` : ''; }).filter(Boolean);
     // 리그모드는 횟수 제한 없음. 사용 횟수(3번)는 온라인만
     return `<h4 class="x-h4">선수 생활</h4>
-      <div class="small">🏟️ 리그모드·🏆 랭킹전: <b>횟수 제한 없이</b> 다시 쓸 수 있다 (랭킹전은 은퇴하면 하루 쉰다)</div>
+      <div class="small">🏆 온라인 랭킹전: <b>횟수 제한 없이</b> 다시 쓸 수 있다</div>
       <div class="x-lives" style="margin-top:3px"><span class="small">🌐 온라인 리그전 사용 ${used}/${lives}</span>${Array.from({ length: lives }, (_, i) => `<i class="${i < used ? 'used' : ''}"></i>`).join('')}<span class="small">${left ? `${left}번 남음` : '<b>모두 씀</b> — 온라인 리그전엔 못 넣는다'}</span></div>
       ${now.length ? `<div class="small" style="margin-top:4px">${now.join(' · ')}</div>` : ''}
-      <div class="tiny muted">시작 나이는 리그모드 라인업에 처음 넣을 때 고른다 (20~30세, 은퇴 전에는 못 바꾼다).</div>
       ${M.restOf(c, 'on') ? `<div class="small" style="margin-top:4px">🏆 랭킹전 은퇴 — <b>${new Date(M.restOf(c, 'on')).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</b>부터 다시 넣을 수 있다</div>` : ''}
       <div class="row wrap" style="gap:6px;margin-top:8px">${rest.lg || (rest.ol && left) ? `<button class="btn small go" data-act="x-card-reuse" data-v="${esc(c.id)}" style="flex:1">🔄 다시 쓰기</button>` : ''}
         <button class="btn small" data-act="x-hof-add" data-v="${esc(c.id)}" style="flex:1" ${hof >= M.MB.age.hof ? 'disabled' : ''}>🏛 명예의 전당에 올리기 (${hof}/${M.MB.age.hof})</button></div>
@@ -411,7 +397,7 @@ const ModesUI = (function () {
     const chk = M.vaultCheck(v, card);
     return `<div class="panel reveal x-save"><div class="row" style="align-items:center;gap:10px"><div style="flex:1"><b>🗂️ 확장 모드 보관함</b><div class="small muted">${esc(M.POS_KO[card.pos])} 슬롯 ${chk.same.length}/${M.capOf(card.pos)} · 최고 OVR <b>${card.ovr}</b></div></div>
       <button class="btn small primary" data-act="x-save">보관함에 저장</button></div>${pitRolePick(card)}
-      <div class="tiny muted" style="margin-top:6px">저장한 선수는 리그모드·온라인모드 라인업에 넣을 수 있다. 원작 기록은 그대로 남는다.</div></div>`;
+      <div class="tiny muted" style="margin-top:6px">저장한 선수는 온라인 랭킹전 라인업에 넣을 수 있다. 원작 기록은 그대로 남는다.</div></div>`;
   }
   function saveFromRetire() {
     const st = G().App.st; if (!st || !st.final) return;
@@ -528,7 +514,7 @@ const ModesUI = (function () {
   function viewLeagueCreate() {
     const c = X.create || (X.create = { slot: 'HH', name: '', emblem: '🦅', color: null });
     const team = GAME_DATA.teams.find(t => t.id === c.slot);
-    return `${topbar(MODE[X.mode].title + ' · 구단 만들기', 'x-hub')}${msgBox()}
+    return `${topbar(MODE[X.mode].title + ' · 구단 만들기', '')}${msgBox()}
       <div class="panel"><h3>1. 이어받을 구단 슬롯</h3><div class="small muted">홈구장·일정을 이어받고 이름과 엠블럼을 내 구단으로 바꾼다. 원래 그 구단 선수가 포지션마다 한 명씩(선발 5 · 불펜 5 · 마무리 1) 이름만 조금 바뀌어 남는다. 보관함 선수는 라인업에 넣을 때 나이를 골라 투입한다.</div>
         <div class="x-teamgrid">${GAME_DATA.teams.map(t => `<button class="x-team ${c.slot === t.id ? 'on' : ''}" data-act="x-cr" data-k="slot" data-v="${t.id}" style="--team:${t.color}">${esc(t.name)}</button>`).join('')}</div></div>
       <div class="panel"><h3>2. 구단 이름</h3><input id="x-club-name" class="x-input" maxlength="12" placeholder="${esc(team.name)} 자리의 새 이름 (12자까지)" value="${esc(c.name)}"></div>
@@ -607,7 +593,7 @@ const ModesUI = (function () {
     setTimeout(tick, 33);
   }
   function viewLoadingX() {
-    const L = X.loading; if (!L) return viewHub();
+    const L = X.loading; if (!L) return viewOnline();
     const i = Math.min(L.msgs.length - 1, Math.floor(L.p * L.msgs.length));
     return `<div class="loading-screen"><div class="ld-year num">${esc(L.year)}</div><div class="ld-sub">${esc(L.sub)}</div><div class="ld-ball" aria-hidden="true"></div>
       <div class="ld-bar"><span style="width:${Math.round(L.p * 100)}%"></span></div><div class="ld-msg">${esc(L.msgs[i])}…</div></div>`;
@@ -637,7 +623,7 @@ const ModesUI = (function () {
     if (X.mode === 'ol') return viewSharedLeague(lg);
     const phaseTxt = cur.phase === 'reg' ? `다음 경기 ${M.dateTxt(lg.year, cur.day)}` : cur.phase === 'regDone' ? '정규시즌 종료' : cur.phase === 'post' ? '포스트시즌' : '시즌 종료';
     if (!['prog', 'lineup', 'league', 'cards', 'hist'].includes(X.tab)) X.tab = 'prog';
-    return `${topbar(MODE[X.mode].title, 'x-hub')}${msgBox()}
+    return `${topbar(MODE[X.mode].title, '')}${msgBox()}
       <div class="row" style="justify-content:flex-end;margin:0 0 6px"><button class="btn small" data-act="x-lg-reset">🔄 리그 초기화</button></div>
       <div class="panel x-club" style="--team:${esc(lg.club.color)}"><span class="x-emb-big">${esc(lg.club.emblem)}</span><div style="flex:1"><b>${esc(lg.club.name)}</b><div class="tiny">${lg.year} 시즌 (${cur.season}시즌째) · ${phaseTxt}</div></div>
         <button class="btn small ghost x-club-uni" data-act="x-uni-open" title="유니폼">${uniSw(lg.club.uni, "home", lg.club.color)}${uniSw(lg.club.uni, "away", lg.club.color)}</button><div class="x-club-rec"><b class="num">${me.w}-${me.l}${me.t ? '-' + me.t : ''}</b><span class="tiny">${me.w + me.l + me.t ? me.rank + '위' : '개막 전'}</span></div></div>
@@ -650,7 +636,7 @@ const ModesUI = (function () {
     if (!['prog', 'lineup', 'league', 'cards', 'hist'].includes(X.tab)) X.tab = 'prog';
     const L = SL.lg, my = L && M.slTeamOf(L, onId().uid), me = my && M.slSummary(L).standings.find(s => s.id === my);
     const U = lg.club.uni || UNI_DEF;
-    return `${topbar(MODE[X.mode].title, 'x-hub')}${msgBox()}
+    return `${topbar(MODE[X.mode].title, '')}${msgBox()}
       <div class="row" style="justify-content:flex-end;margin:0 0 6px"><button class="btn small" data-act="x-lg-reset">🔄 구단 초기화</button></div>
       <div class="panel x-club" style="--team:${esc(lg.club.color)}"><span class="x-emb-big">${esc(lg.club.emblem)}</span><div style="flex:1"><b>${esc(lg.club.name)}</b><div class="tiny">${L ? `${mdTxt(L.sl.season)} 시즌 · 리그 ${L.sl.lid}` : '함께 쓰는 리그 (6팀)'}</div></div>
         <button class="btn small ghost x-club-uni" data-act="x-uni-open" title="유니폼">${uniSw(lg.club.uni, "home", lg.club.color)}${uniSw(lg.club.uni, "away", lg.club.color)}</button><div class="x-club-rec"><b class="num">${me ? `${me.wins}-${me.losses}${me.ties ? '-' + me.ties : ''}` : '-'}</b><span class="tiny">${me && me.wins + me.losses + me.ties ? me.rank + '위' : '개막 전'}</span></div></div>
@@ -2090,7 +2076,7 @@ const ModesUI = (function () {
       : `<div class="small">온라인 구단(리그전·랭킹전)은 계정에 묶인다. 이메일로 받은 인증코드로 로그인한다 — 비밀번호는 없다.</div>
         <input id="x-auth-email" class="x-auth-in" type="email" autocomplete="email" placeholder="이메일 주소" value="${esc(A.email)}">
         <button class="btn go block" data-act="x-auth-send" ${dis}>${A.busy ? '보내는 중…' : '📧 인증코드 받기'}</button>`;
-    return `${topbar(title, 'x-hub')}${msgBox()}<div class="panel x-auth"><h3>🔐 로그인</h3>${body}${A.err ? `<div class="x-err small" style="margin-top:8px">${esc(A.err)}</div>` : ''}
+    return `${topbar(title, '')}${msgBox()}<div class="panel x-auth"><h3>🔐 로그인</h3>${body}${A.err ? `<div class="x-err small" style="margin-top:8px">${esc(A.err)}</div>` : ''}
       <div class="tiny muted" style="margin-top:10px">기기를 바꿔도 로그인하면 같은 온라인 구단 번호로 랭킹·명예의 전당 기록이 이어진다. 선수 보관함과 구단 저장은 지금처럼 이 기기에 남는다. 이메일은 로그인에만 쓴다.</div></div>`;
   }
   // 내 구단 줄 올리기 (점수·성적·라인업 사진). row를 주면 그 줄 (날짜가 바뀌기 전 마지막 기록)
@@ -2219,7 +2205,7 @@ const ModesUI = (function () {
     }).catch(() => sheet('<div class="small muted">라인업을 불러오지 못했다. 잠시 뒤 다시 눌러 보자.</div><button class="btn small block" data-act="x-close-btn" style="margin-top:12px">닫기</button>'));
   }
   function viewOnline() {
-    const lg = league();
+    X.mode = 'on'; const lg = league();
     if (!lg) return viewLeagueCreate();
     if (!lg.on) { M.onInit(lg, M.onDayKey()); saveOn(lg); }
     if (!lg.regLu) { lg.reg = { day: M.onDayKey(), n: 0, first: true }; M.regSet(lg, lg.reg.day, true); saveOn(lg); }   // 예전 구단: 지금 라인업을 등록한 걸로 (첫 등록은 무료)
@@ -2229,7 +2215,7 @@ const ModesUI = (function () {
     const O = lg.on;
     if (!['bat', 'lineup', 'cards', 'rank', 'hist'].includes(X.tab)) X.tab = 'bat';
     const chip = !onSrv() ? '<span class="chip">서버 없음</span>' : ON.err ? '<span class="chip red">서버 연결 실패</span>' : `<span class="chip">${onEnv() === 'pbe' ? '🧪 PBE 서버' : '🌐 온라인'}</span>`;
-    return `${topbar('온라인 랭킹전', 'x-hub')}${msgBox()}
+    return `${topbar('온라인 랭킹전')}${msgBox()}
       <div class="row" style="justify-content:space-between;align-items:center;margin:0 0 6px">${chip}<button class="btn small" data-act="x-club-open">✏️ 구단 수정</button></div>
       <div class="panel x-club" style="--team:${esc(lg.club.color)}"><span class="x-emb-big">${esc(lg.club.emblem)}</span><div style="flex:1"><b>${esc(lg.club.name)}</b><div class="tiny">${seasonTxt(O.season)} (${daysLeft(O.season) ? `${daysLeft(O.season)}일 남음` : '오늘 마감'}) · 시리즈 ${O.sw}승 ${O.sl}패${O.sd ? ` ${O.sd}무` : ''}</div></div>
         <button class="btn small ghost x-club-uni" data-act="x-uni-open" title="유니폼">${uniSw(lg.club.uni, "home", lg.club.color)}${uniSw(lg.club.uni, "away", lg.club.color)}</button><div class="x-club-rec"><b class="num">${O.pts}점</b><span class="tiny">${O.rank ? `${O.rank}위${O.total ? ` / ${O.total}구단` : ''}` : '순위 없음'}</span></div></div>
@@ -2579,13 +2565,12 @@ const ModesUI = (function () {
 
   function view(v) {
     if (v === 'x-vault') return viewVault();
-    if (v === 'x-league') { X.mode = 'lg'; return viewLeague(); }
+    if (v === 'x-onleague' && !OL_ON || v === 'x-league' || v === 'x-hub') v = G().App.view = 'x-online';   // 2026-12-19: 리그모드·감독모드 첫 화면 없앰 (저장은 지우지 않는다) · 온라인 리그전도 닫혀 있음
     if (v === 'x-online') { X.mode = 'on'; return needLogin() ? loginView('온라인 랭킹전') : viewOnline(); }
-    if (v === 'x-onleague' && !OL_ON) { G().App.view = 'x-hub'; return viewHub(); }   // 리그전은 이번 패치에서 막아 둠
     if (v === 'x-onleague') { X.mode = 'ol'; return needLogin() ? loginView('온라인 리그전') : viewLeague(); }
     if (v === 'x-loading') return viewLoadingX();
     if (v === 'x-watch') return viewWatch();
-    return viewHub();
+    return viewOnline();
   }
   // ---------- 우승 애니메이션: 정규시즌 1위 · 한국시리즈 우승 (한 번만) ----------
   function champCheck() {
@@ -2614,7 +2599,7 @@ const ModesUI = (function () {
     const act = el.dataset.act; if (!/^x-/.test(act)) return;
     const v = el.dataset.v, App = G().App;
     switch (act) {
-      case 'x-go': if (X.watch) watchEnd(); if (v === 'x-vault') X.vaultHome = el.dataset.from === 'home'; go(v || 'x-hub'); break;
+      case 'x-go': if (X.watch) watchEnd(); go(v || 'x-online'); break;
       case 'x-watch-start': watchStart(); break;
       case 'x-w-speed': X.watch.speed = v; X.watch.paused = false; G().render(); break;
       case 'x-w-pause': X.watch.paused = !X.watch.paused; X.watch.alertTxt = ''; G().render(); break;
