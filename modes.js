@@ -19,7 +19,7 @@ const Modes = (function () {
     relOuts: { CL: 3, SU: 3, MR: 6, LR: 9 },   // 구원 투수 한 번 등판 최대 아웃
     relRunsPull: 3,             // 구원이 한 번 등판에서 이만큼 실점하면 교체
     defK: 0.0016,               // 팀 수비 점수 1당 인플레이 안타 확률 변화
-    dpGO: 0.45, fcGO: 0.3,      // 73차: 1루 주자 있고 2아웃 전 땅볼 → 병살 확률(타자 주루로 조금 달라짐) · 병살 아니면 야수 선택(선행 주자 아웃) 확률
+    dpGO: 0.45, fcGO: 0.3, fcGO2: 0.6, fcH: 0.5,      // 73차: 1루 주자 있고 2아웃 전 땅볼 → 병살 확률(타자 주루로 조금 달라짐) · 병살 아니면 야수 선택(선행 주자 아웃) 확률
     sbK: 4.6,                  // 72차: 5.5 → 4.6 (도루 시도 곡선을 올려서) · 도루 시도: 1루 주자가 타석마다 (원작 600타석당 시도 수 / 600) × sbK 확률로 뛴다
     // 타자·투수 맞대결 보정: 원작은 타자·투수를 따로 계산해서, 맞대결로 곱하면 공격이 조금 세진다 → 리그 평균을 KBO 수준으로
     tune: { bb: 0.93, k: 1.04, hr: 0.8, babip: 0.955 },
@@ -31,6 +31,13 @@ const Modes = (function () {
     plat: { same: { bb: 0.94, k: 1.08, hr: 0.88, babip: 0.98 }, opp: { bb: 1.03, k: 0.97, hr: 1.05, babip: 1.01 } },   // 좌우 상성: 같은 손 타자 불리 · 반대 손 유리
     homeAdv: 0.02,   // 홈 어드밴티지: 홈 타자 볼넷·홈런 +2% 삼진 −2%, 원정은 반대
     // 작전 카드 효과 (다음 한 타석, 곱하기): k 삼진 · bb 볼넷 · hr 홈런 · babip 인플레이 안타 · dp 병살 · np 투구 수
+    // 개인 수비 (사용자 요청): 인플레이 타구마다 방향(당겨치기·밀어치기)·종류(땅볼·라이너·뜬공·내야 뜬공)를 정하고, 그 구역 담당 수비수의 수비·발(범위)·어깨와 타구가 기본 자리에서 얼마나 먼지로 안타↔아웃을 바꾼다. 리그 평균은 그대로 두고 개인 차만 나오게 (평균 능력 = 기준점) [기본값 M9]
+    fld: { on: true, pull: 9, sd: 21, ty: [0.44, 0.21, 0.35], pop: 0.15, A: 1.3, dN: 1.1, B: 0.55, C: { def: 55, spd: 55, arm: 55 }, ld: 0.6, xbA: 0.9, xbB: 0.5, xbK: 1.44, gDbl: 0.3, mMin: 0.45, mMax: 2, pP: 0.4, pC: 40 },   // pP 가운데 땅볼을 투수가 잡을 확률 · pC 투수 수비 기준 (리그 투수 수비 20은 '값 없음'으로 보고 기준값으로)
+    // 포수 리드 (사용자 요청): 수비 팀 포수 수비 → 투수 능력이 더 살아난다 (투수 비율을 거듭제곱으로 키운다) + 프레이밍(삼진 +, 볼넷 −). c0 = 리그 주전 포수 평균 수비, 100당 [기본값 M9]
+    // 주자 묶기 (사용자 요청 · 인생모드 내 등판): v.hold = 'pk' 견제 자주 · 'qm' 퀵모션. 도루 시도·성공 배율, 견제사 확률(1루 주자, 타석마다), 대가(볼넷·삼진·인플레이 안타 배율) [기본값 M9]
+    hold: { pk: { att: 0.6, ok: 0.92, po: 0.035, bb: 1.04 }, qm: { att: 0.8, ok: 0.85, k: 0.96, babip: 1.02 } },
+    cat: { c0: 61, amp: 1.5, fr: 0.25, lim: 0.3 },
+    arm: { sbS: 0.35, sbA: 0.5, of: [0.3, 0.25, 0.2] },   // 어깨: 포수 어깨 80이면 도루 성공 ×0.9 · 시도 ×0.85, 외야 어깨 80이면 홈인·3루행 −6-9%p [기본값 M9]
     tacs: {
       out: { k: 1.05, bb: 1.08, hr: 0.88 }, ins: { k: 1.03, babip: 0.97, hr: 1.05 }, low: { hr: 0.75, babip: 1.02, dp: 1.5 }, high: { k: 1.1, hr: 1.15 },
       slow: { k: 1.06, bb: 1.04, np: 1.1 }, weak: { babip: 0.95, k: 0.92, dp: 1.4, np: 0.9 }, edge: { k: 1.08, bb: 1.15, np: 1.15 }, nohr: { hr: 0.7, bb: 1.1 }, guard: {},
@@ -252,16 +259,22 @@ const Modes = (function () {
   //   createGame(...) → { it: 제너레이터(타석마다 사건을 내놓는다), v: 지금 상태 보기, ctl: 감독 명령 }
   //   playGame(...)  → 끝까지 한 번에 돌린 박스스코어 (관전하지 않는 경기)
   //   opt.mine: 관전하는 내 구단 쪽 (0 원정 · 1 홈 · 없으면 -1)
+  // 인생모드가 내 선수('ME') 타석을 공 하나하나로 판정할 때 쓰는 갈고리 (31-6). 다른 모드에는 'ME'가 없어서 쓰이지 않는다
+  let PAH = null;
+  function setPAHook(f) { PAH = f || null; }
   function createGame(id, seed, away, home, opt) {
     opt = opt || {};
     const R = rngFor(seed, id);
-    const maxInn = opt.post ? MB.postInn : MB.regInn;
+    // opt.rules (인생모드 고교·국제): { inn 정규 이닝, maxInn, mercy [[이닝, 점수 차]…], tb 승부치기 시작 이닝, npMax 하루 최대 투구 수 }
+    const RU = opt.rules || {}, regInn = RU.inn || 9;
+    const maxInn = opt.post ? MB.postInn : (RU.maxInn || MB.regInn);
     const sides = [away, home], mine = opt.mine == null ? -1 : opt.mine;
     const score = [0, 0], line = [[], []];
     const bat = [new Map(), new Map()], pit = [[], []];
     const notes = (opt.notes || []).slice(), log = [];
     const idx = [0, 0];
-    const defMul = sides.map(s => 1 - MB.defK * (s.def == null ? teamDef(s.order) : s.def));
+    const FLD = MB.fld, indF = sides.map(s => !!(FLD && FLD.on && s.def == null));   // 개인 수비를 쓰는 쪽 (팀 수비 점수를 직접 받은 쪽은 예전 방식)
+    const defMul = sides.map(s => 1 - MB.defK * (s.def == null ? teamDef(s.order) : s.def));   // 팀 전체 수비 수준은 예전 그대로 (리그 균형). 개인 수비는 그 안에서 누가 막느냐를 정한다
     const errOf = ord => { const f = ord.filter(x => x.slot !== 'DH'); const d = f.reduce((a, x) => a + x.p.r.def, 0) / Math.max(1, f.length); return clamp(MB.err.base * (1 + (60 - d) / MB.err.k), 0.005, 0.08); };
     const errP = sides.map(s => errOf(s.order)), E = [0, 0];
     sides.forEach((s, t) => s.order.forEach(x => bat[t].set(x.p.id, Object.assign(emptyB(), { pos: x.slot }))));
@@ -309,7 +322,30 @@ const Modes = (function () {
       }
       if (ch) refreshDef(t);
     }
-    const refreshDef = t => { defMul[t] = 1 - MB.defK * teamDef(order[t]); errP[t] = errOf(order[t]); };
+    const refreshDef = t => { defMul[t] = 1 - MB.defK * teamDef(order[t]); errP[t] = errOf(order[t]); fBase[t] = null; };
+    // 팀 안 평균 (내야·외야 따로): 개인 차는 우리 팀 평균과 비교한다 → 팀 수준은 팀 수비 점수가, 개인은 누가 잘 막느냐가
+    const fSk = (p, inf) => { const C = MB.fld.C, df = (p.r.def || 50) - C.def, sp = (p.r.spd || 50) - C.spd, ar = (p.r.arm || 50) - C.arm; return inf ? df + 0.35 * ar + 0.1 * sp : 0.6 * df + 0.6 * sp; };
+    const fBase = [null, null], fBaseOf = t => { if (fBase[t]) return fBase[t]; const avg = sl => { const L0 = order[t].filter(o => sl.indexOf(o.slot) >= 0 && o.p && o.p.r); return L0.length ? L0.reduce((a, o) => a + fSk(o.p, sl.length === 4), 0) / L0.length : 0; }; return (fBase[t] = { inf: avg(['1B', '2B', 'SS', '3B']), of: avg(['LF', 'CF', 'RF']) }); };
+    // 타구 하나: 방향 th(도, −45 3루 쪽부터 +45 1루 쪽까지) · 종류 ty(G 땅볼 · L 라이너 · F 뜬공 · P 내야 뜬공) · 담당 k · 그 선수 p · 기본 자리에서 떨어진 정도 d · 안타 배수 m
+    const FANG = { '3B': -34, SS: -13, '2B': 13, '1B': 34, LF: -28, CF: 0, RF: 28, P: 0 };
+    const fieldBall = (t, bp, T) => {
+      const F = MB.fld, h = handOf(bp, false), side = h === 'L' ? 1 : h === 'R' ? -1 : (R() < 0.5 ? 1 : -1);   // 우타는 3루 쪽으로 당긴다
+      const g = (R() + R() + R() - 1.5) * 2;
+      let mu = side * F.pull; if (T === 'pull') mu += side * 10; if (T === 'oppo') mu -= side * 12;
+      const th = clamp(mu + g * F.sd, -45, 45), u = R();
+      let ty = u < F.ty[0] ? 'G' : u < F.ty[0] + F.ty[1] ? 'L' : 'F'; if (ty === 'F' && R() < F.pop) ty = 'P';
+      const inf = ty === 'G' || ty === 'P'; let k = inf ? (th < -24 ? '3B' : th < 0 ? 'SS' : th < 24 ? '2B' : '1B') : (th < -14 ? 'LF' : th < 14 ? 'CF' : 'RF');
+      if (ty === 'G' && Math.abs(th) < 6 && R() < F.pP) k = 'P';   // 투수 수비 (사용자 요청): 가운데로 오는 땅볼 일부는 투수가 잡는다
+      const x = k === 'P' ? cur[t] : order[t].find(o => o.slot === k), p = x && x.p, d = Math.min(1.4, Math.abs(th - FANG[k]) / (k === 'P' ? 6 : inf ? 12 : 14));
+      if (!p || !p.r) return { th, ty, k, p: null, d, m: 1, sk: 0 };
+      const C = F.C, df = (p.r.def || 50) - C.def, sp = (p.r.spd || 50) - C.spd, ar = (p.r.arm || 50) - C.arm;
+      let sk = k === 'P' ? (p.r.def > 20 ? p.r.def : F.pC) - F.pC : (inf ? df + 0.35 * ar + 0.2 * sp * d : 0.6 * df + 0.6 * sp * (0.5 + d)) - (inf ? fBaseOf(t).inf : fBaseOf(t).of);   // 내야: 수비 + 어깨(1루 송구) · 외야: 수비 + 발(멀수록 발이 중요)
+      if (ty === 'L') sk *= F.ld;   // 라이너는 반응할 틈이 적다
+      if (ty === 'P') sk *= 0.3;
+      const m = clamp(Math.exp(F.A * (d - 0.5)) / F.dN * Math.exp(-F.B * sk / 50), F.mMin, F.mMax);
+      return { th, ty, k, p, d, m, sk };
+    };
+    const FKO = { P: '투수', '3B': '3루수', SS: '유격수', '2B': '2루수', '1B': '1루수', LF: '좌익수', CF: '중견수', RF: '우익수' };
     // 투수 상태
     const used = [new Set(), new Set()];
     const cur = [null, null];
@@ -344,8 +380,16 @@ const Modes = (function () {
       if (t === mine && !ctl.auto) return;
       const st = cur[t], L = st.line;
       let pull = false, why = '';
-      if (st.role === 'SP') { pull = L.NP >= st.npTarget || (L.R >= MB.spPullRuns && L.outs >= 6); why = L.NP >= st.npTarget ? `${L.NP}구` : `${L.R}실점`; }
+      if (RU.npMax && L.NP >= RU.npMax - 4) { pull = true; why = `${L.NP}구 (제한 ${RU.npMax})`; }
+      else if (st.role === 'SP') { pull = L.NP >= st.npTarget || (L.R >= MB.spPullRuns && L.outs >= 6); why = L.NP >= st.npTarget ? `${L.NP}구` : `${L.R}실점`; }
       else { pull = atInningStart ? L.outs >= st.target || L.NP >= st.npTarget || (L.outs > 0 && L.outs % 3 === 0 && st.role !== 'LR' && st.role !== 'MR') : L.R >= MB.relRunsPull + (st.role === 'LR' ? 2 : 0); }
+      // 2026-12-17 (인생모드 M9 경로 검증): 9회 이후 1~3점 앞선 채 이닝을 시작하면, 던지던 구원투수가 아웃을 덜 채웠어도
+      //   쉴 수 있는 마무리로 바꾼다. 예전에는 8회 중간에 올라온 필승조·중간계투가 9회까지 남아 세이브를 가져가
+      //   마무리가 세이브 상황의 3/4 정도만 맡았다 (리그 최다 36세이브). 선발 완투 흐름은 그대로 둔다 [기본값]
+      if (!pull && atInningStart && inn >= 9 && st.role !== 'SP' && st.role !== 'CL') {
+        const lead = score[t] - score[1 - t], s = sides[t], c = s.pen && s.pen.CL;
+        if (lead >= 1 && lead <= 3 && c && !used[t].has(c.id) && (!s.can || s.can(c))) { pull = true; why = '9회 세이브 상황 — 마무리'; }
+      }
       if (!pull) return;
       const nx = pickReliever(t, inn);
       if (!nx) return;
@@ -379,16 +423,18 @@ const Modes = (function () {
       apply: () => { if (!v.done && half < 2 && outs < 3) applyCmds(half, 1 - half); },   // 73차: 감독 교체를 바로 반영 (교체 뒤 작전을 다시 고를 수 있게)
     };
     function* run() {
-      let walkoff = false;
+      let walkoff = false, called = false;
       const alertOnce = {};
       const alert = (key, txt) => { if (mine < 0 || alertOnce[key]) return; alertOnce[key] = 1; v.alert = txt; };
       for (inn = 1; ; inn++) {
         for (half = 0; half < 2; half++) {
-          if (half === 1 && inn >= 9 && score[1] > score[0]) break;
+          if (half === 1 && inn >= regInn && score[1] > score[0]) break;
+          if (RU.tb && inn >= RU.tb) { const o = order[half], n = o.length, k = idx[half]; base = [o[(k + n - 1) % n].p, o[(k + n - 2) % n].p, null]; }
           const off = half, def = 1 - half;
           fixDefense(def, inn); maybeChange(def, inn, true);
           outs = 0; let runs = 0;
-          base = [null, null, null]; let errInn = false;
+          if (!(RU.tb && inn >= RU.tb)) base = [null, null, null]; let errInn = false;
+          if (RU.tb && inn >= RU.tb) say(`승부치기 — 무사 1·2루에서 시작`, { kind: 'inn' });
           say(`${inn}회${half ? '말' : '초'} — ${sides[off].name || sides[off].tid} 공격 · 투수 ${nm(cur[def].p)}`, { kind: 'inn' });
           if (def === mine && inn >= 7 && Math.abs(score[0] - score[1]) <= 2) alert('close' + inn + half, `${inn}회${half ? '말' : '초'} 접전 수비 — 투수 교체할까?`);
           yield v;
@@ -396,17 +442,28 @@ const Modes = (function () {
             applyCmds(off, def);
             maybeChange(def, inn, false);
             const pst = cur[def], pl = pst.line;
+            // 어깨 (사용자 요청): 수비 팀 포수 어깨 → 도루 시도·성공, 외야수(좌·중·우 평균) 어깨 → 안타 때 한 베이스 더 가기. 50 기준 ±, 100당 [기본값 M9]
+            const armOf = sl => { const L0 = order[def].filter(x => sl.indexOf(x.slot) >= 0 && x.p && x.p.r); return L0.length ? L0.reduce((a, x) => a + ((x.p.r.arm || 50) - 50), 0) / L0.length / 100 : 0; };
+            const cP = order[def].find(x => x.slot === 'C'), cL = cP && cP.p && cP.p.r ? Math.max(-MB.cat.lim, Math.min(MB.cat.lim, ((cP.p.r.def || 50) - MB.cat.c0) / 100)) : 0;   // 포수 리드 (−0.3부터 +0.3)
+            const cArm = armOf(['C']), ofArm0 = armOf(['LF', 'CF', 'RF']), cArmK = Math.max(0.75, Math.min(1.2, 1 - cArm * MB.arm.sbS));
             if (def === mine && pl.NP >= 100) alert('np' + pst.p.id, `${nm(pst.p)} 투구 수 ${pl.NP}개`);
             if (off === mine && pst.p !== (v._lastOppP || null)) { if (v._lastOppP && handOf(pst.p, true) === 'L') alert('lhp' + pst.p.id, `상대 좌완 ${nm(pst.p)} 등판 — 대타?`); v._lastOppP = pst.p; }
+            const HD = v.hold && pst.p.id === 'ME' && (base[0] || base[1]) && MB.hold[v.hold] ? MB.hold[v.hold] : null, pme = pst.p.id === 'ME' ? 1 : undefined;   // 내가 던질 때 주자 묶기
+            if (HD && HD.po && base[0] && outs < 2 && R() < HD.po) {   // 견제사
+              const rp = pmap[off][base[0]], b0 = base.slice(); base[0] = null; outs++; pl.outs++;
+              say(`${nm(rp)} 견제사! (1루)`, { kind: 'po', run: rp.id, from: 1, b0, pm: pme }); yield v; if (outs >= 3) break;
+            }
+            let stlP = null;   // 159차 (사용자 요청): 도루는 투구 하나에 뛴다 — 그 공은 다음 타석의 첫 공 (타자는 보통 지켜본다 → 볼·스트라이크로 센다). 견제구는 투구가 아니라 세지 않는다
             // 도루 (AI 판단 또는 감독 작전)
             if ((base[0] && !base[1] && outs < 2) || (tac === 'steal' && base[1] && !base[2] && outs < 2)) {
               const from = base[0] && !base[1] ? 0 : 1, rp = pmap[off][base[from]], rr = rp && bRates(rp);
-              const tries = tac === "steal" ? true : tac !== "hitrun" && tac !== "bunt" && from === 0 && rr && rr.sbA > 0 && R() < rr.sbA / 600 * MB.sbK;
+              const tries = tac === "steal" ? true : tac !== "hitrun" && tac !== "bunt" && from === 0 && rr && rr.sbA > 0 && R() < rr.sbA / 600 * MB.sbK * Math.max(0.6, 1 - cArm * MB.arm.sbA) * (HD ? HD.att : 1);
               if (rr && tries) {
                 const rl = bat[off].get(base[from]); if (tac === 'steal') tac = null;
-                const okP = Math.min(0.95, rr.sbS * (from === 1 ? 0.85 : 1) * (tac === "guard" && def === mine ? 0.7 : 1));   // 주루 경계
-                if (R() < okP) { rl.SB++; base[from + 1] = base[from]; base[from] = null; say(`${nm(rp)} ${from + 2}루 도루 성공`, { kind: 'sb' }); }
-                else { rl.CS++; base[from] = null; outs++; pl.outs++; say(`${nm(rp)} 도루 실패 (아웃)`, { kind: 'cs' }); yield v; if (outs >= 3) break; }
+                const okP = Math.min(0.95, rr.sbS * cArmK * (from === 1 ? 0.85 : 1) * (tac === "guard" && def === mine ? 0.7 : 1) * (HD ? HD.ok : 1));   // 주루 경계 · 주자 묶기
+                const b0 = base.slice();
+                stlP = 1; if (R() < okP) { rl.SB++; base[from + 1] = base[from]; base[from] = null; say(`${nm(rp)} ${from + 2}루 도루 성공`, { kind: 'sb', run: rp.id, from: from + 1, b0, pm: pme }); if (rp.id === 'ME' || pme) yield v; }
+                else { rl.CS++; base[from] = null; outs++; pl.outs++; say(`${nm(rp)} 도루 실패 (아웃)`, { kind: 'cs', run: rp.id, from: from + 1, b0, pm: pme }); yield v; if (outs >= 3) break; }
               }
             }
             const spot = idx[off] % 9; maybePH(off, spot, inn, base);
@@ -415,18 +472,21 @@ const Modes = (function () {
             const bl = bat[off].get(bx.p.id);
             const men = (base[1] || base[2]) ? pr.men : 1;
             const TU = MB.tune, hf = sides[off] === home ? MB.homeAdv : -MB.homeAdv;   // 홈 어드밴티지 (홈 타자 +, 원정 −)
-            let bb = b.bb * pr.bb / P0.bb * TU.bb * pf.bb * (1 + hf), k = b.k * pr.k / P0.k * TU.k * pf.k * (1 - hf), hr = b.hr * pr.hr / P0.hr * TU.hr * pf.hr * (1 + hf) * (men > 1 ? 1 + (men - 1) * 0.5 : 1);
-            let babip = clamp(b.babip * pr.babip / P0.babip * defMul[def] * men * TU.babip * pf.babip, 0.18, 0.5);
+            const CX = 1 + MB.cat.amp * cL, pw = (x, y) => Math.pow(x / y, CX);   // 좋은 포수: 좋은 투수는 더 좋게, 나쁜 투수는 덜 무너지는 게 아니라 '투수 색깔이 더 진하게' (배합으로 장점을 살린다)
+            let bb = b.bb * pw(pr.bb, P0.bb) * TU.bb * pf.bb * (1 + hf) * (1 - MB.cat.fr * cL), k = b.k * pw(pr.k, P0.k) * TU.k * pf.k * (1 - hf) * (1 + MB.cat.fr * cL), hr = b.hr * pw(pr.hr, P0.hr) * TU.hr * pf.hr * (1 + hf) * (men > 1 ? 1 + (men - 1) * 0.5 : 1);
+            let babip = clamp(b.babip * pw(pr.babip, P0.babip) * defMul[def] * men * TU.babip * pf.babip, 0.18, 0.5);
+            if (HD) { bb *= HD.bb || 1; k *= HD.k || 1; babip = clamp(babip * (HD.babip || 1), 0.18, 0.5); }   // 주자에 신경 쓴 대가
             const T = tac; tac = null;
             if (T === 'hitrun') k *= 0.85;
             if (T === 'in') babip = Math.min(0.5, babip * 1.08);
-            const TM = MB.tacs[T]; if (TM) { bb *= TM.bb || 1; k *= TM.k || 1; hr *= TM.hr || 1; babip = clamp(babip * (TM.babip || 1), 0.18, 0.5); }   // 작전 카드 효과
+            const useHk = !!(PAH && (bx.p.id === 'ME' || pst.p.id === 'ME'));   // 인생모드 내 타석·내 등판: 공 단위 판정 (31-6)
+            const TM = useHk && PAH.noTM && PAH.noTM[T] ? null : MB.tacs[T]; if (TM) { bb *= TM.bb || 1; k *= TM.k || 1; hr *= TM.hr || 1; babip = clamp(babip * (TM.babip || 1), 0.18, 0.5); }   // 작전 카드 효과
             const over = pl.NP - pst.npTarget;   // 한계 투구 수를 넘겨 던지면 점점 맞는다 (+25구 약 15%, +50구 30%, 최대 60%)
             if (over > 0) { const f = Math.min(0.6, over / 50 * 0.3); bb *= 1 + f; hr *= 1 + f * 1.4; k *= 1 - f * 0.5; babip = clamp(babip * (1 + f * 0.25), 0.18, 0.5); }
             bl.PA++; pl.BF++;
             const prevLeader = score[0] > score[1] ? 0 : score[1] > score[0] ? 1 : -1;
-            let scored = 0, errPlay = false, kind = 'OUT', txt = '';
-            const scIds = [], before = base.slice(); let an = "";   // 애니메이션용: 홈인한 주자, 타석 전 주자, 타구 종류
+            let scored = 0, errPlay = false, kind = 'OUT', txt = '', FZ = null;
+            const scIds = [], before = base.slice(); let an = "", pitSeq = null;   // 애니메이션용: 홈인한 주자, 타석 전 주자, 타구 종류
             const score1 = (runner) => { if (!runner) return; scored++; scIds.push(runner); const rl = bat[off].get(runner); if (rl) rl.R++; };
             const who = nm(bx.p);
             if (T === 'ibb') {   // 고의사구
@@ -434,44 +494,57 @@ const Modes = (function () {
               if (base[0]) { if (base[1]) { if (base[2]) score1(base[2]); base[2] = base[1]; } base[1] = base[0]; }
               base[0] = bx.p.id; bl.RBI += scored; txt = `${who} 고의사구`; an = "IBB";
             } else if (T === 'bunt' && outs < 2 && (base[0] || base[1])) {   // 희생번트
-              bl.AB++; const ok = R() < 0.72 + (bx.p.r.con - 50) / 200;
+              bl.AB++; const ok = R() < 0.72 + (bx.p.r.con - 50) / 200 - (((pst.p.r && pst.p.r.def) > 20 ? pst.p.r.def : MB.fld.pC) - MB.fld.pC) / 400;   // 투수 수비가 좋으면 번트 처리도 좋다
               if (ok) { outs++; pl.outs++; if (base[2] && outs < 3 && R() < 0.5) { score1(base[2]); base[2] = null; } if (base[1] && !base[2]) { base[2] = base[1]; base[1] = null; } if (base[0] && !base[1]) { base[1] = base[0]; base[0] = null; } bl.AB--; txt = `${who} 희생번트 성공`; an = "BUNT"; }
               else { outs++; pl.outs++; const lead = base[1] ? 1 : 0; if (base[lead]) base[lead] = null; if (lead === 1 && base[0]) { base[1] = base[0]; base[0] = null; } base[0] = bx.p.id; txt = `${who} 번트 실패 — 선행 주자 아웃`; an = "BUNTF"; }
             } else {
-              let u = R();
-              if (u < bb) {
+              let u = R(); const hc = { R, b: bx.p, p: pst.p, bb, k, hr, babip, T, inn, outs, cL, cId: cP && cP.p ? cP.p.id : null, np: pl.NP || 0, npT: pst.npTarget || 100, stl: stlP || undefined }; let hk = useHk ? PAH(hc) : null;
+              while (hk && hk.wait) { v.pendPA = hk; yield v; hk = PAH(hc); }   // 인생모드 공마다 고르기: 타석 중간에 멈췄다가 이어 던진다
+              v.pendPA = null;
+              let C = hk ? hk.cat : u < bb ? 'BB' : (u -= bb) < k ? 'K' : (u -= k) < hr ? 'HR' : R() < babip ? 'H' : 'O';
+              if ((C === 'H' || C === 'O') && indF[def]) {   // 개인 수비: 담당 수비수가 안타를 지우거나(호수비) 아웃을 놓친다 — 평균이 유지되게 뒤집는다
+                FZ = fieldBall(def, bx.p, T);
+                if (C === 'H' && FZ.m < 1 && R() < 1 - FZ.m) { C = 'O'; FZ.sv = 1; }
+                else if (C === 'O' && FZ.m > 1 && R() < Math.min(1, (FZ.m - 1) * babip / Math.max(0.05, 1 - babip))) { C = 'H'; FZ.ms = 1; }
+              }
+              if (hk) pitSeq = hk.pit;
+              if (C === 'BB') {
                 bl.BB++; pl.BB++; kind = 'BB';
                 if (base[0]) { if (base[1]) { if (base[2]) score1(base[2]); base[2] = base[1]; } base[1] = base[0]; }
                 an = "BB"; base[0] = bx.p.id; bl.RBI += scored; txt = `${who} 볼넷${scored ? ' — 밀어내기 1점' : ''}`;
-              } else if ((u -= bb) < k) {
+              } else if (C === 'K') {
                 bl.AB++; bl.K++; pl.K++; pl.outs++; outs++; kind = "K"; an = "K"; txt = `${who} 삼진`;
-                if (T === 'hitrun' && base[0] && outs < 3) { const rp = pmap[off][base[0]], rr = bRates(rp), rl = bat[off].get(base[0]); if (R() < rr.sbS * 0.8) { rl.SB++; base[1] = base[0]; base[0] = null; txt += ` · ${nm(rp)} 2루 도루`; } else { rl.CS++; base[0] = null; outs++; pl.outs++; txt += ` · 주자도 아웃 (삼진 도루사)`; } }
-              } else if ((u -= k) < hr) {
+                if (T === 'hitrun' && base[0] && outs < 3) { const rp = pmap[off][base[0]], rr = bRates(rp), rl = bat[off].get(base[0]); if (R() < rr.sbS * 0.8 * cArmK) { rl.SB++; base[1] = base[0]; base[0] = null; txt += ` · ${nm(rp)} 2루 도루`; } else { rl.CS++; base[0] = null; outs++; pl.outs++; txt += ` · 주자도 아웃 (삼진 도루사)`; } }
+              } else if (C === 'HR') {
                 bl.AB++; bl.H++; bl.HR++; pl.H++; pl.HR++; kind = 'HR';
                 for (let i = 2; i >= 0; i--) { score1(base[i]); base[i] = null; }
                 score1(bx.p.id); an = "HR"; bl.RBI += scored; txt = `${who} ${scored === 4 ? '만루 홈런!' : '홈런!'} ${scored}점`;
-              } else if (R() < babip) {
+              } else if (C === 'H') {
                 bl.AB++; bl.H++; pl.H++; kind = 'H';
-                const spd = (bx.p.r.spd - 50) / 100 + (T === 'hitrun' ? 0.15 : 0);
-                if (R() < b.xbh) {
+                const spd = (bx.p.r.spd - 50) / 100 + (T === 'hitrun' ? 0.15 : 0), AK = MB.arm.of, OFk = FZ && (FZ.k === 'LF' || FZ.k === 'CF' || FZ.k === 'RF');
+                const ofArm = OFk && FZ.p ? ((FZ.p.r.arm || 50) - 50) / 100 : ofArm0;   // 공을 잡은 외야수 어깨
+                let xbh = b.xbh; if (FZ) { const F = MB.fld; if (!OFk) xbh = Math.abs(FZ.th) > 38 ? b.xbh * F.gDbl * 3 : 0; else xbh = Math.min(0.8, b.xbh * F.xbK * Math.exp(F.xbA * (FZ.d - 0.5)) * Math.exp(-F.xbB * ((FZ.p ? (FZ.p.r.spd || 50) : 55) - F.C.spd) / 50)); }   // 땅볼 안타는 단타 (선상만 2루타) · 외야 사이·느린 외야수면 장타
+                const rs = id => { const p = pmap[off][id]; return (((p && p.r && p.r.spd) || 50) - 50) / 100 + (T === 'hitrun' ? 0.15 : 0); };   // 뛰는 주자 자신의 발 (예전엔 타자 발을 썼다)
+                if (R() < xbh) {
                   if (R() < b.t3) { bl.T++; for (let i = 2; i >= 0; i--) { score1(base[i]); base[i] = null; } base[2] = bx.p.id; txt = `${who} 3루타!`; an = "3B"; }
-                  else { bl.D++; score1(base[2]); score1(base[1]); base[2] = base[1] = null; if (base[0]) { if (R() < 0.42 + spd * 0.3) score1(base[0]); else base[2] = base[0]; base[0] = null; } base[1] = bx.p.id; txt = `${who} 2루타!`; an = "2B"; }
+                  else { bl.D++; score1(base[2]); score1(base[1]); base[2] = base[1] = null; if (base[0]) { if (R() < 0.42 + rs(base[0]) * 0.3 - ofArm * AK[0]) score1(base[0]); else base[2] = base[0]; base[0] = null; } base[1] = bx.p.id; txt = `${who} 2루타!`; an = "2B"; }
                 } else {
                   score1(base[2]); base[2] = null;
-                  if (base[1]) { if (R() < 0.6 + spd * 0.2) score1(base[1]); else base[2] = base[1]; base[1] = null; }
-                  if (base[0]) { if (!base[2] && R() < 0.28 + spd * 0.2) base[2] = base[0]; else base[1] = base[0]; base[0] = null; }
+                  if (base[1]) { if (R() < 0.6 + rs(base[1]) * 0.2 - ofArm * AK[1]) score1(base[1]); else base[2] = base[1]; base[1] = null; }
+                  if (base[0]) { if (!base[2] && R() < 0.28 + rs(base[0]) * 0.2 - ofArm * AK[2]) base[2] = base[0]; else base[1] = base[0]; base[0] = null; }
                   base[0] = bx.p.id; txt = `${who} 안타`; an = "1B";
                 }
                 bl.RBI += scored; if (scored) txt += ` ${scored}점`;
               } else {
                 bl.AB++;
-                if (R() < errP[def]) {
+                const eP = FZ && FZ.p ? clamp(MB.err.base * (1 + (60 - (FZ.p.r.def || 50)) / MB.err.k) * (FZ.ty === 'G' ? 1.5 : 0.6), 0.003, 0.1) : errP[def];   // 실책: 공을 잡은 선수 수비 (땅볼이 더 잦다)
+                if (R() < eP) {
                   kind = 'E'; E[def]++;
                   score1(base[2]); base[2] = base[1]; base[1] = base[0]; base[0] = bx.p.id;
                   pl.UE = (pl.UE || 0) + scored; errInn = true; errPlay = true; an = "E"; txt = `${who} 실책으로 출루${scored ? ` ${scored}점` : ''}`;
                 } else {
                   // 73차: 뜬공·땅볼을 먼저 가르고, 땅볼이면 1루 주자가 있을 때 병살 · 야수 선택 · 타자만 아웃(밀린 주자는 다 한 베이스씩)
-                  const fly = R() < 0.45, spdB = ((bx.p.r.spd || 50) - 50) / 150;
+                  const fly = FZ ? FZ.ty !== 'G' : R() < 0.45, spdB = ((bx.p.r.spd || 50) - 50) / 150;
                   if (!fly && T !== "hitrun" && outs < 2 && base[0] && R() < MB.dpGO * (TM && TM.dp || 1) * (1 - spdB)) {
                     base[0] = null; outs += 2; pl.outs += 2; txt = `${who} 병살타`; an = "DP";
                     if (outs < 3) { if (base[2]) { score1(base[2]); base[2] = null; } if (base[1]) { base[2] = base[1]; base[1] = null; } }
@@ -483,10 +556,11 @@ const Modes = (function () {
                         if (base[2] && T !== 'in' && R() < 0.38) { score1(base[2]); base[2] = null; bl.RBI += 1; txt = `${who} 희생플라이 1점`; an = "SF"; }
                         if (base[1] && !base[2] && R() < 0.3) { base[2] = base[1]; base[1] = null; }
                       }
-                    } else if (outs < 3 && base[0] && T !== "hitrun" && R() < MB.fcGO) {   // 야수 선택: 1루 주자가 2루에서 포스 아웃, 타자는 1루
+                    } else if (outs < 3 && base[0] && T !== "hitrun" && R() < (base[1] ? MB.fcGO2 : MB.fcGO)) {   // 야수 선택: 선행 주자 포스 아웃, 타자는 1루. 157차: 1·2루·만루처럼 포스가 여럿이면 타자만 잡고 주자를 다 보내 주는 일은 드물다 [기본값 M9]
                       const r2 = base[1], r3 = base[2];
+                      if (r2 && r3 && R() < MB.fcH) { base[2] = r2; base[1] = base[0]; base[0] = bx.p.id; txt = `${who} 땅볼 — 3루 주자 홈에서 포스 아웃 (타자 1루)`; an = "FC"; } else {
                       if (r2) { if (r3) { score1(r3); bl.RBI += 1; } base[2] = r2; base[1] = null; }   // 밀린 주자는 한 베이스씩
-                      base[0] = bx.p.id; txt = `${who} 땅볼 — 1루 주자 2루에서 아웃 (타자 1루)${scored ? ' 1점' : ''}`; an = "FC";
+                      base[0] = bx.p.id; txt = `${who} 땅볼 — 1루 주자 2루에서 아웃 (타자 1루)${scored ? ' 1점' : ''}`; an = "FC"; }
                     } else {
                       an = "GO"; txt = `${who} 땅볼 아웃`;
                       if (outs < 3) {
@@ -500,18 +574,22 @@ const Modes = (function () {
                 }
               }
             }
-            const npa = Math.max(1, Math.round(pitchesFor(kind, R) * (TM && TM.np || 1)));   // 이 타석 투구 수 (관전 하이라이트에서 공 하나하나 보여 줄 때도 쓴다)
+            const npa = pitSeq ? pitSeq.length : Math.max(1, Math.round(pitchesFor(kind, R) * (TM && TM.np || 1))) + (stlP && kind !== "IBB" ? 1 : 0);   // 이 타석 투구 수 (관전 하이라이트에서 공 하나하나 보여 줄 때도 쓴다)
             pl.NP = (pl.NP || 0) + npa;
             if (scored) { score[off] += scored; runs += scored; pl.R += scored; if (errInn && !errPlay) pl.UE = (pl.UE || 0) + scored; leadCheck(prevLeader); }
-            say(txt, { kind: kind === 'HR' ? 'hr' : scored ? 'run' : kind === 'K' ? 'k' : 'pa', t: off, pa: { a: an, before, after: base.slice(), b: bx.p.id, sc: scIds, outs, np: npa } });   // pa: 관전 애니메이션용
-            if (scored && half === 1 && inn >= 9 && score[1] > score[0]) { walkoff = true; say('끝내기!', { kind: 'end' }); yield v; break; }
+            if (FZ && FZ.k === 'P' && an === 'GO') txt = `${who} 투수 앞 땅볼 아웃`;
+            if (FZ && FZ.sv && FZ.p && ['GO', 'FO', 'SF', 'DP', 'FC'].indexOf(an) >= 0) txt += ` — ${FKO[FZ.k]} ${nm(FZ.p)} 호수비!`;   // 안타가 될 공을 잡았다
+            const fz = FZ ? { th: Math.round(FZ.th), ty: FZ.ty, k: FZ.k, f: FZ.p ? FZ.p.id : null, sv: FZ.sv || 0, ms: FZ.ms || 0 } : undefined;
+            say(txt, { kind: kind === 'HR' ? 'hr' : scored ? 'run' : kind === 'K' ? 'k' : 'pa', t: off, pa: { a: an, before, after: base.slice(), b: bx.p.id, p: pst.p.id, sc: scIds, outs, np: npa, pit: pitSeq || undefined, fz } });   // pa: 관전 애니메이션용
+            if (scored && half === 1 && inn >= regInn && score[1] > score[0]) { walkoff = true; say('끝내기!', { kind: 'end' }); yield v; break; }
             yield v;
           }
           line[off].push(runs);
           if (walkoff) break;
+          if (RU.mercy && (half === 1 || score[1] > score[0]) && RU.mercy.some(([a, d]) => inn >= a && inn < regInn && Math.abs(score[0] - score[1]) >= d)) { called = true; say(`콜드게임 — ${inn}회 ${Math.abs(score[0] - score[1])}점 차`, { kind: 'end' }); break; }
         }
-        if (walkoff) break;
-        if (inn >= 9 && score[0] !== score[1]) break;
+        if (walkoff || called) break;
+        if (inn >= regInn && score[0] !== score[1]) break;
         if (inn >= maxInn) break;
       }
       cur[0].exitLead = score[0] - score[1]; cur[1].exitLead = score[1] - score[0];
@@ -532,8 +610,10 @@ const Modes = (function () {
       }
       const box = {
         id, a: away.tid, h: home.tid, sc: score.slice(), ln: line, inn: Math.max(line[0].length, line[1].length), win: winner < 0 ? null : sides[winner].tid,
-        b: {}, p: {}, e: E.slice(), notes: notes.length ? notes : undefined, post: opt.post || undefined,
+        b: {}, p: {}, e: E.slice(), notes: notes.length ? notes : undefined, post: opt.post || undefined, called: called || undefined,
       };
+      // 인생모드 내 선수('ME')가 나온 타석만 남긴다 [타자, 투수, 결과, 투구 수, 이닝, 타석 전 아웃] — 공 하나하나 연출·핫/콜드존 기록용 (31-6·31-7). 다른 모드는 없다
+      const mp = log.filter(e => e.pa && (e.pa.b === 'ME' || e.pa.p === 'ME')).map(e => e.pa.pit ? [e.pa.b, e.pa.p, e.pa.a, e.pa.np || 1, e.inn, e.pa.pit] : [e.pa.b, e.pa.p, e.pa.a, e.pa.np || 1, e.inn]); if (mp.length) box.mp = mp;
       sides.forEach((s, t) => {
         box.b[s.tid] = spots[t].flatMap((ids, i) => ids.map(id => { const L = bat[t].get(id); return [id, L.pos, L.PA, L.AB, L.H, L.D, L.T, L.HR, L.BB, L.K, L.R, L.RBI, L.SB, L.CS, L.sub === 'PH' ? (L.field ? 'PHF' : 'PH') : L.sub === 'PR' ? 'PR' : L.sub || '', i]; }));
         box.p[s.tid] = pit[t].map(x => [x.p.id, x.line.outs, x.line.BF, x.line.H, x.line.R, x.line.BB, x.line.K, x.line.HR, dec[t].get(x) || '', x.start ? 1 : 0, x.line.R - (x.line.UE || 0), x.line.NP || 0]);   // [10] 자책 · [11] 투구 수
@@ -604,7 +684,19 @@ const Modes = (function () {
     const hb = R(), bats = hb < 0.03 ? "S" : hb < 0.38 ? "L" : "R", throws = role === "P" ? (R() < 0.28 ? "L" : "R") : (pos === "1B" && R() < 0.2 ? "L" : "R");   // 투타 (좌우 상성용)
     return { id, name, pos, role, r, foreign: !!o.foreign, num: R.int(1, 99), bats, throws };
   }
-  function makeRosters(seed) {
+  // 178·179차: 모든 모드 — 첫 로스터의 이름만 KBO 실제 선수로 (능력치·자리는 그대로). 첫 로스터 id = '구단:번호', 나중에 들어온 신인은 건드리지 않는다
+  function kboNames(players) {
+    for (const td of DATA.teams) {
+      const pool = (DATA.kboRosters[td.id] || []).concat(DATA.kboMore[td.id] || []).map(s => s.split(' ')), F = DATA.kboForeign[td.id]; let fp = 1;
+      ROSTER.forEach(([pos], i) => {
+        const p = players[td.id + ':' + i]; if (!p) return;
+        if (p.foreign) { p.name = isPitcher(p) ? F[fp++] || p.name : F[0]; return; }
+        for (const w of pos === 'DH' ? ['DH', '1B', 'OF'] : [simPos(pos)]) { const j = pool.findIndex(x => x[1] === w); if (j >= 0) { p.name = pool.splice(j, 1)[0][0]; return; } }
+      });
+    }
+    return players;
+  }
+  function makeRosters(seed, old) {   // old: 179차 전 가상 이름 그대로 (하던 인생모드 저장을 바꿀 때만 쓴다)
     const R = makeRng(hash('rosters|' + seed));
     const BAL = S.BAL, players = {}, teams = [];
     const usedF = new Set();   // 외국인 이름 (리그 안에서 한 번씩)
@@ -630,6 +722,7 @@ const Modes = (function () {
       });
       teams.push(t);
     }
+    if (!old) kboNames(players);
     return { teams, players };
   }
 
@@ -721,15 +814,16 @@ const Modes = (function () {
   const WD = ['일', '월', '화', '수', '목', '금', '토'];
   const dateCache = {};
   function schedPlan() { const per = MB.league.games / (MB.league.teams - 1), plan = []; for (let left = per; left > 0;) { const k = left === 4 ? 2 : left >= 3 ? 3 : left; plan.push(k); left -= k; } return plan; }   // 16 → 3·3·3·3·2·2
-  function gameDate(year, day) {
-    const key = year | 0;
+  function gameDate(year, day, brk) {   // brk: 183차 인생모드 — 후반기 첫 시리즈(화~목) 뒤 금~월 나흘을 올스타 휴식기로 비운다
+    const yr = year | 0, key = brk ? yr + 'b' : yr;
     if (!dateCache[key]) {
-      const list = [], rounds = MB.league.teams - 1, at = dt => ({ y: key, m: dt.getUTCMonth() + 1, d: dt.getUTCDate(), w: WD[dt.getUTCDay()] });
-      const week = new Date(Date.UTC(key, 2, 28)); while (week.getUTCDay() !== 2) week.setUTCDate(week.getUTCDate() + 1);   // 첫 화요일
+      const list = [], rounds = MB.league.teams - 1, half = schedPlan().reduce((a, n) => a + n, 0) * rounds / 2, at = dt => ({ y: yr, m: dt.getUTCMonth() + 1, d: dt.getUTCDate(), w: WD[dt.getUTCDay()] });
+      const week = new Date(Date.UTC(yr, 2, 28)); while (week.getUTCDay() !== 2) week.setUTCDate(week.getUTCDate() + 1);   // 첫 화요일
       const OFF = { 3: [0, 3], 2: [0, 2, 4] };   // 화요일부터 며칠 뒤에 시리즈가 시작하나
       let lenNow = null, slot = 0;
       for (const len of schedPlan()) for (let r = 0; r < rounds; r++) {
         if (len !== lenNow) { if (lenNow !== null && slot) { week.setUTCDate(week.getUTCDate() + 7); } lenNow = len; slot = 0; }   // 시리즈 길이가 바뀌면 다음 주 화요일부터
+        if (brk && slot && list.length === Math.floor(half) + 3) { week.setUTCDate(week.getUTCDate() + 7); slot = 0; }
         const s = new Date(week); s.setUTCDate(s.getUTCDate() + OFF[len][slot]);
         for (let g = 0; g < len; g++) { const dt = new Date(s); dt.setUTCDate(dt.getUTCDate() + g); list.push(at(dt)); }
         if (++slot >= OFF[len].length) { slot = 0; week.setUTCDate(week.getUTCDate() + 7); }
@@ -793,7 +887,7 @@ const Modes = (function () {
   }
   function lgPlayer(lg, id) { return lg.players[id] || lg.cards[id] || (lg.gone && lg.gone[id]) || (id && id[0] === 'o' && id[1] === ':' && lg.on && lg.on.ser ? oppPlayers(lg.on.ser.snap)[id.slice(2)] : undefined); }   // o: = 온라인 상대 유저 구단 선수 (시리즈 중에만)
   // 내 구단 선수 풀: 보관함 카드 + 보관함으로 못 채운 라인업 자리의 생성 선수(모든 능력치 65)
-  function myPool(lg) { return lg.teams.find(t => t.id === lg.my).roster.map(id => lg.players[id]).filter(p => p && !inFarm(lg, p.id)).concat(Object.values(lg.cards).filter(p => !inFarm(lg, p.id))); }   // 2군 선수는 1군 경기에 못 나온다
+  function myPool(lg) { return (lg.teams.find(t => t.id === lg.my) || { roster: [] }).roster.map(id => lg.players[id]).filter(p => p && !inFarm(lg, p.id)).concat(Object.values(lg.cards).filter(p => !inFarm(lg, p.id))); }   // 2군 선수는 1군 경기에 못 나온다
   // 라인업 자리 수: 야수 9(지명타자 포함) · 선발 5 · 불펜 5 · 마무리 1 (보관함에는 불펜 6·마무리 2까지 두고 그중에서 고른다)
   const bpN = () => 5;   // 라인업 불펜 자리 수 (리그·온라인·보관함 같음)
   const MY_NEED = { C: 1, '1B': 1, '2B': 1, '3B': 1, SS: 1, LF: 1, CF: 1, RF: 1, DH: 1, SP: 5, RP: 6, CL: 1 };   // RP는 bpN(lg)로 바뀐다
@@ -910,7 +1004,7 @@ const Modes = (function () {
     const out = ch.join('');
     return out === name ? name + '' : out;
   }
-  // 70차: 내 구단 기본 선수 — 원래 그 구단 선수 중 포지션마다 한 명 (야수 9 · 선발 5 · 불펜 5 · 마무리 1), 이름만 조금 바꾼다
+  // 70차: 내 구단 기본 선수 — 원래 그 구단 선수 중 포지션마다 한 명 (야수 9 · 선발 5 · 불펜 5 · 마무리 1) (179차: 이름은 그대로)
   function ownPlayers(lg) {
     const t = lg.teams.find(x => x.id === lg.my), all = Object.keys(lg.players).filter(id => id.indexOf(lg.my + ':') === 0).map(id => lg.players[id]);
     const used = new Set(), own = [];
@@ -922,7 +1016,7 @@ const Modes = (function () {
     for (let i = 0; i < 5; i++) take(q => q.pos === 'SP', 'SP');
     const cl = take(q => q.pos === 'RP', 'RP'); if (cl) { cl.pos = 'CL'; cl.closer = true; }
     for (let i = 0; i < 5; i++) if (!take(q => q.pos === 'RP', 'RP')) { const x = take(q => q.pos === 'SP', 'RP'); if (x) x.pos = 'RP'; }
-    for (const p of own) { if (!p.ren) { p.name = renameKo(p.name, lg.seed + '|' + p.id); p.ren = 1; } p.own = true; if (p.age == null) p.age = aiAge0(p.id); }
+    for (const p of own) { p.own = true; if (p.age == null) p.age = aiAge0(p.id); }
     lg.own = own.map(p => p.id);
     if (t) t.roster = lg.own.slice();
     return lg.own;
@@ -1531,6 +1625,7 @@ const Modes = (function () {
     if (!aw) return [];
     const out = [];
     if (aw.mvp && aw.mvp.id === id) out.push('MVP');
+    if (aw.roy && aw.roy.id === id) out.push('신인왕');
     if (aw.poy && aw.poy.id === id) out.push('올해의 투수상');
     for (const k in aw.titles) if (aw.titles[k] && aw.titles[k].id === id) out.push(k);
     for (const k in aw.gg) if ((aw.gg[k] || []).some(e => e && e.id === id)) out.push('골든글러브');
@@ -1573,7 +1668,7 @@ const Modes = (function () {
   function capTop(p) { const o = dispOvr(p.r, p.pos); return o > MB.cap.knee ? lowerTo(p, Math.round(MB.cap.knee + (o - MB.cap.knee) * MB.cap.keep)) : p; }
   function capAll(lg) { if (lg.capV === 1) return 0; const gen = new Set(DATA.teams.map(t => t.id)); for (const id in lg.players) { const p = lg.players[id]; if (p && p.r && gen.has(id.split(":")[0])) capTop(p); }   /* 원래 구단에서 만든 선수만 (온라인 리그전의 유저 구단 선수는 그대로) */ for (const t of lg.teams) if (!t.user && t.id !== lg.my) lg.lineups[t.id] = autoLineup(t.roster.map(id => lg.players[id]).filter(Boolean)); lg.capV = 1; return 1; }
   const aiAge0 = id => 21 + hash(id) % 15;
-  function aiSeason(lg) {
+  function aiSeason(lg, fill) {   // fill(구단, 은퇴 선수) → 대신 들어올 선수 id (182차 인생모드 퓨처스 승격) · 없으면 신인 생성
     const R = makeRng(hash(`${lg.seed}|ai|${lg.season}`)), BAL = S.BAL, out = [];
     const boost = !lg.aiV, keyUp = (lg.aiV || 0) < 2;   // 예전 리그: 한 번 능력치 올림 (2단계: 제구·멘탈·선구)
     for (const t of lg.teams) {
@@ -1594,12 +1689,14 @@ const Modes = (function () {
         rateCache.delete(p);   // 능력치가 바뀌었으니 경기용 비율 다시 계산
         const retire = p.age >= MB.ai.hardAge || (p.age >= MB.ai.retireAge && R() < (p.age - MB.ai.retireAge + 1) * 0.3) || (p.age >= 33 && dispOvr(p.r, p.pos) < 52);
         if (!retire) return;
+        const fid = fill ? fill(t, p) : null; if (fid && lg.players[fid]) { t.roster[i] = fid; out.push({ id, rid: fid, t: t.id, name: p.name, age: p.age, ovr: dispOvr(p.r, p.pos), rookie: lg.players[fid].name, up: 1 }); return; }
         const [pos, kind] = ROSTER[i] || [p.pos, 's'];
         const base = (kind === 's' ? BAL.starterBase + sB : kind === 'b' ? BAL.benchBase + sB : kind === 'x' ? BAL.spCandBase + sP : kind === 'r' ? BAL.rpExtraBase + sP : pos === 'SP' ? 47.5 + sP : 50 + sP) + MB.ai.boost + MB.ai.rookie;
-        const nid = `${t.id}:${i}:s${lg.season}`, np = capTop(aiKeyBoost(genPlayer(R, nid, pos, base, {})));
+        let nid = `${t.id}:${i}:s${lg.season}`; while (lg.players[nid]) nid += 'x';   // 180차: 인생모드는 입단 때 시즌 번호가 1로 돌아가 번호가 겹칠 수 있었다 (먼저 있던 선수가 사라지던 오류)
+        const np = capTop(aiKeyBoost(genPlayer(R, nid, pos, base, {})));
         np.age = 20 + Math.floor(R() * 4); np.rookie = lg.year + 1;
         lg.players[nid] = np; t.roster[i] = nid;   // 은퇴 선수 객체는 기록 조회용으로 남긴다
-        out.push({ t: t.id, name: p.name, age: p.age, ovr: dispOvr(p.r, p.pos), rookie: np.name });
+        out.push({ id, rid: nid, t: t.id, name: p.name, age: p.age, ovr: dispOvr(p.r, p.pos), rookie: np.name });
       });
       lg.lineups[t.id] = autoLineup(t.roster.map(id => lg.players[id]));
     }
@@ -1621,7 +1718,7 @@ const Modes = (function () {
         const retire = p.age >= MB.ai.hardAge || (p.age >= MB.ai.retireAge && R() < (p.age - MB.ai.retireAge + 1) * 0.3) || (p.age >= 33 && dispOvr(p.r, p.pos) < 52);
         if (!retire) return id;
         ch = true; ownRetired(lg, p, false);   // 71차: 신인으로 채우지 않는다 (원래 구단 선수는 처음 시작용) · 은퇴 선수 명단(영구결번 후보)에는 올린다
-        out.push({ t: lg.my, name: p.name, age: p.age, ovr: dispOvr(p.r, p.pos), own: true });
+        out.push({ id, t: lg.my, name: p.name, age: p.age, ovr: dispOvr(p.r, p.pos), own: true });
         return null;
       }).filter(Boolean);
       if (t) t.roster = lg.own.slice();
@@ -1686,6 +1783,15 @@ const Modes = (function () {
   const FUT_POS = ['C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF', 'DH', 'C', '2B', 'SS', 'CF', '1B', 'SP', 'SP', 'SP', 'SP', 'SP', 'RP', 'RP', 'RP', 'RP', 'RP', 'RP'];
   const FUT_C = new Map();   // 퓨처스 생성 선수 (저장 안 함 — 리그·시즌·구단으로 늘 같게 만든다)
   function futRoster(lg, tid) {
+    const ft = lg.life && lg.teams.find(t => t.id === tid);
+    if (ft && ft.fr) {   // 182차: 인생모드는 저장된 진짜 퓨처스 선수. 주전 9명 → 벤치 → 선발 → 구원 순서
+      const Z = ft.fr.map(id => lg.players[id]).filter(Boolean), ck = lg.seed + '|fr|' + tid, c0 = FUT_C.get(ck);
+      if (c0 && c0.s === lg.season && c0.Z.length === Z.length && Z.every((p, i) => c0.Z[i] === p && c0.il[i] === !!p.il)) return c0.L;
+      const H = Z.filter(p => !p.il), A = H.filter(isBatter).length >= 9 && H.some(p => p.pos === 'SP') && H.filter(p => p.pos === 'RP').length >= 2 ? H : Z, o = new Map(A.map(p => [p, dispOvr(p.r, p.pos)])), srt = (a, b) => o.get(b) - o.get(a) || (a.id < b.id ? -1 : 1), B = A.filter(isBatter).sort(srt), st = [];
+      for (const s of BAT_POS) { const c = B.find(p => st.indexOf(p) < 0 && p.pos === s); if (c) st.push(c); }
+      const L = st.concat(B.filter(p => st.indexOf(p) < 0), A.filter(p => p.pos === 'SP').sort(srt), A.filter(p => p.pos === 'RP').sort(srt));
+      L.pow = L.length ? L.reduce((a, p) => a + S.ovrAt(p.r, simPos(p.pos)), 0) / L.length : 45; const cl = L.find(p => p.pos === 'RP'); L.cl = cl && cl.id; FUT_C.set(ck, { s: lg.season, Z, il: Z.map(p => !!p.il), L }); return L;
+    }
     const k = `${lg.seed}|${lg.season}|${tid}`; let T = FUT_C.get(k); if (T) return T;
     const R = makeRng(hash('fut|' + k)), base = MB.fut.base + R() * 4 - 2;
     T = FUT_POS.map((pos, i) => { const p = genPlayer(R, `F:${tid}:${i}`, pos, base, { star: R.chance(0.05) }); p.age = 19 + hash(p.id + k) % 7; p.fut = true; if (pos === 'RP' && i === FUT_POS.length - 1) p.closer = true; return p; });
@@ -1723,7 +1829,7 @@ const Modes = (function () {
     for (const [a, h] of cur.sched[d] || []) {
       if (a === lg.my || h === lg.my) {
         const box = playGame(`F${cur.season}-D${d + 1}-${a}-${h}`, cur.sseed, futSide(lg, a, d), futSide(lg, h, d));
-        addStand(F.stand, box);
+        addStand(F.stand, box); if (box.mp) F.mp = [d, box.id, box.mp]; else if (F.mp) delete F.mp;   // 인생모드: 퓨처스 경기의 내 타석 (핫/콜드존 기록용)
         for (const t in box.p) for (const row of box.p[t]) F.use[row[0]] = d;
         const mb = { b: { [lg.my]: (box.b[lg.my] || []).filter(r => keep.has(r[0])) }, p: { [lg.my]: (box.p[lg.my] || []).filter(r => keep.has(r[0])) } };
         addBox(F.stats, mb); futNews(lg, mb, d);
@@ -1926,13 +2032,15 @@ const Modes = (function () {
     const poy = best(qP.length ? qP.concat(pits.filter(e => (e.pit.SV || 0) >= 30 * played / 144)) : pits, e => e.war + ['다승왕', '평균자책점왕', '탈삼진왕', '세이브왕'].filter(k => titles[k] === e).length * 0.6);
     // 저장용으로 가볍게 (수상자 기록만)
     const slim = e => e ? { id: e.id, name: e.name, team: e.team, pos: e.pos, me: e.me || undefined, war: Math.round(e.war * 10) / 10, bat: e.bat, pit: e.pit, def: e.def } : null;
-    out.awards = { mvp: slim(mvp), roy: null, poy: slim(poy), titles: Object.fromEntries(Object.entries(titles).map(([k, e]) => [k, slim(e)])), gg: Object.fromEntries(Object.entries(gg).map(([k, l]) => [k, l.map(slim)])) };
+    // 180차 (사용자 요청): 신인왕 — 인생모드 리그에서만 (o.rook: 신인왕 자격). 100타석 또는 30이닝 이상 중 WAR이 가장 높은 선수
+    const roy = o.rook ? best(entries.filter(e => o.rook(e.id) && ((e.bat && e.bat.PA >= 100) || (e.pit && e.pit.outs >= 90))), e => e.war) : null;
+    out.awards = { mvp: slim(mvp), roy: slim(roy), poy: slim(poy), titles: Object.fromEntries(Object.entries(titles).map(([k, e]) => [k, slim(e)])), gg: Object.fromEntries(Object.entries(gg).map(([k, l]) => [k, l.map(slim)])) };
     return out;
   }
   function leagueSummary(lg, final) {
     const cur = lg.cur, stand = leagueStandings(lg), me = stand.find(s => s.id === lg.my);
     const mine = new Set(myPool(lg).map(p => p.id).concat(Object.keys(lg.cards), Object.keys(lg.gone || {}), Object.keys(lg.players).filter(id => id.indexOf(lg.my + ':') === 0)));
-    return seasonSummary({ stats: cur.stats, stand, games: MB.league.games, played: me.w + me.l + me.t, year: cur.year, seed: lg.seed + ':' + cur.season, playerOf: id => lgPlayer(lg, id), mine, final });
+    return seasonSummary({ stats: cur.stats, stand, games: MB.league.games, played: me.w + me.l + me.t, year: cur.year, seed: lg.seed + ':' + cur.season, playerOf: id => lgPlayer(lg, id), mine, final, rook: lg.life ? id => { if (lg.rkUsed && lg.rkUsed[id]) return false; const p = lg.players[id], y = id === 'ME' ? lg.rkMe : p && !p.foreign && p.rookie; return !!y && (lg.rkUsed ? cur.year - y >= 0 && cur.year - y < 5 : y === cur.year); } : null });
   }
 
   // ================================================================
@@ -2401,14 +2509,14 @@ const Modes = (function () {
     REG_MAX, regMax, regLeft, regSet, regSame, regSameSet, luIds, olApply, olSeat, olUids, olRefresh,
     SLG, slT0, slSeasonOf, slNextSeason, slDoneCount, slTime, slStarted, slSched, slNew, slAdvance, slNext, slTeamOf, slSummary, slPostNext, slWatchGame,
     onDayKey, onAgeSeries, onRetire, onAgeReset, actLeft, restOf, onSeasonKey, onSeasonLast, onSeasonLen, onSeasonPrev, onSeasonName, onMonthSeasons, onInit, onRoll, onSnap, onBot, onClean, onFreeLeft, onCanStart, onStart, onGameObj, onPlayGame, onPlaySeries, onDelta, onRow, onPStats, OPP,
-    MB, capOf, BAT_POS, VAULT_POS, POS_KO, MONTHS, simPos, natural, dispOvr, ovrOf, effR, offPenalty,
+    MB, lowerTo, capOf, BAT_POS, VAULT_POS, POS_KO, MONTHS, simPos, natural, dispOvr, ovrOf, effR, offPenalty,
     primeOf, cardFromCareer, ensureFillers, vaultCheck, vaultAdd, vaultRemove, cardPlayer, isBatter, isPitcher,
     ageCards, resetLives, retireCard, retireOwn, retireNum, legendLine, farmMove, inFarm, farmOn, futStandings, futRoster, seasonReport, leagueOffseason, hofInduct, cardLimited: limited, hofTotals, aiSeason, mgrGoal, mgrDone, clubInit, playF, MILE, startAgeOf, primeAgeOf, livesLeft, usesOf, cardUsable,
-    playGame, createGame, handOf, watchDay, watchPost, playPostGame, postNext, postSkipOthers, myHurt, isHurt, isCloser, nextSp, canReorderRot, autoLineup, myAutoLineup, autoBench, BN_N, clearMyLineup, fillEmpty, hasEmpty, bpN, condOf, tiredDrop, nowDay, benchPitchers, fitsSlot, myLineupFit, checkLineup, makeRosters,
+    playGame, createGame, setPAHook, handOf, watchDay, watchPost, playPostGame, postNext, postSkipOthers, myHurt, isHurt, isCloser, nextSp, canReorderRot, autoLineup, myAutoLineup, autoBench, BN_N, clearMyLineup, fillEmpty, hasEmpty, bpN, condOf, tiredDrop, nowDay, benchPitchers, fitsSlot, myLineupFit, checkLineup, makeRosters,
     gameDate, dateTxt, postDate,
     newLeague, signCards, activateCard, onNoAge, onDropCard, freshCards, canSign, inPre, preNext, startPreview, renameKo, ownPlayers, myPool, lgPlayer, playLeagueDay, playLeagueDays, seriesLeft, nextOpp, playLeagueMonth, playLeagueAll, leagueStandings, leaguePostInit, playLeagueSeries, playLeaguePostAll, nextLeagueSeason, monthOf, seriesWins, leaders,
     seasonSummary, leagueSummary, awardsOf, USER_CLUBS,
-    _t: { hash, makeRng, standList, addBox, emptyStat },
+    _t: { hash, makeRng, standList, addBox, emptyStat, startLeagueSeason, slotPlayer, genPlayer, makeRosters, kboNames },   // 인생모드(life.js)도 쓴다
   };
 })();
 if (typeof module !== 'undefined') module.exports = Modes;

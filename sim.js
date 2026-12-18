@@ -253,9 +253,9 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
   function velo(v) {
     const d = clamp(dispRaw(v), 20, 99);   // disp()와 같은 눈금 (반올림 전). 67차: 완만해진 화면 눈금 기준
     // 65차: 구간별 — 70=150, 80=160, 90=165, 99=170 (40=135, 20=127)
-    const P = [[20, 127], [40, 135], [70, 150], [80, 160], [90, 165], [99, 170]];
+    const P = [[20, 125], [40, 132], [55, 139], [65, 143], [73, 146], [80, 149], [88, 153], [95, 157], [99, 160]];   // 154차 (사용자 요청): KBO 투수 중간값(73)이 146km · 99가 160km. 예전 70=150 · 80=160 · 90=165 · 99=170은 KBO 투수 27%가 160km 이상이었다 [기본값 M9]
     for (let i = 1; i < P.length; i++) if (d <= P[i][0]) { const [a, x] = P[i - 1], [b, y] = P[i]; return Math.round(x + (y - x) * (d - a) / (b - a)); }
-    return 170;
+    return 160;
   }
 
   function baseRuns(H, TB, HR, BB, outs) {
@@ -507,7 +507,7 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
       const t = { id: td.id, name: td.name, color: td.color, act: [], adj: 0, win2026: td.win };
       const sB = (td.bat - 100) * 0.8 * BAL.rosterSpread, sP = (td.pit - 100) * 0.5 * BAL.rosterSpread;   // 76차: 구단 간 선수단 차이를 줄여 후반 쏠림 완화
       // 실제 선수 명단: 슬롯 포지션에 맞는 선수를 순서대로 배치 (명단 앞쪽 = 주전 슬롯 우선)
-      const real = (DATA.realRosters && DATA.realRosters[td.id] || []).map(s => { const [name, pos, by, star] = s.split(' '); return { name, pos, age: st.year - +by, star: star === 'S' }; }).filter(x => x.age <= 41);
+      const real = (DATA.kboRosters[td.id] || []).concat(DATA.kboMore[td.id] || []).map(s => { const [name, pos, by, star] = s.split(" "); return { name, pos, age: by ? st.year - +by : null, star: star === "S" }; }).filter(x => x.age == null || x.age <= 44), fNames = (DATA.kboForeign[td.id] || []).slice();   // 179차: KBO 실제 이름
       // 외국인 타자 자리는 간판(S) 국내 타자의 포지션을 피한다
       const fOpts = [1, 3, 5, 6, 8];
       const fPick = R.pick(fOpts);
@@ -530,7 +530,8 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
         let age = foreign ? R.int(26, 33) : Math.round(clamp(28 + R.gauss() * 4, 20, 38));
         const rp = foreign ? null : takeReal(pos, kind);
         const o = { base, foreign, age };
-        if (rp) { o.name = rp.name; o.age = Math.max(19, rp.age); o.starP = rp.star ? 1 : 0; }   // 간판(S)만 스타 → 리그 전체 스타 비율이 생성 리그(8%)와 비슷하게
+        if (foreign) o.name = pos === "SP" ? fNames[spCount] : fNames[0];
+        if (rp) { o.name = rp.name; if (rp.age != null) { o.age = Math.max(19, rp.age); o.starP = rp.star ? 1 : 0; } }   // 간판(S)만 스타 → 리그 전체 스타 비율이 생성 리그(8%)와 비슷하게
         t.act.push(genOther(st, t.id, pos, o).id);
       });
       st.lg.teams.push(t);

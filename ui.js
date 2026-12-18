@@ -798,6 +798,7 @@
         ${sv && !sv.done ? contCard(sv) : ''}
         <button class="btn ${sv && !sv.done ? '' : 'go'} block" data-act="new">커리어모드 시작</button>
         ${window.ModesUI ? '<button class="btn block" data-act="x-go" data-v="x-online">🏆 온라인 랭킹전</button>' : ''}
+        ${window.Life ? '<button class="btn block" data-act="l-go">🌱 인생모드 <span class="chip red">베타</span></button>' : ''}
         <button class="btn block" data-act="page" data-v="lineup">🧤 골든글러브 라인업</button>
         ${window.ModesUI ? '<button class="btn block" data-act="x-go" data-v="x-vault">🗂️ 선수 보관함</button>' : ''}
         ${App.admin ? `<button class="btn block small ghost" data-act="admin">${App.dev ? '<span class="admin-on">관리자 모드 ON</span> · 끄기' : '관리자 모드 들어가기'}</button>` : ''}
@@ -2282,6 +2283,7 @@
     else if (App.view === 'patch') html = viewPatch();
     else if (App.view === 'lineup') html = viewLineup();
     else if (/^x-/.test(App.view) && window.ModesUI) html = ModesUI.view(App.view);   // 확장 모드 (modes-ui.js)
+    else if (/^l-/.test(App.view) && window.Life) html = Life.view(App.view);   // 인생모드 (life.js)
     else { App.view = 'home'; html = viewHome(); }
     $app.innerHTML = html;
     if (/^x-/.test(App.view) && window.ModesUI) ModesUI.after();
@@ -2294,6 +2296,7 @@
     const troOpen = App.troView && App.troView === App.view && $modal.querySelector('.tro-overlay');
     if (App.troView && App.troView !== App.view) App.troView = null;
     if (App.view !== 'main' && !troOpen) $modal.innerHTML = '';
+    if (/^l-/.test(App.view) && window.Life) Life.after();   // 인생모드: 시상 애니메이션은 모달을 지운 뒤에 띄운다
     if (App.view === 'home' && App.noticePop) noticeModal();   // 51차: 홈이 다시 그려져도 공지 팝업 유지
     if (!troOpen && (App.view === 'post' || App.view === 'result' || App.view === 'intl')) maybeTrophy();
     if (App.view === 'retire' && App.st && App.st.final && App.st.final.hof && App.st.final.hof.in && !App.st._hofSeen) showHof();
