@@ -447,7 +447,7 @@
       ico: ['....W.....', '....WW....', 'W...WW....', 'WWWWWWWWW.', 'WWWWWWWWWW', 'W...WW....', '....WW....', '....W.....', '..........', '..........'] },
     { id: 'roy', name: '신인왕', desc: '신인왕을 받는다', tone: 'gold', chk: st => (st.car.aw.ROY || 0) >= 1,
       ico: ['...GG.GG..', '..GGG.GGG.', '..GGGNGGG.', '....N.....', '....N.....', '....N.....', '..NNNNNN..', '..NNNNNN..', '...NNNN...', '..........'] },
-    { id: 'underdog', name: '흙수저 신화', desc: '평범 등급으로 시작해 명예의 전당에 오른다', tone: 'orange', chk: st => st.me.tier === '평범' && !!(st.final.hof && st.final.hof.in),
+    { id: 'underdog', name: '흙수저 신화', desc: '유망 등급으로 시작해 명예의 전당에 오른다', tone: 'orange', chk: st => (st.me.tier === '유망' || st.me.tier === '평범') && !!(st.final.hof && st.final.hof.in),
       ico: ['....Y.....', '...YY.....', '...YYY....', '..YYOY.Y..', '..YOOYYY..', '.YOOOOYY..', '.YOORROY..', '.YOORROY..', '..YOOOY...', '...YYY....'] },
     // ---- 2차 추가분 ----
     { id: 'unanimous', name: '만장일치', desc: '명예의 전당 헌액 기준을 7개 이상 채우고 헌액된다', tone: 'gold', chk: st => !!(st.final.hof && st.final.hof.in && (st.final.hof.why || []).length >= 7),
