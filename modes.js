@@ -293,19 +293,29 @@ const Modes = (function () {
       say(`${{ PH: '대타', PR: '대주자', DEF: '대수비' }[kind]} ${nm(p)} (${nm(out)} 대신)`, { kind: 'sub', t });
       return sp;
     }
-    function maybePH(t, i, inn, base) {
-      if (t === mine && !ctl.auto) return;
-      if (!bench[t].length || inn < SB.phInn) return;
+    // 빌드 101 (인생모드): 직접 플레이할 때 선발로 나온 내 선수를 빼려 하면 먼저 묻는다 — v.pull을 내놓고 멈췄다가, 거부(ans 'no')면 그대로 둔다. ctl.ask가 꺼져 있으면(다른 모드·스킵) 예전과 같다
+    let keepMe = false, phF = null;
+    const stMe = i => spots[mine] && spots[mine][i] && spots[mine][i][0] === 'ME' && order[mine][i].p.id === 'ME';
+    function* askPull(o) { if (!ctl.ask) return true; v.pull = Object.assign({ ans: null }, o); yield v; const ok = v.pull.ans !== 'no'; v.pull = null; return ok; }
+    function* maybePH(t, i, inn, base) {
+      const me = t === mine && stMe(i); if (me && keepMe) return;
+      const best = me && phF ? phF : phPick(t, i, inn, base); phF = null; if (!best) return;
+      if (me && !(yield* askPull({ kind: 'ph', nx: best.name }))) { keepMe = true; return; }
+      subIn(t, i, best, 'PH');
+    }
+    function phPick(t, i, inn, base) {
+      if (t === mine && !ctl.auto) return null;
+      if (!bench[t].length || inn < SB.phInn) return null;
       const diff = score[t] - score[1 - t];
-      if (diff > 0 || diff < -SB.phGap) return;
-      if (!(base[0] || base[1] || base[2]) && inn < 9) return;
+      if (diff > 0 || diff < -SB.phGap) return null;
+      if (!(base[0] || base[1] || base[2]) && inn < 9) return null;
       let best = null, bv = offV(order[t][i].p) * SB.phK;
       const slot = order[t][i].slot;
       const canField = c => slot === 'DH' || natural(c, slot) || bench[t].some(d => d !== c && natural(d, slot));
       for (const c of bench[t]) { if (!canField(c)) continue; const v = offV(c); if (v > bv) { best = c; bv = v; } }
-      if (best) subIn(t, i, best, 'PH');
+      return best;
     }
-    function fixDefense(t, inn) {
+    function* fixDefense(t, inn) {
       let ch = false;
       for (let i = 0; i < 9; i++) {
         const x = order[t][i]; if (!x.ph) continue;
@@ -318,6 +328,7 @@ const Modes = (function () {
       if ((t !== mine || ctl.auto) && inn >= SB.defInn && lead >= 1 && lead <= 3) for (let i = 0; i < 9; i++) {
         const x = order[t][i]; if (x.slot === 'DH') continue;
         const d = bench[t].filter(c => natural(c, x.slot) && c.r.def >= x.p.r.def + SB.defGap).sort((a, b) => b.r.def - a.r.def)[0];
+        if (d && t === mine && stMe(i)) { if (keepMe) continue; if (!(yield* askPull({ kind: 'def', nx: d.name }))) { keepMe = true; continue; } }
         if (d) { subIn(t, i, d, 'DEF'); ch = true; }
       }
       if (ch) refreshDef(t);
@@ -376,9 +387,10 @@ const Modes = (function () {
       if (!c && s.sub) { const p = s.sub('MR', used[t]); if (p) { c = { p, role: 'MR' }; notes.push({ t: s.tid, txt: `${p.name} 투입 (가용 구원 없음)` }); } }
       return c;
     }
-    function maybeChange(t, inn, atInningStart) {
-      if (t === mine && !ctl.auto) return;
-      const st = cur[t], L = st.line;
+    function pullWhy(t, inn, atInningStart) {
+      if (t === mine && !ctl.auto) return null;
+      const st = cur[t], L = st.line, cap = !!(RU.npMax && L.NP >= RU.npMax - 4);
+      if (st.keepInn === inn && !cap) return null;   // 이번 이닝은 교체를 거부했다
       let pull = false, why = '';
       if (RU.npMax && L.NP >= RU.npMax - 4) { pull = true; why = `${L.NP}구 (제한 ${RU.npMax})`; }
       else if (st.role === 'SP') { pull = L.NP >= st.npTarget || (L.R >= MB.spPullRuns && L.outs >= 6); why = L.NP >= st.npTarget ? `${L.NP}구` : `${L.R}실점`; }
@@ -390,9 +402,13 @@ const Modes = (function () {
         const lead = score[t] - score[1 - t], s = sides[t], c = s.pen && s.pen.CL;
         if (lead >= 1 && lead <= 3 && c && !used[t].has(c.id) && (!s.can || s.can(c))) { pull = true; why = '9회 세이브 상황 — 마무리'; }
       }
-      if (!pull) return;
-      const nx = pickReliever(t, inn);
+      return pull ? { why, cap } : null;
+    }
+    function* maybeChange(t, inn, atInningStart) {
+      const pw = pullWhy(t, inn, atInningStart); if (!pw) return;
+      const st = cur[t], why = pw.why, nx = pickReliever(t, inn);
       if (!nx) return;
+      if (t === mine && st.p.id === 'ME' && st.role === 'SP' && !(yield* askPull({ kind: 'pit', why, cap: pw.cap, nx: nx.p.name, again: st.keep || 0 })) && !pw.cap) { st.keep = (st.keep || 0) + 1; st.keepInn = inn; return; }
       st.exitLead = score[t] - score[1 - t];
       enter(t, nx.p, nx.role, inn, why);
     }
@@ -420,6 +436,12 @@ const Modes = (function () {
       score, line, E, log, sides, mine, ctl, order, bench, cur, bat, pit, idx, used,
       H: t => [...bat[t].values()].reduce((a, L) => a + L.H, 0), BB: t => [...bat[t].values()].reduce((a, L) => a + L.BB, 0),
       batter: () => order[half] ? order[half][idx[half] % 9] : null, tac: () => tac, done: false, alert: null,
+      pull: null,
+      willPull: () => {   // 다음 걸음에 내 선수를 빼려 하는가 (작전을 묻기 전에 먼저 본다)
+        if (!ctl.ask || v.done || half > 1 || outs >= 3) return false;
+        if (half !== mine) { const c = cur[mine]; return !!(c && c.p.id === 'ME' && c.role === 'SP' && pullWhy(mine, inn, false) && pickReliever(mine, inn)); }
+        const i = idx[mine] % 9; if (!stMe(i) || keepMe) return false; phF = phPick(mine, i, inn, base); return !!phF;
+      },
       apply: () => { if (!v.done && half < 2 && outs < 3) applyCmds(half, 1 - half); },   // 73차: 감독 교체를 바로 반영 (교체 뒤 작전을 다시 고를 수 있게)
     };
     function* run() {
@@ -431,7 +453,7 @@ const Modes = (function () {
           if (half === 1 && inn >= regInn && score[1] > score[0]) break;
           if (RU.tb && inn >= RU.tb) { const o = order[half], n = o.length, k = idx[half]; base = [o[(k + n - 1) % n].p, o[(k + n - 2) % n].p, null]; }
           const off = half, def = 1 - half;
-          fixDefense(def, inn); maybeChange(def, inn, true);
+          phF = null; yield* fixDefense(def, inn); yield* maybeChange(def, inn, true);
           outs = 0; let runs = 0;
           if (!(RU.tb && inn >= RU.tb)) base = [null, null, null]; let errInn = false;
           if (RU.tb && inn >= RU.tb) say(`승부치기 — 무사 1·2루에서 시작`, { kind: 'inn' });
@@ -440,7 +462,7 @@ const Modes = (function () {
           yield v;
           while (outs < 3) {
             applyCmds(off, def);
-            maybeChange(def, inn, false);
+            yield* maybeChange(def, inn, false);
             const pst = cur[def], pl = pst.line;
             // 어깨 (사용자 요청): 수비 팀 포수 어깨 → 도루 시도·성공, 외야수(좌·중·우 평균) 어깨 → 안타 때 한 베이스 더 가기. 50 기준 ±, 100당 [기본값 M9]
             const armOf = sl => { const L0 = order[def].filter(x => sl.indexOf(x.slot) >= 0 && x.p && x.p.r); return L0.length ? L0.reduce((a, x) => a + ((x.p.r.arm || 50) - 50), 0) / L0.length / 100 : 0; };
@@ -466,7 +488,7 @@ const Modes = (function () {
                 else { rl.CS++; base[from] = null; outs++; pl.outs++; say(`${nm(rp)} 도루 실패 (아웃)`, { kind: 'cs', run: rp.id, from: from + 1, b0, pm: pme }); yield v; if (outs >= 3) break; }
               }
             }
-            const spot = idx[off] % 9; maybePH(off, spot, inn, base);
+            const spot = idx[off] % 9; yield* maybePH(off, spot, inn, base);
             const bx = order[off][spot]; idx[off]++;
             const b = bRates(bx.p), pr = pRates(pst.p), pf = platoon(bx.p, pst.p);
             const bl = bat[off].get(bx.p.id);
@@ -889,7 +911,7 @@ const Modes = (function () {
   }
   function lgPlayer(lg, id) { return lg.players[id] || lg.cards[id] || (lg.gone && lg.gone[id]) || (id && id[0] === 'o' && id[1] === ':' && lg.on && lg.on.ser ? oppPlayers(lg.on.ser.snap)[id.slice(2)] : undefined); }   // o: = 온라인 상대 유저 구단 선수 (시리즈 중에만)
   // 내 구단 선수 풀: 보관함 카드 + 보관함으로 못 채운 라인업 자리의 생성 선수(모든 능력치 65)
-  function myPool(lg) { return (lg.teams.find(t => t.id === lg.my) || { roster: [] }).roster.map(id => lg.players[id]).filter(p => p && !inFarm(lg, p.id)).concat(Object.values(lg.cards).filter(p => !inFarm(lg, p.id))); }   // 2군 선수는 1군 경기에 못 나온다
+  function myPool(lg) { return (lg.teams.find(t => t.id === lg.my) || { roster: [] }).roster.map(id => lg.players[id]).filter(p => p && !inFarm(lg, p.id)).concat(Object.values(lg.cards).filter(p => !inFarm(lg, p.id) && p.id !== lg.sit)); }   // 2군 선수는 1군 경기에 못 나온다
   // 라인업 자리 수: 야수 9(지명타자 포함) · 선발 5 · 불펜 5 · 마무리 1 (보관함에는 불펜 6·마무리 2까지 두고 그중에서 고른다)
   const bpN = () => 5;   // 라인업 불펜 자리 수 (리그·온라인·보관함 같음)
   const MY_NEED = { C: 1, '1B': 1, '2B': 1, '3B': 1, SS: 1, LF: 1, CF: 1, RF: 1, DH: 1, SP: 5, RP: 6, CL: 1 };   // RP는 bpN(lg)로 바뀐다

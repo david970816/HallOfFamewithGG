@@ -1313,7 +1313,8 @@
     const myT = st.me.team, mineU = st.me.univTeam, psSet = new Set((L.post && L.post.seeds) || []);
     const groups = cfg.two ? cfg.two.map(s => [s, L.standings.filter(x => x.sub === s)]) : [[null, L.standings]];
     const tie = L.standings.some(s => s.ties != null);   // 무승부를 세는 리그(인생모드·랭킹전)는 경기·승·무·패를 모두 보여 준다
-    return groups.map(([gname, list]) => `${gname ? `<h4 class="sub-h">${esc(gname)}</h4>` : ''}<table class="lg click"><tr><th>#</th><th>구단</th><th>경기</th><th>승</th>${tie ? '<th>무</th>' : ''}<th>패</th><th>승률</th><th></th></tr>${list.map((s, i) => `<tr class="${s.id === myT || s.id === mineU || s.id === 'F_' + myT ? 'me' : ''} ${App.lgTeam === s.id ? 'sel' : ''}" data-act="lgteam" data-v="${s.id}"><td>${gname ? i + 1 : s.rank}</td><td>${esc(s.name)} <span class="tiny muted">›</span></td><td>${s.wins + s.losses + (s.ties || 0)}</td><td>${s.wins}</td>${tie ? `<td>${s.ties || 0}</td>` : ''}<td>${s.losses}</td><td>${r3(s.pct)}</td><td>${psSet.has(s.id) ? '<span class="ps-tag">PS</span>' : ''}</td></tr>`).join('')}</table>`).join('');
+    const gb = (a, s) => { const g = a ? (a.wins - s.wins + s.losses - a.losses) / 2 : 0; return g ? g.toFixed(1) : '-'; };   // 경기차: 1위와의 차이 (나뉜 리그는 그 안의 1위)
+    return groups.map(([gname, list]) => `${gname ? `<h4 class="sub-h">${esc(gname)}</h4>` : ''}<table class="lg click"><tr><th>#</th><th>구단</th><th>경기</th><th>승</th>${tie ? '<th>무</th>' : ''}<th>패</th><th>승률</th><th style="white-space:nowrap">경기차</th><th></th></tr>${list.map((s, i) => `<tr class="${s.id === myT || s.id === mineU || s.id === 'F_' + myT ? 'me' : ''} ${App.lgTeam === s.id ? 'sel' : ''}" data-act="lgteam" data-v="${s.id}"><td>${gname ? i + 1 : s.rank}</td><td>${esc(s.name)} <span class="tiny muted">›</span></td><td>${s.wins + s.losses + (s.ties || 0)}</td><td>${s.wins}</td>${tie ? `<td>${s.ties || 0}</td>` : ''}<td>${s.losses}</td><td>${r3(s.pct)}</td><td>${gb(list[0], s)}</td><td>${psSet.has(s.id) ? '<span class="ps-tag">PS</span>' : ''}</td></tr>`).join('')}</table>`).join('');
   }
   function tabLeague(st) {
     const list = Sim.leagueList(st);
@@ -1378,7 +1379,7 @@
     let html = '';
     // 2026-12-18: 안타·타석도 칸에 넣는다. 칸이 많으면 글자를 줄여 한 줄에 (seven · eight)
     const batRow = (s, war, label) => `${label ? `<div class="tiny muted" style="margin:6px 0 4px">${label}</div>` : ''}<div class="statline ${war == null ? 'seven' : 'eight'}">${box(r3(Sim.AVG(s)), '타율')}${box(s.H || 0, '안타')}${box(s.HR, '홈런')}${box(s.RBI, '타점')}${box(s.SB || 0, '도루')}${box(r3(Sim.OPS(s)), 'OPS')}${box(s.PA, '타석')}${war == null ? '' : box(f1(war), 'WAR')}</div>`;
-    const pitRow = (s, war, label) => `${label ? `<div class="tiny muted" style="margin:6px 0 4px">${label}</div>` : ''}<div class="statline ${war == null ? 'six' : 'seven'}">${box(ip(s), '이닝')}${box(f2(Sim.ERA(s)), 'ERA')}${box((s.W || 0) + '-' + (s.L || 0), '승-패')}${box(s.HLD || 0, '홀드')}${box(s.SV || 0, '세이브')}${box(s.K || 0, '탈삼진')}${war == null ? '' : box(f1(war), 'WAR')}</div>`;
+    const pitRow = (s, war, label) => `${label ? `<div class="tiny muted" style="margin:6px 0 4px">${label}</div>` : ''}<div class="statline ${war == null ? 'six' : 'seven'}">${box(ip(s), '이닝')}${box(f2(Sim.ERA(s)), '평균자책점')}${box((s.W || 0) + '-' + (s.L || 0), '승-패')}${box(s.HLD || 0, '홀드')}${box(s.SV || 0, '세이브')}${box(s.K || 0, '탈삼진')}${war == null ? '' : box(f1(war), 'WAR')}</div>`;
     if (b && b.PA) html += batRow(b, isAm ? null : (res.warB != null ? res.warB : res.war), (p && p.outs) ? '타격' : '');
     if (b && b.PA && !isAm && App.st) { const h = App.st.hist.find(x => x.year === res.year && x.wrc != null); if (h) html += `<div class="tiny muted" style="margin-top:4px">wRC+ <b style="color:var(--ink)">${h.wrc}</b></div>`; }   // 2026-12-15 · 2026-12-18: 안타·타석은 칸으로 옮겼다
     if (p && p.outs) html += pitRow(p, isAm ? null : (res.warP != null ? res.warP : res.war), (b && b.PA) ? '투구' : '');
@@ -1407,7 +1408,7 @@
     let psTxt = '';
     if (res.post) {
       const champ = Sim.teamName(st, res.post.champion);
-      psTxt = ps ? `포스트시즌: <b>${esc(ps.result)}</b>${ps.bat && ps.bat.PA ? ` · ${ps.bat.PA}타석 ${r3(Sim.AVG(ps.bat))} ${ps.bat.HR}홈런` : ''}${ps.pit && ps.pit.outs ? ` · ${ip(ps.pit)}이닝 ERA ${f2(Sim.ERA(ps.pit))}` : ''}` : `${esc(res.post.champName || '한국시리즈')} 우승: ${esc(champ)}`;
+      psTxt = ps ? `포스트시즌: <b>${esc(ps.result)}</b>${ps.bat && ps.bat.PA ? ` · ${ps.bat.PA}타석 ${r3(Sim.AVG(ps.bat))} ${ps.bat.HR}홈런` : ''}${ps.pit && ps.pit.outs ? ` · ${ip(ps.pit)}이닝 평균자책점 ${f2(Sim.ERA(ps.pit))}` : ''}` : `${esc(res.post.champName || '한국시리즈')} 우승: ${esc(champ)}`;
     }
     const rv = res.rivalLine;
     return `
@@ -1590,7 +1591,7 @@
     const r = App.intlRes, n = App.intlShown, all = n >= r.games.length, me = App.st.me;
     const live = !all ? liveGame(r, n, App.intlInn || 0) : '';
     const games = r.games.slice(0, n).map((g, i) => `<div class="game ${i === n - 1 && !all ? 'new' : ''}"><span class="tiny muted">${esc(g.stage)}</span><span class="${g.win ? 'w' : ''}">대한민국 ${g.score[0]}</span><span class="muted">:</span><span class="${g.win ? '' : 'w'}">${g.score[1]} ${esc(g.opp)}</span></div><div class="tiny muted intl-me">${esc(me.name)}: ${esc(g.me)}${g.hl ? ` <b class="intl-hl ${/난타|침묵/.test(g.hl) ? 'bad' : ''}">${esc(g.hl)}</b>` : ''}</div>`).join('');
-    const tot = [r.bat ? Sim.fmtBatShort(r.bat).replace(/ OPS.*/, '') + ` (${r.bat.PA}타석)` : '', r.pit ? `${ip(r.pit)}이닝 ERA ${f2(Sim.ERA(r.pit))} ${r.pit.K}K` : ''].filter(Boolean).join(' / ');
+    const tot = [r.bat ? Sim.fmtBatShort(r.bat).replace(/ OPS.*/, '') + ` (${r.bat.PA}타석)` : '', r.pit ? `${ip(r.pit)}이닝 평균자책점 ${f2(Sim.ERA(r.pit))} ${r.pit.K}K` : ''].filter(Boolean).join(' / ');
     return `
       <div class="topbar"><span class="title">${r.year} ${esc(r.name)}</span><span class="spacer"></span>${all ? '' : '<button class="btn small" data-act="intl-skip">결과 바로 보기</button>'}</div>
       ${all ? `<div class="panel reveal champ-banner ${r.medal ? 'mine' : ''}"><div class="tiny muted">대한민국 국가대표</div><div class="champ-name">${esc(r.result)}</div>${r.closing ? `<div class="small" style="margin:2px 0 4px">${esc(r.closing)}</div>` : ''}${r.rank ? `<div class="small muted">최종 ${r.rank}위 · 참가 ${r.field}개국</div>` : ''}${r.awards && r.awards.length ? `<div class="stamps" style="justify-content:center">${r.awards.map(a => `<span class="stamp gold">${esc(a)}</span>`).join('')}</div>` : ''}${r.milGranted ? '<div class="small" style="color:var(--gold);font-weight:800">병역 혜택을 받았다!</div>' : r.exempt === false && /메달/.test(r.result) && me.milDone ? '' : ''}${tot ? `<div class="small muted" style="margin-top:6px">내 대회 성적: ${esc(tot)}</div>` : ''}</div>` : ''}
@@ -1644,7 +1645,7 @@
     const bat = f.bat, pit = f.pit;
     const lines = [];
     if (bat.PA) lines.push(`타격 ${bat.G}경기 ${r3(Sim.AVG(bat))} ${bat.H}안타 ${bat.HR}홈런 ${bat.RBI}타점 ${bat.SB}도루 · OPS ${r3(Sim.OPS(bat))}`);
-    if (pit.outs) lines.push(`투구 ${pit.G}경기 ${pit.W}승 ${pit.L}패 ${pit.SV}세이브 ${pit.HLD}홀드 · ${ip(pit)}이닝 ERA ${f2(Sim.ERA(pit))} ${pit.K}탈삼진`);
+    if (pit.outs) lines.push(`투구 ${pit.G}경기 ${pit.W}승 ${pit.L}패 ${pit.SV}세이브 ${pit.HLD}홀드 · ${ip(pit)}이닝 평균자책점 ${f2(Sim.ERA(pit))} ${pit.K}탈삼진`);
     const tierTxt = { '역대급': '역대급', '특급': '특급', '유망': '유망', '평범': '평범' }[f.tier];
     const grow = { early: '조숙형', std: '표준형', late: '만개형' }[f.growth];
     const aging = { iron: '철인형', long: '장수형', std: '표준형', early: '조기 쇠퇴형', meteor: '혜성형', flash: '반짝 각성형' }[f.aging];
@@ -2193,7 +2194,7 @@
     const isChamp = a => /(우승|금메달|은메달|동메달)$/.test(bare(a));
     const isPitAw = a => /(올해의 투수상|다승왕|평균자책점왕|세이브왕|탈삼진왕|투수 골든글러브|대회 탈삼진 1위)$/.test(bare(a));
     const isBatAw = a => !isPitAw(a) && /(타격왕|홈런왕|타점왕|도루왕|안타왕|골든글러브|대회 홈런 1위)$/.test(bare(a));
-    const awAll = mergeAw((d.aw || []).filter(awKeep)).filter(a => !isChamp(a));
+    const TRK = '특성 ', awAll = (d.traits || []).map(t => TRK + t).concat(mergeAw((d.aw || []).filter(awKeep)).filter(a => !isChamp(a)));   // 특성: 인생모드 카드만
     const mainPit = d.twMain === '투구';
     const awBat = three ? awAll.filter(a => isBatAw(a) || (!isPitAw(a) && !mainPit)) : awAll;
     const awPit = three ? awAll.filter(a => isPitAw(a) || (!isBatAw(a) && mainPit)) : [];
@@ -2240,13 +2241,13 @@
       let y = G + 180;
       c.fillStyle = '#1b2233';
       for (const r of rows || []) { line(r, y); y += lh; }
-      if (!rows || !rows.length) { c.font = '600 18px sans-serif'; c.fillText('1군 기록 없음', BX + 44, y); y += lh; }
+      if (!rows || !rows.length) { c.font = '600 18px sans-serif'; c.fillText(d.none || '1군 기록 없음', BX + 44, y); y += lh; }
       c.fillStyle = '#1b2233'; c.fillRect(BX + 40, y - 12, CW - 80, 2); y += 14;
       if (total) line(total, y, true);
       // 업적 칩: 넘치는 것은 다음 장으로 넘긴다
       const shown = chips.filter(k => k.y + 8 <= limit), rest = (awList || []).slice(shown.length);
       c.font = `800 ${afs}px sans-serif`; c.fillStyle = '#c4352b'; c.strokeStyle = '#c4352b'; c.lineWidth = 2;
-      for (const k of shown) { roundRect(c, k.x, k.y - Math.round(afs * 1.3), k.w, k.ch, 7); c.stroke(); c.fillText(k.a, k.x + k.pad, k.y); }
+      for (const k of shown) { c.fillStyle = c.strokeStyle = k.a.indexOf(TRK) === 0 ? '#1f3a68' : '#c4352b'; roundRect(c, k.x, k.y - Math.round(afs * 1.3), k.w, k.ch, 7); c.stroke(); c.fillText(k.a, k.x + k.pad, k.y); }
       c.fillStyle = '#858a96'; c.font = '600 16px sans-serif'; c.fillText(d.teams || '', BX + 40, G + CH - 36);
       return rest;
     };
@@ -2254,7 +2255,7 @@
     if (three) {
       more(G * 2 + CW, back(G * 2 + CW, false, d.rows, d.total, '타자 기록 (1군)', awBat));
       more(G * 3 + CW * 2, back(G * 3 + CW * 2, true, d.rowsP, d.totalP, '투수 기록 (1군)', awPit));
-    } else more(G * 2 + CW, back(G * 2 + CW, d.isP, d.rows, d.total, '연도별 기록 (1군)', awAll));
+    } else more(G * 2 + CW, back(G * 2 + CW, d.isP, d.rows, d.total, d.title || '연도별 기록 (1군)', awAll));
     return cv;
   }
   function cardImage(d) {
@@ -2532,7 +2533,7 @@
     return false;
   }
   // 확장 모드(modes-ui.js)가 쓰는 공용 도구
-  window.GG = { App, store, $modal, render, save, armed, drawAvatar, TEAMCOLOR, cardData, standingsHTML, recTable, teamRoster, awardsHTML, barsHTML, cardBg, lbFetch, sbAuth, LB_ON, LOCALHOST };   // lbFetch·LB_ON·LOCALHOST: 단장모드 온라인 서버용
+  window.GG = { App, store, $modal, render, save, armed, drawAvatar, TEAMCOLOR, cardData, standingsHTML, recTable, teamRoster, awardsHTML, barsHTML, cardBg, lbFetch, sbAuth, LB_ON, LOCALHOST, openCard, cardAw: a => sortAw(mergeAw(a.filter(awKeep))), cardTrophy: trophyList };   // lbFetch·LB_ON·LOCALHOST: 단장모드 온라인 서버용
   document.addEventListener('click', e => {
     const el = e.target.closest('[data-act]');
     if (!el) return;

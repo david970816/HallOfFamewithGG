@@ -430,6 +430,7 @@ table.stat tr.tot td { font-weight: 800; border-top: 2px solid var(--ink); }
 .statline.seven b { font-size: 15px; }
 .statline.eight { grid-template-columns: repeat(8, 1fr); gap: 3px; }   /* 2026-12-18: 칸이 많으면 글자를 줄여 한 줄에 */
 .statline.eight b { font-size: 13.5px; letter-spacing: -.3px; }
+.statline.six span { white-space: nowrap; letter-spacing: -.4px; font-size: 10px; }
 .statline.seven span, .statline.eight span { font-size: 9.5px; letter-spacing: -.3px; white-space: nowrap; }
 .statline.eight div { padding: 7px 1px; }
 .statline div { background: var(--paper2); border-radius: 10px; padding: 7px 2px; }
@@ -1617,3 +1618,5 @@ select.l-fmi { text-align: left; max-width: 200px; }
 .l-natk { border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font-size: 12.5px; } .l-natk.kr { border-color: var(--red); } .l-natk i { font-style: normal; display: block; margin-bottom: 2px; } .l-natk > div { display: flex; justify-content: space-between; gap: 6px; } .l-natk .w { font-weight: 800; } .l-natk .out { opacity: .55; } .l-natk .me span { color: var(--red); }
 .l-natd { margin-top: 8px; } .l-natg { display: grid; grid-template-columns: 74px 1fr 52px 1fr; gap: 4px; align-items: center; font-size: 12.5px; padding: 3px 4px; border-radius: 6px; } .l-natg.kr { background: rgba(196,53,43,.1); } .l-natg i { font-style: normal; font-size: 11.5px; color: var(--ink2); } .l-natg b { text-align: center; white-space: nowrap; } .l-natg span:first-of-type { text-align: right; } .l-natg .w { font-weight: 800; }
 .l-rpsc { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 10px; } .l-rpsc span { flex: 1; font-weight: 700; } .l-rpsc span:first-child { text-align: right; } .l-rpsc b { font-size: 32px; color: var(--mute); } .l-rpsc b.w { color: var(--red); } .l-rpsc i { font-style: normal; }
+/* 빌드 101: 교체 때 감독 창 */
+.l-pull-h { display: flex; gap: 10px; align-items: center; } .l-pull-h > span { font-size: 30px; } .l-pull-s { margin: 14px 0; font-size: 17px; font-weight: 700; line-height: 1.5; text-align: center; }

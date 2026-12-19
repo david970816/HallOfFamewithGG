@@ -233,8 +233,8 @@ const Fans = (() => {
     } else if (f.k === 'me') {
       const x = { EV: f.x };
       if (f.e === 'move') { if (b === f.from) P(b, 'meev_leave', x, ['meleave'], 'L', 3); else if (b === f.t) P(b, 'meev_join', x, ['mebig'], 'W', 3); else if (all) P(f.t, 'meev_join', x, ['mebig'], 'N', 1); return; }
-      if (b !== f.t) return; const bad = /down|inj|army/.test(f.e);
-      const k = { sign: 'meev_join', maw: 'meev_mile', debut: 'meev_debut', up: 'meev_up', down: 'meev_down', inj: 'meev_inj', army: 'meev_army', back: 'meev_back', as: 'meev_as', nat: 'meev_nat', mile: 'meev_mile' }[f.e]; if (!k) return;
+      if (b !== f.t) return; const bad = /down|inj|army|defy/.test(f.e);
+      const k = { sign: 'meev_join', maw: 'meev_mile', debut: 'meev_debut', up: 'meev_up', down: 'meev_down', defy: 'meev_defy', inj: 'meev_inj', army: 'meev_army', back: 'meev_back', as: 'meev_as', nat: 'meev_nat', mile: 'meev_mile' }[f.e]; if (!k) return;
       P(b, k, x, [bad ? 'mesad' : 'mebig'], bad ? 'L' : 'W', /up|down/.test(f.e) ? 1 : 2);
       const q = /mile|as|nat|maw/.test(f.e) && cm.say.find(s => E.dayDiff(s.d, f.d) > 150);   // 예전에 내 선수를 깎아내린 글을 다시 끌어온다
       if (q) { cm.say.splice(cm.say.indexOf(q), 1); P(b, 'pilgrim', { EV: f.x, QN: q.n, QT: q.t, QDT: `${q.d.slice(0, 4)}년 ${+q.d.slice(5, 7)}월` }, ['pilgrim'], 'W', 1); }
