@@ -1430,8 +1430,9 @@ const Modes = (function () {
     rollInjuries(lg, box, d);
     addBox(cur.stats, box); addStand(cur.stand, box); markUse(lg, box, d);
     if (a === lg.my || h === lg.my) { cur.myBox[id] = box; cur.myGames.push(id); }
-    addNews(lg, box, d, id);
+    addNews(lg, box, d, id); if (boxHook) boxHook(lg, box, d, null);
   }
+  let boxHook = null;   // 인생모드 팬 커뮤니티: 경기가 끝날 때마다 글감을 적는다 (life.js가 넣는다)
   // 소식: 경기 결과에서 뉴스거리 뽑기. 내 구단은 결과·연승연패·홈런·맹타·호투·부상 모두, 다른 구단은 큰 기록만 (멀티 홈런·4안타·완봉·두 자릿수 홈런 고비·긴 부상)
   const NEWS_MAX = 300;
   function addNews(lg, box, d, id) {
@@ -1574,11 +1575,12 @@ const Modes = (function () {
     if (!P.stats) P.stats = {};
     addBox(P.stats, box);
     if (n.mine) { cur.myBox[n.id] = box; cur.myGames.push(n.id); addNews(lg, box, n.dk, n.id); }
-    if (!seriesOver(r)) return;
+    if (!seriesOver(r)) { if (boxHook) boxHook(lg, box, n.dk, n); return; }
     const w = seriesWinner(r);
     r.winner = w;
     if (P.idx < P.rounds.length - 1) { P.idx++; P.rounds[P.idx].lo = w; }
     else { cur.champion = w; cur.phase = 'done'; finishLeagueSeason(lg); }
+    if (boxHook) boxHook(lg, box, n.dk, n);
   }
   function playPostGame(lg) {
     const n = postNext(lg); if (!n) return null;
@@ -2520,7 +2522,7 @@ const Modes = (function () {
     gameDate, dateTxt, postDate,
     newLeague, signCards, activateCard, onNoAge, onDropCard, freshCards, canSign, inPre, preNext, startPreview, renameKo, ownPlayers, myPool, lgPlayer, playLeagueDay, playLeagueDays, seriesLeft, nextOpp, playLeagueMonth, playLeagueAll, leagueStandings, leaguePostInit, playLeagueSeries, playLeaguePostAll, nextLeagueSeason, monthOf, seriesWins, leaders,
     seasonSummary, leagueSummary, awardsOf, USER_CLUBS,
-    _t: { aiAge0, capTop, hash, makeRng, standList, addBox, emptyStat, startLeagueSeason, slotPlayer, genPlayer, makeRosters, kboNames },   // 인생모드(life.js)도 쓴다
+    _t: { setBoxHook: f => { boxHook = f; }, aiAge0, capTop, hash, makeRng, standList, addBox, emptyStat, startLeagueSeason, slotPlayer, genPlayer, makeRosters, kboNames },   // 인생모드(life.js)도 쓴다
   };
 })();
 if (typeof module !== 'undefined') module.exports = Modes;

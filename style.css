@@ -1572,3 +1572,31 @@ select.l-fmi { text-align: left; max-width: 200px; }
 .l-going b { font-size: 18px; }
 .seg button.pick, .l-dirs button.pick { outline: 2px dashed var(--red); outline-offset: -2px; }
 .l-svc { border-left: 4px solid var(--green); }
+
+/* ===== 인생모드 팬 커뮤니티 ===== */
+.cm-go { margin-left: 8px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); border-radius: 16px; padding: 5px 12px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.cm-list { background: var(--paper); border-radius: 12px; padding: 0 10px; }
+.cm-row { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--ink); padding: 9px 2px; cursor: pointer; font: inherit; }
+.cm-row:last-child { border-bottom: 0; }
+.cm-t { display: block; font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
+.cm-t b { color: var(--red); font-size: 12px; font-weight: 700; }
+.cm-row.read .cm-t { color: var(--mute); }
+.cm-m { display: block; font-size: 11px; color: var(--mute); margin-top: 2px; }
+.cm-hot, .cm-b, .cm-op { font-style: normal; font-size: 10px; font-weight: 700; border-radius: 5px; padding: 1px 5px; margin-right: 5px; vertical-align: 1px; }
+.cm-hot { background: var(--red); color: var(--paper); }
+.cm-b { background: var(--paper2); color: var(--ink2); }
+.cm-op { background: var(--navy); color: var(--paper); margin: 0 0 0 5px; }
+.cm-post h2 { margin: 0 0 4px; font-size: 18px; line-height: 1.35; }
+.cm-x { margin: 14px 0; font-size: 15px; line-height: 1.65; overflow-wrap: anywhere; }
+.cm-up { text-align: center; }
+.cm-c { padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.cm-c:last-child { border-bottom: 0; }
+.cm-c.re { margin-left: 18px; padding-left: 10px; border-left: 2px solid var(--line); }
+.cm-n { display: flex; align-items: center; font-size: 12px; color: var(--ink2); }
+.cm-n span { margin-left: auto; font-size: 11px; color: var(--mute); }
+.cm-n .cm-hot { margin: 0 0 0 5px; }
+.cm-poll { margin: 0 0 14px; }
+.cm-poll > div { position: relative; display: flex; justify-content: space-between; gap: 8px; padding: 7px 10px; margin-top: 6px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; font-size: 13px; }
+.cm-poll i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--paper2); z-index: 0; }
+.cm-poll span, .cm-poll b { position: relative; z-index: 1; }
+.l-drlist { max-height: 38vh; min-height: 120px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; border: 1px solid var(--line); border-radius: 8px; padding: 0 8px; margin-top: 4px; }
