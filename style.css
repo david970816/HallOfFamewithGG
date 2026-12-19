@@ -1600,3 +1600,20 @@ select.l-fmi { text-align: left; max-width: 200px; }
 .cm-poll i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--paper2); z-index: 0; }
 .cm-poll span, .cm-poll b { position: relative; z-index: 1; }
 .l-drlist { max-height: 38vh; min-height: 120px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; border: 1px solid var(--line); border-radius: 8px; padding: 0 8px; margin-top: 4px; }
+/* 빌드 100: 가을야구 · 대표팀 현황, 경기 결과 창 */
+.l-nowc { border: 1px solid var(--line); display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; color: var(--ink); font: inherit; cursor: pointer; }
+.l-nowc > span:first-child { font-size: 20px; } .l-nowc > span:nth-child(2) { flex: 1; min-width: 0; } .l-nowc b { display: block; } .l-nowc i { font-style: normal; font-size: 12px; color: var(--ink2); } .l-nowc em { font-style: normal; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.l-psl { display: grid; gap: 10px; margin-top: 10px; }
+.l-psr { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--paper); }
+.l-psr.on { border-color: var(--red); } .l-psr.wait { opacity: .75; }
+.l-psh { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
+.l-pst { display: flex; align-items: center; gap: 6px; padding: 3px 0; font-weight: 700; } .l-pst.out { opacity: .5; } .l-pst i { font-style: normal; font-weight: 400; } .l-pst .me { color: var(--red); } .l-pst > b { min-width: 16px; text-align: right; }
+.l-psd { display: inline-flex; gap: 4px; } .l-psd i { width: 9px; height: 9px; border-radius: 50%; border: 1px solid var(--mute); } .l-psd i.on { background: var(--red); border-color: var(--red); }
+.l-psg { margin-top: 6px; border-top: 1px dashed var(--line); padding-top: 6px; display: grid; gap: 3px; font-size: 12.5px; }
+.l-psg > div { display: grid; grid-template-columns: 56px 40px 1fr 62px 1fr; gap: 4px; align-items: center; } .l-psg i { font-style: normal; color: var(--ink2); font-size: 11.5px; } .l-psg b { text-align: center; white-space: nowrap; } .l-psg span:first-of-type { text-align: right; } .l-psg .w { font-weight: 800; } .l-psg .nx { color: var(--ink2); } .l-psg .nx b { font-weight: 400; font-size: 11.5px; }
+.l-psch { text-align: center; } .l-psch b { font-size: 24px; }
+.l-natt { width: 100%; margin-bottom: 8px; } .l-natt td, .l-natt th { padding: 5px 4px; font-size: 12.5px; } .l-natt tr.up td:first-child { box-shadow: inset 3px 0 0 var(--green); font-weight: 800; }
+.l-natb { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 4px; } .l-natb > div { flex: 1 0 116px; display: flex; flex-direction: column; justify-content: space-around; gap: 8px; }
+.l-natk { border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font-size: 12.5px; } .l-natk.kr { border-color: var(--red); } .l-natk i { font-style: normal; display: block; margin-bottom: 2px; } .l-natk > div { display: flex; justify-content: space-between; gap: 6px; } .l-natk .w { font-weight: 800; } .l-natk .out { opacity: .55; } .l-natk .me span { color: var(--red); }
+.l-natd { margin-top: 8px; } .l-natg { display: grid; grid-template-columns: 74px 1fr 52px 1fr; gap: 4px; align-items: center; font-size: 12.5px; padding: 3px 4px; border-radius: 6px; } .l-natg.kr { background: rgba(196,53,43,.1); } .l-natg i { font-style: normal; font-size: 11.5px; color: var(--ink2); } .l-natg b { text-align: center; white-space: nowrap; } .l-natg span:first-of-type { text-align: right; } .l-natg .w { font-weight: 800; }
+.l-rpsc { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 10px; } .l-rpsc span { flex: 1; font-weight: 700; } .l-rpsc span:first-child { text-align: right; } .l-rpsc b { font-size: 32px; color: var(--mute); } .l-rpsc b.w { color: var(--red); } .l-rpsc i { font-style: normal; }
