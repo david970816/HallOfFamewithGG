@@ -1312,7 +1312,8 @@
   function standingsHTML(st, L, cfg) {
     const myT = st.me.team, mineU = st.me.univTeam, psSet = new Set((L.post && L.post.seeds) || []);
     const groups = cfg.two ? cfg.two.map(s => [s, L.standings.filter(x => x.sub === s)]) : [[null, L.standings]];
-    return groups.map(([gname, list]) => `${gname ? `<h4 class="sub-h">${esc(gname)}</h4>` : ''}<table class="lg click"><tr><th>#</th><th>구단</th><th>승</th><th>패</th><th>승률</th><th></th></tr>${list.map((s, i) => `<tr class="${s.id === myT || s.id === mineU || s.id === 'F_' + myT ? 'me' : ''} ${App.lgTeam === s.id ? 'sel' : ''}" data-act="lgteam" data-v="${s.id}"><td>${gname ? i + 1 : s.rank}</td><td>${esc(s.name)} <span class="tiny muted">›</span></td><td>${s.wins}</td><td>${s.losses}</td><td>${r3(s.pct)}</td><td>${psSet.has(s.id) ? '<span class="ps-tag">PS</span>' : ''}</td></tr>`).join('')}</table>`).join('');
+    const tie = L.standings.some(s => s.ties != null);   // 무승부를 세는 리그(인생모드·랭킹전)는 경기·승·무·패를 모두 보여 준다
+    return groups.map(([gname, list]) => `${gname ? `<h4 class="sub-h">${esc(gname)}</h4>` : ''}<table class="lg click"><tr><th>#</th><th>구단</th><th>경기</th><th>승</th>${tie ? '<th>무</th>' : ''}<th>패</th><th>승률</th><th></th></tr>${list.map((s, i) => `<tr class="${s.id === myT || s.id === mineU || s.id === 'F_' + myT ? 'me' : ''} ${App.lgTeam === s.id ? 'sel' : ''}" data-act="lgteam" data-v="${s.id}"><td>${gname ? i + 1 : s.rank}</td><td>${esc(s.name)} <span class="tiny muted">›</span></td><td>${s.wins + s.losses + (s.ties || 0)}</td><td>${s.wins}</td>${tie ? `<td>${s.ties || 0}</td>` : ''}<td>${s.losses}</td><td>${r3(s.pct)}</td><td>${psSet.has(s.id) ? '<span class="ps-tag">PS</span>' : ''}</td></tr>`).join('')}</table>`).join('');
   }
   function tabLeague(st) {
     const list = Sim.leagueList(st);
@@ -2519,10 +2520,15 @@
   }
 
   // 14차: 확인창(confirm) 대신 '한 번 더 누르기' — 앱 안 브라우저에서 확인창이 안 뜨는 경우가 있어서
+  // 2026-12-19 (사용자 요청): 누르면 빨간색만 되고 글자·크기는 그대로. '한 번 더 누르면 …' 안내는 화면 아래에 띄운다
+  function armTip(msg) { let t = document.getElementById('arm-tip'); if (!msg) { if (t) t.remove(); return; } if (!t) { t = document.createElement('div'); t.id = 'arm-tip'; document.body.appendChild(t); } t.textContent = msg; }
   function armed(key, el, msg) {
-    if (App._armed === key && Date.now() - App._armedAt < 4000) { App._armed = null; return true; }
+    if (App._armed === key && Date.now() - App._armedAt < 4000) { App._armed = null; armTip(); return true; }
+    document.querySelectorAll('.btn.armed, [data-act].armed').forEach(x => x.classList.remove('armed'));
     App._armed = key; App._armedAt = Date.now();
-    if (el) { el.dataset.orig = el.dataset.orig || el.textContent; el.textContent = msg; el.classList.add('armed'); setTimeout(() => { if (App._armed === key) { App._armed = null; el.textContent = el.dataset.orig; el.classList.remove('armed'); } }, 4000); }
+    const at = App._armedAt; armTip(msg);
+    if (el) el.classList.add('armed');
+    setTimeout(() => { if (App._armed === key && App._armedAt === at) { App._armed = null; if (el) el.classList.remove('armed'); armTip(); } }, 4000);
     return false;
   }
   // 확장 모드(modes-ui.js)가 쓰는 공용 도구

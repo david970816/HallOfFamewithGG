@@ -294,6 +294,7 @@ table.linescore th { font-size: 11px; color: var(--mute); }
 table.linescore .cur { background: rgba(196,53,43,.12); color: var(--ink); font-weight: 900; }
 .intl-hl { color: var(--gold); font-weight: 800; } .intl-hl.bad { color: var(--red); }
 .btn.armed { background: var(--red); color: #fff; box-shadow: none; }
+#arm-tip { position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 999; max-width: 88vw; width: max-content; padding: 9px 14px; border-radius: 12px; background: var(--ink); color: var(--paper); font-size: 13px; font-weight: 700; text-align: center; pointer-events: none; }
 
 /* 23차: 명예의 전당 */
 .face.hof { background: linear-gradient(135deg, #8a6a1c, #f5d76e 30%, #c99a2e 55%, #fff1b8 70%, #b8860b); background-size: 220% 220%; animation: hofShine 6s ease-in-out infinite; }
@@ -510,7 +511,7 @@ table.lg tr.me td { background: rgba(196,53,43,.1); font-weight: 800; }
 /* 후보 선택 */
 .cands { display: grid; gap: 10px; margin-top: 8px; }
 .cand { border: 2px solid var(--line); border-radius: 14px; padding: 10px 12px; background: var(--paper); text-align: left; width: 100%; }
-.cand.on { border-color: var(--red); box-shadow: 0 0 0 3px rgba(196,53,43,.15); }
+.cand.on { border-color: var(--red); }
 .cand .head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
 .cand .head b { font-size: 15px; }
 .mini-bars { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 14px; }
@@ -652,7 +653,7 @@ table.lg tr.me td { background: rgba(196,53,43,.1); font-weight: 800; }
 .x-emb button.on { box-shadow: inset 0 0 0 2px var(--red); background: var(--paper); }
 .x-colors { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
 .x-colors button { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--paper); box-shadow: 0 0 0 1px var(--line); }
-.x-colors button.on { box-shadow: 0 0 0 2.5px var(--ink); }
+.x-colors button.on { border-color: var(--ink); }
 .x-club { display: flex; align-items: center; gap: 12px; box-shadow: var(--shadow), inset 5px 0 0 var(--team); }
 .x-emb-big { font-size: 30px; }
 .x-club-rec { display: flex; flex-direction: column; align-items: flex-end; }
@@ -738,7 +739,7 @@ table.lg.x-box td:nth-child(2) { white-space: nowrap; }
 .x-mc.plain { background: transparent; padding: 2px; min-height: 0; }
 .x-mc.plain .x-mc-av { width: 40px; height: 40px; border-radius: 8px; }
 .x-mc.plain.sel { background: transparent; box-shadow: none; }
-.x-mc.plain.sel .x-mc-av, .x-mc.plain.sel .x-mc-empty { outline: 2px solid var(--red); outline-offset: 1px; }
+.x-mc.plain.sel .x-mc-av, .x-mc.plain.sel .x-mc-empty { outline: 2px solid var(--red); outline-offset: -2px; }
 .x-mc.plain .x-mc-empty { width: 40px; height: 40px; border-radius: 8px; background: var(--paper2); display: flex; align-items: center; justify-content: center; }
 .x-ls-sep { border-top: 1px solid var(--line, rgba(0,0,0,.12)); margin: 12px 0 8px; }
 .x-pen { display: grid; grid-template-columns: 3fr 1.1fr; gap: 8px; align-items: start; }
@@ -756,10 +757,10 @@ table.lg.x-box td:nth-child(2) { white-space: nowrap; }
 .x-lu-slot .lu-av { width: 34px; height: 34px; }
 .x-mc { background: transparent; padding: 2px; min-height: 0; }
 .x-mc.sel { background: transparent; box-shadow: none; }
-.x-mc.sel .x-mc-av, .x-mc.sel .x-mc-empty { outline: 2px solid var(--red); outline-offset: 1px; }
+.x-mc.sel .x-mc-av, .x-mc.sel .x-mc-empty { outline: 2px solid var(--red); outline-offset: -2px; }
 .x-mc .x-mc-empty { width: 30px; height: 30px; border-radius: 6px; background: var(--paper2); display: flex; align-items: center; justify-content: center; }
 .x-vgrid .x-card:not(.empty) { background: transparent; box-shadow: none; }
-.x-vgrid .x-card.sel:not(.empty) canvas { outline: 2px solid var(--red); outline-offset: 1px; }
+.x-vgrid .x-card.sel:not(.empty) canvas { outline: 2px solid var(--red); outline-offset: -2px; }
 .x-vgrid:not(.col) .x-card:not(.empty) { flex-direction: column; gap: 1px; min-height: 0; padding: 2px; text-align: center; }
 .x-vgrid:not(.col) .x-card:not(.empty) .x-card-t { align-items: center; width: 100%; }
 .x-vgrid:not(.col) .x-card:not(.empty) .x-card-ovr { flex-direction: row; gap: 3px; align-items: baseline; }
@@ -784,7 +785,7 @@ table.lg.x-box td:nth-child(2) { white-space: nowrap; }
 .x-lu .lu-ss { left: 32%; top: 45%; } .x-lu .lu-2b { left: 68%; top: 45%; }
 .x-lu .lu-3b, .x-lu .lu-1b { top: 64%; } .x-lu .lu-sp { top: 63%; }
 .x-lu .lu-c, .x-lu .x-lu-dh, .x-lu .x-lu-cl { top: 87%; }
-.x-mc.next .x-mc-av { outline: 3px solid #2563eb; outline-offset: 1px; }
+.x-mc.next .x-mc-av { outline: 3px solid #2563eb; outline-offset: -3px; }
 .x-mc.next .x-mc-lbl { color: #2563eb; }
 .x-pk-item.dis { opacity: .55; cursor: default; }
 /* 다음 선발: 그림은 그대로, 위에 글씨만 */
@@ -793,7 +794,7 @@ table.lg.x-box td:nth-child(2) { white-space: nowrap; }
 .x-mc.next::before { content: "▶ 다음 선발"; position: absolute; top: -14px; left: 50%; transform: translateX(-50%); font-size: 10px; font-weight: 800; color: #2563eb; white-space: nowrap; }
 /* 다음 선발(파란)·선택(빨간) 테두리가 위아래 글씨에 겹치지 않게 초상화 위아래 여백 */
 .x-mc .x-mc-av, .x-mc .x-mc-empty { margin: 5px 0 4px; }
-.x-mc.next .x-mc-av { outline-width: 2px; outline-offset: 2px; }
+.x-mc.next .x-mc-av { outline-width: 2px; outline-offset: -2px; }
 /* 진행 버튼 셋 (같은 모양) */
 .x-prog { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .x-prog-btn { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; }
@@ -1563,3 +1564,11 @@ select.l-fmi { text-align: left; max-width: 200px; }
 .l-kseg { margin: 10px 0 12px; }
 .l-kseg button { font-size: 16px; padding: 11px 4px; }
 .l-kseg button.on { background: var(--navy); color: #fff; }
+/* 빌드 98: 인생모드 — 메일 넘겨 보기 · 점수만 보기 · 두 번 눌러 선택 · 복무 */
+.l-artnav { justify-content: space-between; align-items: center; margin: 8px 0; gap: 8px; }
+.l-feed.cur { outline: 2px solid var(--green); outline-offset: -2px; }
+.l-sconly { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; cursor: pointer; }
+.l-going { text-align: center; padding: 34px 12px; line-height: 1.9; }
+.l-going b { font-size: 18px; }
+.seg button.pick, .l-dirs button.pick { outline: 2px dashed var(--red); outline-offset: -2px; }
+.l-svc { border-left: 4px solid var(--green); }

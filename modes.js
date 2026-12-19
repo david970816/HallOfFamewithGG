@@ -690,13 +690,15 @@ const Modes = (function () {
       const pool = (DATA.kboRosters[td.id] || []).concat(DATA.kboMore[td.id] || []).map(s => s.split(' ')), F = DATA.kboForeign[td.id]; let fp = 1;
       ROSTER.forEach(([pos], i) => {
         const p = players[td.id + ':' + i]; if (!p) return;
-        if (p.foreign) { p.name = isPitcher(p) ? F[fp++] || p.name : F[0]; return; }
-        for (const w of pos === 'DH' ? ['DH', '1B', 'OF'] : [simPos(pos)]) { const j = pool.findIndex(x => x[1] === w); if (j >= 0) { p.name = pool.splice(j, 1)[0][0]; return; } }
+        const born = DATA.kboBorn[td.id] || {};   // 2026-12-19: 실제 출생연도 (p.by) → 나이 = 리그 연도 − 출생연도
+        if (p.foreign) { const f = isPitcher(p) ? F[fp++] : F[0]; if (f) { p.name = f; if (born[f]) p.by = born[f]; } return; }
+        for (const w of pos === 'DH' ? ['DH', '1B', 'OF'] : [simPos(pos)]) { const j = pool.findIndex(x => x[1] === w); if (j >= 0) { const x = pool.splice(j, 1)[0], y = +x[2] || born[x[0]]; p.name = x[0]; if (y) p.by = y; return; } }
       });
     }
     return players;
   }
-  function makeRosters(seed, old) {   // old: 179차 전 가상 이름 그대로 (하던 인생모드 저장을 바꿀 때만 쓴다)
+  function makeRosters(seed, old, cap) {   // old: 179차 전 가상 이름 그대로 (하던 인생모드 저장을 바꿀 때만 쓴다) · cap: 최고 OVR 80 안팎 (온라인 랭킹전만)
+    const top = cap ? capTop : p => p;
     const R = makeRng(hash('rosters|' + seed));
     const BAL = S.BAL, players = {}, teams = [];
     const usedF = new Set();   // 외국인 이름 (리그 안에서 한 번씩)
@@ -717,7 +719,7 @@ const Modes = (function () {
         else base = 50 + sP;
         const rp = foreign ? null : take(pos);
         const id = td.id + ':' + i;
-        players[id] = capTop(aiKeyBoost(genPlayer(R, id, pos, base + MB.ai.boost, { foreign, name: rp && rp.name, star: rp ? rp.star : undefined, used: usedF })));   // 컴퓨터 구단 능력치 올림
+        players[id] = top(aiKeyBoost(genPlayer(R, id, pos, base + MB.ai.boost, { foreign, name: rp && rp.name, star: rp ? rp.star : undefined, used: usedF })));   // 컴퓨터 구단 능력치 올림
         t.roster.push(id);
       });
       teams.push(t);
@@ -862,7 +864,7 @@ const Modes = (function () {
   }
   function newLeague(o) {
     const seed = o.seed >>> 0;
-    const { teams, players } = makeRosters(seed);
+    const { teams, players } = makeRosters(seed, false, o.online && !o.ol);
     const mine = teams.find(t => t.id === o.slot);
     const club = { name: o.name || mine.name, emblem: o.emblem || '⚾', color: o.color || mine.color, from: mine.name };
     mine.name = club.name; mine.color = club.color; mine.mine = true;
@@ -1016,7 +1018,7 @@ const Modes = (function () {
     for (let i = 0; i < 5; i++) take(q => q.pos === 'SP', 'SP');
     const cl = take(q => q.pos === 'RP', 'RP'); if (cl) { cl.pos = 'CL'; cl.closer = true; }
     for (let i = 0; i < 5; i++) if (!take(q => q.pos === 'RP', 'RP')) { const x = take(q => q.pos === 'SP', 'RP'); if (x) x.pos = 'RP'; }
-    for (const p of own) { p.own = true; if (p.age == null) p.age = aiAge0(p.id); }
+    for (const p of own) { p.own = true; if (p.age == null) p.age = aiAge0(p.id, p, lg.year); }
     lg.own = own.map(p => p.id);
     if (t) t.roster = lg.own.slice();
     return lg.own;
@@ -1043,7 +1045,7 @@ const Modes = (function () {
   function signCards(lg, vault) {
     const ids = new Set(); let n = 0;
     if (!lg.own) { ownPlayers(lg); n++; }   // 예전 리그도 원래 구단 선수를 받는다
-    for (const id of lg.own) { const q = lg.players[id]; if (q && q.age == null) q.age = aiAge0(id); }   // 원래 구단 선수 나이 (화면 표시용)
+    for (const id of lg.own) { const q = lg.players[id]; if (q && q.age == null) q.age = aiAge0(id, q, lg.year); }   // 원래 구단 선수 나이 (화면 표시용)
     if (!lg.fnV) {   // 72차: 예전 리그 — 같은 이름 외국인 선수가 있으면 뒤 선수 이름을 바꾼다 (한 번만)
       const seen = new Set(), R = makeRng(hash('fn|' + lg.seed));
       for (const id of Object.keys(lg.players)) {
@@ -1073,7 +1075,7 @@ const Modes = (function () {
       lg.ageV = 1;
     }
     if (modeKey(lg) === "lg" && lg.cur && lg.cur.inj) delete lg.cur.inj;   // 2026-12-15: 리그모드 부상 없앰 — 이미 다친 선수도 바로 복귀
-    if (lg.capV !== 1) {   // 2026-12-15 한 번만: 예전 리그의 기존 구단 선수도 최고 OVR 80 안팎으로
+    if (lg.capV !== 1 && capped(lg)) {   // 2026-12-15 한 번만: 예전 리그의 기존 구단 선수도 최고 OVR 80 안팎으로
       capAll(lg);
     }
   }
@@ -1663,11 +1665,13 @@ const Modes = (function () {
   // key·rp: 능력치별 추가 올림 (지금은 0 — 2026-11-27 측정: boost 4만으로 내 구단 81~82승 2~4위. key×0.5·rp 2면 74승 5위, boost 7+key면 꼴찌)
   function aiKeyBoost(p) { const keys = isPitcher(p) ? S.PIT : S.BAT; for (const k of keys) { const d = (MB.ai.key[k] || 0) + (p.pos === 'RP' ? MB.ai.rp : 0); if (d) p.r[k] = clamp(p.r[k] + d, 22, 99); } rateCache.delete(p); return p; }   // 컴퓨터 불펜은 더 (불펜이 약해 내 구단이 너무 이겼다)
   // 2026-12-15: 기존 구단 선수 최고 OVR을 80 안팎으로. 74를 넘는 만큼을 35%로 줄인다 (93→81, 88→79, 83→77 · 순서는 그대로) · 해마다 크는 선수는 82에서 멈춘다
+  // 2026-12-19 (사용자 요청): 온라인 랭킹전에만 쓴다. 인생모드 등 나머지는 상한 없이 원래대로
   MB.cap = { knee: 74, keep: 0.35, max: 82 };
+  const capped = lg => lg.mode === 'online';
   function lowerTo(p, t) { const keys = isPitcher(p) ? S.PIT : S.BAT; for (let n = 0; n < 120 && dispOvr(p.r, p.pos) > t; n++) for (const k of keys) p.r[k] = Math.max(20, Math.round((p.r[k] - 0.5) * 10) / 10); rateCache.delete(p); return p; }
   function capTop(p) { const o = dispOvr(p.r, p.pos); return o > MB.cap.knee ? lowerTo(p, Math.round(MB.cap.knee + (o - MB.cap.knee) * MB.cap.keep)) : p; }
   function capAll(lg) { if (lg.capV === 1) return 0; const gen = new Set(DATA.teams.map(t => t.id)); for (const id in lg.players) { const p = lg.players[id]; if (p && p.r && gen.has(id.split(":")[0])) capTop(p); }   /* 원래 구단에서 만든 선수만 (온라인 리그전의 유저 구단 선수는 그대로) */ for (const t of lg.teams) if (!t.user && t.id !== lg.my) lg.lineups[t.id] = autoLineup(t.roster.map(id => lg.players[id]).filter(Boolean)); lg.capV = 1; return 1; }
-  const aiAge0 = id => 21 + hash(id) % 15;
+  const aiAge0 = (id, p, y) => p && p.by && y ? y - p.by : 21 + hash(id) % 15;   // 실제 선수는 실제 나이
   function aiSeason(lg, fill) {   // fill(구단, 은퇴 선수) → 대신 들어올 선수 id (182차 인생모드 퓨처스 승격) · 없으면 신인 생성
     const R = makeRng(hash(`${lg.seed}|ai|${lg.season}`)), BAL = S.BAL, out = [];
     const boost = !lg.aiV, keyUp = (lg.aiV || 0) < 2;   // 예전 리그: 한 번 능력치 올림 (2단계: 제구·멘탈·선구)
@@ -1680,12 +1684,12 @@ const Modes = (function () {
         const keys = isPitcher(p) ? S.PIT : S.BAT;
         if (boost) for (const k of keys) p.r[k] = clamp(p.r[k] + MB.ai.boost, 22, 99);
         if (keyUp) aiKeyBoost(p);
-        if (p.age == null) p.age = aiAge0(id);
+        if (p.age == null) p.age = aiAge0(id, p, lg.year);
         p.age++;
         if (p.age <= 27) for (const k of keys) p.r[k] = clamp(p.r[k] + (p.age <= 24 ? 1 + R() * 2 : R() * 1.5), 22, 99);   // 어린 선수는 큰다
         else if (p.age >= 32) { const y = p.age - 32; for (const k of keys) p.r[k] = clamp(p.r[k] - (2 + R() * 2) * (1 + BAL.agingAccel * y) * 0.7, 20, 99); }
         for (const k of keys) p.r[k] = Math.round(p.r[k] * 10) / 10;
-        if (dispOvr(p.r, p.pos) > MB.cap.max) lowerTo(p, MB.cap.max);   // 2026-12-15: 기존 구단 선수는 82에서 더 안 큰다
+        if (capped(lg) && dispOvr(p.r, p.pos) > MB.cap.max) lowerTo(p, MB.cap.max);   // 2026-12-15: 기존 구단 선수는 82에서 더 안 큰다
         rateCache.delete(p);   // 능력치가 바뀌었으니 경기용 비율 다시 계산
         const retire = p.age >= MB.ai.hardAge || (p.age >= MB.ai.retireAge && R() < (p.age - MB.ai.retireAge + 1) * 0.3) || (p.age >= 33 && dispOvr(p.r, p.pos) < 52);
         if (!retire) return;
@@ -1693,7 +1697,7 @@ const Modes = (function () {
         const [pos, kind] = ROSTER[i] || [p.pos, 's'];
         const base = (kind === 's' ? BAL.starterBase + sB : kind === 'b' ? BAL.benchBase + sB : kind === 'x' ? BAL.spCandBase + sP : kind === 'r' ? BAL.rpExtraBase + sP : pos === 'SP' ? 47.5 + sP : 50 + sP) + MB.ai.boost + MB.ai.rookie;
         let nid = `${t.id}:${i}:s${lg.season}`; while (lg.players[nid]) nid += 'x';   // 180차: 인생모드는 입단 때 시즌 번호가 1로 돌아가 번호가 겹칠 수 있었다 (먼저 있던 선수가 사라지던 오류)
-        const np = capTop(aiKeyBoost(genPlayer(R, nid, pos, base, {})));
+        const np0 = aiKeyBoost(genPlayer(R, nid, pos, base, {})), np = capped(lg) ? capTop(np0) : np0;
         np.age = 20 + Math.floor(R() * 4); np.rookie = lg.year + 1;
         lg.players[nid] = np; t.roster[i] = nid;   // 은퇴 선수 객체는 기록 조회용으로 남긴다
         out.push({ id, rid: nid, t: t.id, name: p.name, age: p.age, ovr: dispOvr(p.r, p.pos), rookie: np.name });
@@ -1708,12 +1712,12 @@ const Modes = (function () {
       lg.own = lg.own.map((id, i) => {
         const p = lg.players[id]; if (!p) return id;
         const keys = isPitcher(p) ? S.PIT : S.BAT;
-        if (p.age == null) p.age = aiAge0(id);
+        if (p.age == null) p.age = aiAge0(id, p, lg.year);
         p.age++;
         if (p.age <= 27) for (const k of keys) p.r[k] = clamp(p.r[k] + (p.age <= 24 ? 1 + R() * 2 : R() * 1.5), 22, 99);
         else if (p.age >= 32) { const y = p.age - 32; for (const k of keys) p.r[k] = clamp(p.r[k] - (2 + R() * 2) * (1 + BAL.agingAccel * y) * 0.7, 20, 99); }
         for (const k of keys) p.r[k] = Math.round(p.r[k] * 10) / 10;
-        if (dispOvr(p.r, p.pos) > MB.cap.max) lowerTo(p, MB.cap.max);   // 2026-12-15: 기존 구단 선수는 82에서 더 안 큰다
+        if (capped(lg) && dispOvr(p.r, p.pos) > MB.cap.max) lowerTo(p, MB.cap.max);   // 2026-12-15: 기존 구단 선수는 82에서 더 안 큰다
         rateCache.delete(p);
         const retire = p.age >= MB.ai.hardAge || (p.age >= MB.ai.retireAge && R() < (p.age - MB.ai.retireAge + 1) * 0.3) || (p.age >= 33 && dispOvr(p.r, p.pos) < 52);
         if (!retire) return id;
@@ -2516,7 +2520,7 @@ const Modes = (function () {
     gameDate, dateTxt, postDate,
     newLeague, signCards, activateCard, onNoAge, onDropCard, freshCards, canSign, inPre, preNext, startPreview, renameKo, ownPlayers, myPool, lgPlayer, playLeagueDay, playLeagueDays, seriesLeft, nextOpp, playLeagueMonth, playLeagueAll, leagueStandings, leaguePostInit, playLeagueSeries, playLeaguePostAll, nextLeagueSeason, monthOf, seriesWins, leaders,
     seasonSummary, leagueSummary, awardsOf, USER_CLUBS,
-    _t: { hash, makeRng, standList, addBox, emptyStat, startLeagueSeason, slotPlayer, genPlayer, makeRosters, kboNames },   // 인생모드(life.js)도 쓴다
+    _t: { aiAge0, capTop, hash, makeRng, standList, addBox, emptyStat, startLeagueSeason, slotPlayer, genPlayer, makeRosters, kboNames },   // 인생모드(life.js)도 쓴다
   };
 })();
 if (typeof module !== 'undefined') module.exports = Modes;
