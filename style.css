@@ -1586,6 +1586,8 @@ select.l-fmi { text-align: left; max-width: 200px; }
 .cm-hot, .cm-b, .cm-op { font-style: normal; font-size: 10px; font-weight: 700; border-radius: 5px; padding: 1px 5px; margin-right: 5px; vertical-align: 1px; }
 .cm-hot { background: var(--red); color: var(--paper); }
 .cm-b { background: var(--paper2); color: var(--ink2); }
+.cm-b.k-rm, .cm-b.k-rmm { background: none; box-shadow: inset 0 0 0 1px var(--line); }
+.cm-b.k-hot, .cm-b.k-champ, .cm-b.k-me { background: var(--navy); color: var(--paper); }
 .cm-op { background: var(--navy); color: var(--paper); margin: 0 0 0 5px; }
 .cm-post h2 { margin: 0 0 4px; font-size: 18px; line-height: 1.35; }
 .cm-x { margin: 14px 0; font-size: 15px; line-height: 1.65; overflow-wrap: anywhere; }
@@ -1596,10 +1598,6 @@ select.l-fmi { text-align: left; max-width: 200px; }
 .cm-n { display: flex; align-items: center; font-size: 12px; color: var(--ink2); }
 .cm-n span { margin-left: auto; font-size: 11px; color: var(--mute); }
 .cm-n .cm-hot { margin: 0 0 0 5px; }
-.cm-poll { margin: 0 0 14px; }
-.cm-poll > div { position: relative; display: flex; justify-content: space-between; gap: 8px; padding: 7px 10px; margin-top: 6px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; font-size: 13px; }
-.cm-poll i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--paper2); z-index: 0; }
-.cm-poll span, .cm-poll b { position: relative; z-index: 1; }
 .l-drlist { max-height: 38vh; min-height: 120px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; border: 1px solid var(--line); border-radius: 8px; padding: 0 8px; margin-top: 4px; }
 /* 빌드 100: 가을야구 · 대표팀 현황, 경기 결과 창 */
 .l-nowc { border: 1px solid var(--line); display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; color: var(--ink); font: inherit; cursor: pointer; }
@@ -1620,3 +1618,11 @@ select.l-fmi { text-align: left; max-width: 200px; }
 .l-rpsc { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 10px; } .l-rpsc span { flex: 1; font-weight: 700; } .l-rpsc span:first-child { text-align: right; } .l-rpsc b { font-size: 32px; color: var(--mute); } .l-rpsc b.w { color: var(--red); } .l-rpsc i { font-style: normal; }
 /* 빌드 101: 교체 때 감독 창 */
 .l-pull-h { display: flex; gap: 10px; align-items: center; } .l-pull-h > span { font-size: 30px; } .l-pull-s { margin: 14px 0; font-size: 17px; font-weight: 700; line-height: 1.5; text-align: center; }
+/* 빌드 102: 맨 위 은퇴하기 · 프로필 계약 */
+.l-rt { border: 1px solid var(--line); background: var(--card, transparent); color: var(--muted); border-radius: 8px; font-size: 11px; padding: 4px 8px; cursor: pointer; white-space: nowrap; }
+.l-pfct { color: #fff; display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 8px 0 2px; padding: 7px 9px; border-radius: 8px; background: rgba(255,255,255,.1); font-size: 12px; }
+.l-pfct span { color: rgba(255,255,255,.72); margin-right: 5px; }
+.l-awhall .l-drcard.gold { box-shadow: inset 0 0 22px rgba(250,204,21,.55); }
+.l-awhall .l-drcard.gold .nm { color: #fde68a; font-size: 23px; }
+.l-awq .nm { color: #fde68a; animation: tacHot 1s ease-in-out infinite; }
+.l-awhall .l-pn { color: inherit; }

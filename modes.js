@@ -23,6 +23,7 @@ const Modes = (function () {
     sbK: 4.6,                  // 72차: 5.5 → 4.6 (도루 시도 곡선을 올려서) · 도루 시도: 1루 주자가 타석마다 (원작 600타석당 시도 수 / 600) × sbK 확률로 뛴다
     // 타자·투수 맞대결 보정: 원작은 타자·투수를 따로 계산해서, 맞대결로 곱하면 공격이 조금 세진다 → 리그 평균을 KBO 수준으로
     tune: { bb: 0.93, k: 1.04, hr: 0.8, babip: 0.955 },
+    tuneLife: { bb: 0.93, k: 1.0, hr: 0.86, babip: 0.995 },   // 빌드 102 (사용자 요청): 인생모드 프로 리그는 타저투고라 타격을 올렸다 (.255·3.80 → .27·4.4 안팎, 실제 KBO 최근 3년 수준). 랭킹전은 그대로
     // 자기 포지션이 아닌 곳을 맡을 때 감점 (내부 눈금). 같은 내야끼리는 절반
     offPos: { def: 20, arm: 12, bat: 3, catcher: 30, rpAsSp: 12 },
     league: { games: 144, teams: 10 },
@@ -493,7 +494,7 @@ const Modes = (function () {
             const b = bRates(bx.p), pr = pRates(pst.p), pf = platoon(bx.p, pst.p);
             const bl = bat[off].get(bx.p.id);
             const men = (base[1] || base[2]) ? pr.men : 1;
-            const TU = MB.tune, hf = sides[off] === home ? MB.homeAdv : -MB.homeAdv;   // 홈 어드밴티지 (홈 타자 +, 원정 −)
+            const TU = away.tu && home.tu ? away.tu : MB.tune, hf = sides[off] === home ? MB.homeAdv : -MB.homeAdv;   // 홈 어드밴티지 (홈 타자 +, 원정 −)
             const CX = 1 + MB.cat.amp * cL, pw = (x, y) => Math.pow(x / y, CX);   // 좋은 포수: 좋은 투수는 더 좋게, 나쁜 투수는 덜 무너지는 게 아니라 '투수 색깔이 더 진하게' (배합으로 장점을 살린다)
             let bb = b.bb * pw(pr.bb, P0.bb) * TU.bb * pf.bb * (1 + hf) * (1 - MB.cat.fr * cL), k = b.k * pw(pr.k, P0.k) * TU.k * pf.k * (1 - hf) * (1 + MB.cat.fr * cL), hr = b.hr * pw(pr.hr, P0.hr) * TU.hr * pf.hr * (1 + hf) * (men > 1 ? 1 + (men - 1) * 0.5 : 1);
             let babip = clamp(b.babip * pw(pr.babip, P0.babip) * defMul[def] * men * TU.babip * pf.babip, 0.18, 0.5);
@@ -1430,7 +1431,7 @@ const Modes = (function () {
     // 후보 타자 (대타·대수비): 내 구단은 고른 후보 5명, 다른 구단은 로스터에서 타순에 없는 타자 중 5명 (부상 제외)
     const inOrder = new Set(order.map(x => x.p.id));
     const bench = (lu.BN ? lu.BN.map(P) : team.roster.map(P).filter(p => p && isBatter(p) && p.role !== 'TW').sort((a, b) => S.ovrAt(b.r, simPos(b.pos)) - S.ovrAt(a.r, simPos(a.pos))).slice(0, 7)).filter(p => ok(p) && !inOrder.has(p.id)).slice(0, 5);
-    return { tid, order, sp, pen, can, bench };
+    return { tid, order, sp, pen, can, bench, tu: lg.life ? MB.tuneLife : null };
   }
   // 부상: 경기에 나온 선수가 낮은 확률로 다친다 (지친 투수·많이 던진 투수일수록 조금 더). 결장 경기 수는 짧게·중간·길게
   function rollInjuries(lg, box, d) {
@@ -1861,7 +1862,7 @@ const Modes = (function () {
         for (const t in box.p) for (const row of box.p[t]) F.use[row[0]] = d;
         const mb = { b: { [lg.my]: (box.b[lg.my] || []).filter(r => keep.has(r[0])) }, p: { [lg.my]: (box.p[lg.my] || []).filter(r => keep.has(r[0])) } };
         addBox(F.stats, mb); futNews(lg, mb, d);
-        const me = box.a === lg.my ? 0 : 1; F.my.push([d, me ? box.a : box.h, box.sc[me], box.sc[1 - me]]); if (F.my.length > 10) F.my.shift();
+        const me = box.a === lg.my ? 0 : 1; const mr = mb.p[lg.my].find(r => r[0] === 'ME'); F.my.push([d, me ? box.a : box.h, box.sc[me], box.sc[1 - me]].concat(mr ? [mr[4]] : []));   // [4] 내 실점 (인생모드 진행 요약) if (F.my.length > 10) F.my.shift();
       } else {
         const pa = clamp(0.5 + (futRoster(lg, a).pow - futRoster(lg, h).pow) * 0.03 - 0.02, 0.2, 0.8), lo = Math.floor(R() * 6), hi = lo + 1 + Math.floor(R() * 5), aw = R() < pa;
         addStand(F.stand, { a, h, sc: aw ? [hi, lo] : [lo, hi], win: aw ? a : h });
