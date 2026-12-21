@@ -1659,3 +1659,8 @@ select.l-fmi { text-align: left; max-width: 200px; }
 .x-cardwrap .bcard, .x-cardwrap .bcard:not(.has-troph):not(.is-tw) { aspect-ratio: 5 / 7; }
 .x-cardwrap .card-top { height: 47%; }
 .x-cardwrap .card-ovr b { font-size: 34px; }
+/* 빌드 104: 커리어 직접 경기 화면 — 인생모드 경기 화면과 같은 배치 (그림 캔버스 id만 x-pcv) */
+.l-pz .x-ppz { width: 100%; height: auto; }
+@media (orientation: landscape) and (max-height: 560px) and (min-width: 640px) {
+  .l-game .l-pfw > #x-pcv { grid-column: 1; grid-row: 1 / span 6; position: sticky; top: 6px; width: auto; height: auto; max-width: 100%; max-height: calc(100vh - 16px); justify-self: center; }
+}

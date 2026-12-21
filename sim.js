@@ -2612,8 +2612,11 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
     const from = LCFG[cur.cid].name;
     me.team = teamId; me.lvl = 1; me.lvPen = 0; me.abroad = null; me.rival = null; me.noFirst = 0;
     me.salary = sal; me.contract = { salary: sal, until: st.year + yrs - 1, kind: 'KBO 복귀' };
-    me.faAt = me.svc + Math.max(4, yrs);   // KBO 규약 164조: 해외 복귀 후 4 정규시즌(1군 등록 시즌)을 뛰어야 FA 재취득. 그 전엔 보류권 → 원소속팀과 연봉 협상
-    story(st, `${me.age}세, ${from} 생활을 마치고 ${tj(st, teamId, '으로', '로')} 복귀.`);
+    // 빌드 104 (사용자 요청): 고교 때 미국으로 직행해 KBO에서 뛴 적 없는 선수는 해외 시즌을 FA 연차에 넣지 않는다 — KBO에서 고졸 8시즌을 새로 채워야 FA
+    const firstKBO = me.origin === 'us' && !(st.hist || []).some(h => h.lg === 'KBO' && h.teamId);
+    me.faBase = me.svc;   // FA 연차 화면은 복귀 뒤 KBO 시즌부터 센다
+    me.faAt = me.svc + (firstKBO ? 8 : Math.max(4, yrs));   // KBO 규약 164조: 해외 복귀 후 4 정규시즌(1군 등록 시즌)을 뛰어야 FA 재취득. 그 전엔 보류권 → 원소속팀과 연봉 협상
+    story(st, `${me.age}세, ${from} 생활을 마치고 ${tj(st, teamId, '으로', '로')} ${firstKBO ? '왔다. KBO는 처음이다' : '복귀'}.`);
   }
   // 30차: 해외 스카우트 평가 = 현재 OVR + 기대 WAR 지수(능력치로 본 실제 기여) + 잠재력 OVR 를 종합 (가중치 BAL.abroad.evalW)
   // 21차까지는 현재 OVR 60% + 잠재력 평균 40%

@@ -1117,7 +1117,7 @@
     const c = me.contract, yr = st.year;
     const left = c ? c.until - yr + 1 : 0;
     const kind = c ? ({ FA: 'FA 계약', '다년': '비FA 다년계약', '1년': '1년 계약', MLB: '메이저리그 계약', NPB: '일본 구단 계약', 'KBO 복귀': 'KBO 복귀 계약' }[c.kind] || c.kind) : '연봉 계약 (매년 갱신)';
-    const fa = me.abroad ? '계약이 끝나면 다시 협상' : me.faAt == null ? '-' : me.svc >= me.faAt ? '자격 있음 (계약 종료 시 FA)' : `1군 ${me.faAt - me.svc}시즌 더 채우면 FA (현재 ${me.svc}/${me.faAt})`;
+    const fa = me.abroad ? '계약이 끝나면 다시 협상' : me.faAt == null ? '-' : me.svc >= me.faAt ? '자격 있음 (계약 종료 시 FA)' : `1군 ${me.faAt - me.svc}시즌 더 채우면 FA (현재 ${me.svc - (me.faBase || 0)}/${me.faAt - (me.faBase || 0)})`;
     const M = Sim.BAL.mil;
     const mil = me.milDone ? (me.milExempt ? `면제 (${me.milExempt})` : '해결') : `미필 · ${M.deadline}세 시즌 전까지 입대 (상무 기준 OVR ${Sim.disp(M.sangmuOVR)})`;
     const A = Sim.BAL.abroad;
@@ -1522,6 +1522,11 @@
       <div class="dock"><div class="in"><button class="btn go block" data-act="ps-start">포스트시즌 시작 ▶</button><button class="btn block small ghost" data-act="ps-skip" style="margin-top:8px">포스트시즌 건너뛰고 결산 보기</button></div></div>`;
   }
   function teamTag(st, id, myT) { return `<span class="${id === myT ? 'my-team' : ''}">${esc(Sim.teamName(st, id))}</span>`; }
+  // 빌드 104: 우리 팀이 나오는 다음 시리즈 (지금 시리즈 포함). 없으면 -1
+  function psMyRound(post, myT, from) {
+    for (let i = from; i < post.rounds.length; i++) { const r = post.rounds[i]; if (r.hi === myT || r.lo === myT) return i; }
+    return -1;
+  }
   function seriesHead(st, r) {
     return `${teamTag(st, r.hi, st.me.team)} <span class="tiny muted">${r.hiSeed}위</span> vs ${teamTag(st, r.lo, st.me.team)} <span class="tiny muted">${r.loSeed}위</span>`;
   }
@@ -1557,9 +1562,10 @@
       </div>`;
     }).join('');
     const over = ps.idx >= post.rounds.length;
+    const jumpTo = psMyRound(post, myT, ps.idx);
     const champ = over ? `<div class="panel reveal champ-banner ${post.champion === myT ? 'mine' : ''}"><div class="tiny muted">${res.year} ${esc(post.champName || '한국시리즈')} 우승</div><div class="champ-name">${esc(Sim.teamName(st, post.champion))}</div>${post.champion === myT ? '<div class="small">우리가 해냈다! 우승 반지를 낀다.</div>' : myLine && myLine.result ? `<div class="small">우리 팀: ${esc(myLine.result)}</div>` : ''}</div>` : '';
     return `
-      <div class="topbar"><span class="title">${res.year} 포스트시즌</span><span class="spacer"></span>${!over && !ps.playing ? '<button class="btn small" data-act="ps-all">한 번에 진행</button>' : ''}</div>
+      <div class="topbar"><span class="title">${res.year} 포스트시즌</span><span class="spacer"></span>${!over && !ps.playing && jumpTo > ps.idx ? '<button class="btn small go" data-act="ps-mine">내 팀 경기로 직행</button> ' : ''}${!over && !ps.playing ? '<button class="btn small" data-act="ps-all">한 번에 진행</button>' : ''}</div>
       ${champ}
       <div class="panel">${rounds}</div>
       <div class="dock"><div class="in">${over ? '<button class="btn go block" data-act="ps-done">시즌 결산 보기</button>' : `<button class="btn block" disabled>${ps.playing ? '경기 진행 중…' : '시리즈를 진행하세요'}</button>`}</div></div>`;
@@ -1644,7 +1650,7 @@
     const nm = () => /일본/.test(gm.opp) ? `${pick(D.jpSurnames)} ${pick(D.jpGiven)}` : /미국|캐나다|호주|네덜란드|이스라엘|체코/.test(gm.opp) ? `${pick(D.usFirst)} ${pick(D.foreign)}` : pick(D.foreign);
     const opp = top('B', 13).concat(top('P', 13)).map(p => { const q = cgPl(p, 'o'); q.name = nm(); for (const k in q.r) q.r[k] = Math.min(99, q.r[k] * f); return q; });
     const sp = st.me.pos === 'SP' && (n === 1 || gm.stage !== '조별리그' && n % 2 === 0);
-    const sides = [cgSide('KOR', kor, meP, { start: sp, gi: n }), cgSide('OPP', opp, null, { gi: n })];
+    const sides = [cgSide('KOR', kor, meP, { start: sp, gi: n }), cgSide('NATO', opp, null, { gi: n })];
     cgRun({ st, sides, my: 0, names: ['대한민국', gm.opp], colors: ['#1d4ed8', '#b91c1c'], title: `${R0.name} ${gm.stage} · vs ${gm.opp}`, seed: cgSeed(st.seed, R0.id, gm.stage), rules: { tb: 10, maxInn: 30 }, back: 'intl',
       done: box => {
         App.intlAsk = null;
@@ -1655,7 +1661,7 @@
           if (r && r.intl) { App.intlRes = r.intl; const e = App.res && App.res.intl && App.res.intl.find(x => x.id === R0.id); if (e) e.outcome = r.intl.result; }
           save();
         }
-        App.view = 'intl'; App.intlInn = 9; render(); window.scrollTo(0, 0); setTimeout(intlReveal, 600);
+        App.view = 'intl'; App.intlInn = 9; render(); window.scrollTo(0, 0); intlNext(600);
       } });
   }
   function psPlay() {
@@ -1698,7 +1704,7 @@
     const games = r.games.slice(0, n).map((g, i) => `<div class="game ${i === n - 1 && !all ? 'new' : ''}"><span class="tiny muted">${esc(g.stage)}</span><span class="${g.win ? 'w' : ''}">대한민국 ${g.score[0]}</span><span class="muted">:</span><span class="${g.win ? '' : 'w'}">${g.score[1]} ${esc(g.opp)}</span></div><div class="tiny muted intl-me">${esc(me.name)}: ${esc(g.me)}${g.hl ? ` <b class="intl-hl ${/난타|침묵/.test(g.hl) ? 'bad' : ''}">${esc(g.hl)}</b>` : ''}</div>`).join('');
     const tot = [r.bat ? Sim.fmtBatShort(r.bat).replace(/ OPS.*/, '') + ` (${r.bat.PA}타석)` : '', r.pit ? `${ip(r.pit)}이닝 평균자책점 ${f2(Sim.ERA(r.pit))} ${r.pit.K}K` : ''].filter(Boolean).join(' / ');
     return `
-      <div class="topbar"><span class="title">${r.year} ${esc(r.name)}</span><span class="spacer"></span>${all ? '' : '<button class="btn small" data-act="intl-skip">결과 바로 보기</button>'}</div>
+      <div class="topbar"><span class="title">${r.year} ${esc(r.name)}</span><span class="spacer"></span>${all || ask ? '' : '<button class="btn small" data-act="intl-skip">이 경기 스킵 ⏭</button>'}</div>
       ${all ? `<div class="panel reveal champ-banner ${r.medal ? 'mine' : ''}"><div class="tiny muted">대한민국 국가대표</div><div class="champ-name">${esc(r.result)}</div>${r.closing ? `<div class="small" style="margin:2px 0 4px">${esc(r.closing)}</div>` : ''}${r.rank ? `<div class="small muted">최종 ${r.rank}위 · 참가 ${r.field}개국</div>` : ''}${r.awards && r.awards.length ? `<div class="stamps" style="justify-content:center">${r.awards.map(a => `<span class="stamp gold">${esc(a)}</span>`).join('')}</div>` : ''}${r.milGranted ? '<div class="small" style="color:var(--gold);font-weight:800">병역 혜택을 받았다!</div>' : r.exempt === false && /메달/.test(r.result) && me.milDone ? '' : ''}${tot ? `<div class="small muted" style="margin-top:6px">내 대회 성적: ${esc(tot)}</div>` : ''}</div>` : ''}
       ${live ? `<div class="panel">${live}</div>` : ''}<div class="panel"><h3>경기 결과</h3><div class="games">${games || '<div class="muted small">첫 경기가 진행 중이다…</div>'}</div></div>
       <div class="dock"><div class="in">${all ? '<button class="btn go block" data-act="intl-done">계속</button>' : '<button class="btn block" disabled>경기 진행 중…</button>'}</div></div>`;
@@ -1709,9 +1715,11 @@
     { const n = App.intlShown, gm = App.intlRes.games[n], C = App.cg; if (!App.intlInn && gm && CG_FIN.indexOf(gm.stage) >= 0 && C && C.calls.some(c => c.tid === App.intlRes.id) && !(C.asked[App.intlRes.id + n]) && cgCanPlay()) { C.asked[App.intlRes.id + n] = 1; App.intlAsk = n; render(); return; } }   // 결승: 직접 할지 먼저 묻는다
     // 이닝을 하나씩 진행하고, 9회가 끝나야 그 경기 결과를 확정한다
     App.intlInn = (App.intlInn || 0) + 1;
-    if (App.intlInn > 9) { App.intlInn = 0; App.intlShown++; render(); setTimeout(intlReveal, 800); return; }
-    render(); setTimeout(intlReveal, App.intlInn === 9 ? 700 : 280);
+    if (App.intlInn > 9) { App.intlInn = 0; App.intlShown++; render(); intlNext(800); return; }
+    render(); intlNext(App.intlInn === 9 ? 700 : 280);
   }
+  // 빌드 104 (사용자 요청): 타이머는 하나만 — 한 경기 스킵이 진행 중인 타이머와 겹치지 않게
+  function intlNext(ms) { clearTimeout(App.intlT); App.intlT = setTimeout(intlReveal, ms); }
 
   // ================================================================
   // 전환점 모달
@@ -2754,6 +2762,7 @@
       case 'res-next': goAfterSeason(); break;
       case 'ps-start': App.view = 'post'; render(); window.scrollTo(0, 0); break;
       case 'ps-play': psPlay(); break;
+      case 'ps-mine': { const j = psMyRound(App.res.league.post, App.st.me.team, App.ps.idx); if (j > App.ps.idx) { App.ps.idx = j; App.ps.shown = 0; App.ps.playing = false; } render(); window.scrollTo(0, 0); break; }
       case 'ps-all': App.ps.idx = App.res.league.post.rounds.length; App.ps.playing = false; render(); window.scrollTo(0, 0); break;
       case 'ps-skip': case 'ps-done': App.view = 'result'; render(); window.scrollTo(0, 0); break;
       case 'choose': {
@@ -2765,7 +2774,7 @@
         if (curId === 'intlCall' && App.res && App.res.intl) { const e = App.res.intl.find(x => x.id === curTid); if (e) e.outcome = r && r.intl ? r.intl.result : '소집 고사'; }
         showReaction(r ? r.reaction : '', () => {
           if (App.st.done) { $modal.innerHTML = ''; App.view = 'retire'; recordRetire(); render(); window.scrollTo(0, 0); return; }
-          if (r && r.intl) { $modal.innerHTML = ''; App.intlRes = r.intl; App.intlShown = 0; App.intlInn = 0; App.view = 'intl'; render(); window.scrollTo(0, 0); intlReveal(); return; }
+          if (r && r.intl) { $modal.innerHTML = ''; App.intlRes = r.intl; App.intlShown = 0; App.intlInn = 0; App.view = 'intl'; render(); window.scrollTo(0, 0); clearTimeout(App.intlT); intlReveal(); return; }
           if (curId === 'intlCall' && nextIsCall()) { showEvent(); return; }   // 61차: 같은 해 다음 대회 소집
           if (curId === 'intlCall' && App.afterIntl) { $modal.innerHTML = ''; const f = App.afterIntl; App.afterIntl = null; f(); return; }
           if (App.st.pending.length) showEvent(); else { $modal.innerHTML = ''; render(); }
@@ -2791,11 +2800,11 @@
       case 'ret-ok': if (e.target.closest('.hof-box') && !e.target.closest('[data-act="ret-ok"].btn')) break; App.st._retSeen = true; save(); $modal.innerHTML = ''; window.scrollTo(0, 0); break;
       case 'hof-replay': showHof(); break;
       case 'trophy-ok': if (e.target.closest('.tro-box') && !e.target.closest('[data-act="trophy-ok"].btn')) break; $modal.innerHTML = ''; App.troView = null; if (App.view === 'result') maybeTrophy(); break;   // 시상식 뒤 우승컵 (있으면)
-      case 'intl-skip': App.intlShown = App.intlRes.games.length; App.intlAsk = null; render(); break;
+      case 'intl-skip': if (App.intlAsk == null && App.intlShown < App.intlRes.games.length) { clearTimeout(App.intlT); App.intlInn = 0; App.intlShown++; intlReveal(); } break;   // 빌드 104: 한 번에 다 넘기지 않고 지금 경기만 (결승 직접 하기 물음은 그대로 나온다)
       case 'cg-ps-play': cgPostPlay(); break;
       case 'cd-go': case 'cd-next': case 'cd-mine': case 'cd-all': case 'cd-done': cdClick(act); break;
       case 'cg-intl-play': cgIntlPlay(); break;
-      case 'cg-intl-no': App.intlAsk = null; render(); setTimeout(intlReveal, 300); break;
+      case 'cg-intl-no': App.intlAsk = null; render(); intlNext(300); break;
       case 'intl-done': App.intlRes = null; if (nextIsCall()) { showEvent(); break; } if (App.afterIntl) { const f = App.afterIntl; App.afterIntl = null; f(); break; } App.view = 'main'; render(); window.scrollTo(0, 0); if (App.st.pending.length) showEvent(); break;
       case 'tf-open': App.tfOpen = true; App.tfPick = []; render(); break;
       case 'tf-close': App.tfOpen = false; App.tfPick = []; render(); break;
