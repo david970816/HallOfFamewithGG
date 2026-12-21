@@ -1626,3 +1626,36 @@ select.l-fmi { text-align: left; max-width: 200px; }
 .l-awhall .l-drcard.gold .nm { color: #fde68a; font-size: 23px; }
 .l-awq .nm { color: #fde68a; animation: tacHot 1s ease-in-out infinite; }
 .l-awhall .l-pn { color: inherit; }
+/* 빌드 103: 직접 승부 (랭킹전·커리어) */
+.x-ppw { margin-top: 8px; }
+.x-pp { display: flex; gap: 10px; align-items: center; margin: 6px 0; }
+.x-ppz { width: 96px; height: 96px; background: rgba(15,23,42,.85); border-radius: 8px; flex: none; }
+.x-ppz .c { fill: none; stroke: rgba(255,255,255,.45); stroke-width: .04; }
+.x-ppz text { font-size: .32px; fill: #fff; font-weight: 700; }
+.x-ppi { line-height: 1.5; text-align: left; }
+.x-pplast { margin-top: 2px; }
+.x-pph { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 4px; }
+.x-ppk { font-size: 11px; padding: 1px 6px; border-radius: 6px; background: var(--chip, rgba(0,0,0,.06)); }
+.x-ppk.kB { color: #16a34a; } .x-ppk.kS, .x-ppk.kW { color: #dc2626; } .x-ppk.kF { color: #d97706; } .x-ppk.kX { color: #2563eb; }
+.x-ppskip { gap: 6px; margin-top: 8px; }
+.cg-ask { text-align: center; padding: 6px 2px; } .cg-ask-t { font-size: 17px; }
+/* 2026-12-22: 커리어 능력치 배분 */
+.cr-alloc { gap: 6px; margin: 4px 0; }
+.cr-alloc .lbl { width: 44px; font-size: 13px; }
+.cr-alloc .v { width: 28px; text-align: center; }
+.cr-alloc .trk { flex: 1; height: 6px; border-radius: 3px; background: var(--line, #e5ddd0); overflow: hidden; }
+.cr-alloc .trk .fill { display: block; height: 100%; background: var(--accent, #c4372c); }
+/* 2026-12-22: 커리어 홈 카드를 줄인다 — 카드 높이와 얼굴(팀 색) 영역을 낮춤. 이도류(능력치 12줄)는 조금 더 길게 */
+.card-wrap { max-width: 440px; margin-left: auto; margin-right: auto; }
+.bcard { aspect-ratio: 5 / 5.9; }
+.bcard:not(.has-troph):not(.is-tw) { aspect-ratio: 5 / 4.8; }
+.bcard.is-tw { aspect-ratio: 5 / 7; }
+.card-top { height: 31%; }
+.card-top canvas { width: auto; height: 100%; }
+.has-troph .card-top { height: 24%; }
+.card-ovr b { font-size: 28px; }
+/* 보관함·랭킹전 카드(x-cardwrap)는 예전 모양 그대로 */
+.card-wrap.x-cardwrap { max-width: 300px; }
+.x-cardwrap .bcard, .x-cardwrap .bcard:not(.has-troph):not(.is-tw) { aspect-ratio: 5 / 7; }
+.x-cardwrap .card-top { height: 47%; }
+.x-cardwrap .card-ovr b { font-size: 34px; }

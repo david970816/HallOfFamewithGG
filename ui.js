@@ -4,7 +4,7 @@
   const $app = document.getElementById('app');
   const $modal = document.getElementById('modal-root');
   const VER = GAME_DATA.version;
-  const KEY_SAVE = 'dugout_save_' + VER, KEY_REC = 'dugout_records', KEY_DEV = 'dugout_dev', KEY_BENCH = 'dugout_bench_' + VER;
+  const KEY_SAVE = 'dugout_save_' + VER, KEY_REC = 'dugout_records', KEY_DEV = 'dugout_dev', KEY_BENCH = 'dugout_bench2_' + VER;   // 2026-12-22: 시작 능력치·성장 공식이 바뀌어 비교 분포를 새로 만든다
   // 39차: 역대 최고점수 TOP 50 → 52차: 역대 TOP 20 + 시즌 TOP 50 (ALL_MAX·SEASON_MAX)
 
   const store = {
@@ -821,10 +821,18 @@
     rollCands();
   }
   const simPos = p => /^(LF|CF|RF)$/.test(p) ? 'OF' : p === 'CL' ? 'RP' : p;   // 62차: 좌익·중견·우익은 계산상 외야수
+  // 2026-12-22: 후보 3개 고르기 → 인생모드처럼 직접 분배. 주 능력치는 모두 43(화면 56)에서 시작, 합은 그대로 두고 옮긴다
+  const CR_MIN = 26, CR_MAX = 58;
   function rollCands() {
     const c = App.create;
     c.cands = Sim.makeCandidates({ rng: { s: c.candSeed } }, c.role, simPos(c.pos));
+    const keys = c.role === 'P' ? Sim.PIT : Sim.BAT, base = Math.round(Sim.BAL.startSum / keys.length);
+    const r = Object.assign({}, c.cands[0].r);   // 반대 역할 능력치는 후보에서
+    if (!c.r || c.rRole !== c.role) { keys.forEach(k => r[k] = base); let d = Sim.BAL.startSum - base * keys.length, i = 0; while (d && i < 50) { r[keys[i % keys.length]] += Math.sign(d); d -= Math.sign(d); i++; } }
+    else keys.forEach(k => r[k] = c.r[k]);
+    c.r = r; c.rRole = c.role;
   }
+  const crLeft = c => Sim.BAL.startSum - (c.role === 'P' ? Sim.PIT : Sim.BAT).reduce((a, k) => a + c.r[k], 0);
   function viewCreate() {
     const c = App.create;
     const keys = c.role === 'P' ? Sim.PIT : Sim.BAT;
@@ -853,11 +861,12 @@
         <div class="seg wrap">${keys.map(k => `<button class="${(c.tf || []).indexOf(k) >= 0 ? 'on' : ''}" data-act="cr-tf" data-v="${k}">${Sim.LABEL[k]}</button>`).join('')}</div>
       </div>
       <div class="panel">
-        <div class="row"><h3 style="margin:0">시작 후보</h3><span class="spacer"></span><button class="btn small" data-act="cr-reroll">다른 후보 보기</button></div>
-        <div class="tiny muted" style="margin:4px 0 2px">능력치 총량은 같고 구성만 다르다. 잠재력은 끝까지 비밀.</div>
-        <div class="cands">${c.cands.map((cd, i) => `<button class="cand ${c.pick === i ? 'on' : ''}" data-act="cr-pick" data-v="${i}"><div class="head"><b>후보 ${i + 1} · ${cd.label}</b><span class="small muted">OVR <b class="num" style="color:var(--ink)">${Sim.disp(Sim.ovrAt(cd.r, simPos(c.pos)))}</b></span></div>${miniBars(cd.r, keys)}</button>`).join('')}</div>
+        <div class="row"><h3 style="margin:0">능력치 배분</h3><span class="chip ${crLeft(c) ? 'red' : ''}" style="margin-left:6px">남은 점수 ${crLeft(c)}</span><span class="spacer"></span><span class="small">OVR <b class="num">${Sim.disp(Sim.ovrAt(c.r, simPos(c.pos)))}</b></span></div>
+        <div class="tiny muted" style="margin:4px 0 6px">하나를 내리면 남은 점수가 생기고, 그 점수로 다른 능력치를 올린다. 낮은 능력치일수록 빨리 큰다. 잠재력은 끝까지 비밀.</div>
+        ${keys.map(k => `<div class="row cr-alloc"><span class="lbl">${Sim.LABEL[k]}</span><button class="btn small" data-act="cr-r" data-k="${k}" data-v="-1" ${c.r[k] <= CR_MIN ? 'disabled' : ''}>−</button><b class="num v">${Sim.disp(c.r[k])}</b><button class="btn small" data-act="cr-r" data-k="${k}" data-v="1" ${c.r[k] >= CR_MAX || crLeft(c) <= 0 ? 'disabled' : ''}>＋</button><span class="trk"><span class="fill" style="width:${Sim.disp(c.r[k])}%"></span></span></div>`).join('')}
+        <div class="row" style="margin-top:8px;gap:6px"><button class="btn small ghost" data-act="cr-reset">초기화</button><button class="btn small" data-act="cr-reroll">무작위 배분</button></div>
       </div>
-      <div class="dock"><div class="in"><button class="btn go block" data-act="cr-start">이 선수로 인생 시작</button></div></div>`;
+      <div class="dock"><div class="in"><button class="btn go block" data-act="cr-start" ${crLeft(c) ? 'disabled' : ''}>${crLeft(c) ? `남은 점수를 다 쓰세요 (${crLeft(c)}점)` : '이 선수로 인생 시작'}</button></div></div>`;
   }
   function afterCreate() {
     const cv = document.getElementById('cr-ava');
@@ -876,7 +885,8 @@
     const c = App.create;
     const hand = HANDS[c.hand];
     const seed = (Math.random() * 4294967295) >>> 0;
-    App.st = Sim.newGame(seed, { name: c.name, num: c.num, role: c.role, pos: c.pos === 'CL' ? 'RP' : c.pos, closer: c.pos === 'CL', throws: hand[0], bats: hand[1], school: c.school, hometown: c.hometown, hsName: c.hsName || null, r: c.cands[c.pick].r, avatar: c.avatar, trainFocus: c.tf || [] });
+    if (crLeft(c)) return;
+    App.st = Sim.newGame(seed, { name: c.name, num: c.num, role: c.role, pos: c.pos === 'CL' ? 'RP' : c.pos, closer: c.pos === 'CL', throws: hand[0], bats: hand[1], school: c.school, hometown: c.hometown, hsName: c.hsName || null, r: Object.assign({}, c.r), avatar: c.avatar, trainFocus: c.tf || [] });
     App.view = 'main'; App.tab = 'career'; App.flipped = false;
     save(); render();
   }
@@ -899,7 +909,7 @@
     const fcls = hof ? 'hof' : v.grade;
     const troph = trophyList(st.car && st.car.awList);   // 64차: 우승·메달이 있으면 프로필을 줄이고 트로피 진열장
     return `
-      <div class="card-wrap"><div class="bcard ${App.flipped ? 'flipped' : ''} ${hof ? 'is-hof' : ''} ${troph.length ? 'has-troph' : ''}" data-act="flip">
+      <div class="card-wrap"><div class="bcard ${App.flipped ? 'flipped' : ''} ${hof ? 'is-hof' : ''} ${troph.length ? 'has-troph' : ''} ${me.twoWay ? 'is-tw' : ''}" data-act="flip">
         <div class="face front ${fcls}"><div class="face-in">
           <div class="card-top" style="--team:${cardBg(color)}">
             <div class="card-emblem">${emblem}</div>
@@ -1543,7 +1553,7 @@
         ${games ? `<div class="games">${games}</div>` : ''}
         ${done ? `<div class="ps-res"><b>${esc(Sim.teamName(st, r.win))}</b> 시리즈 승리 (${Math.max(a, b)}-${Math.min(a, b)})${r.win === myT ? ' · 다음 라운드로!' : r.lose === myT ? ' · 우리 팀의 가을은 여기까지' : ''}</div>` : ''}
         ${myTxt}
-        ${!done && !ps.playing ? `<button class="btn go block" data-act="ps-play" style="margin-top:10px">${esc(r.name)} 진행 ▶</button>` : ''}
+        ${!done && !ps.playing ? (i === ps.idx && (r.hi === myT || r.lo === myT) && myLine && cgCanPlay() && r.games[ps.shown || 0] && r.games[ps.shown || 0].k != null ? `<div class="row" style="gap:6px;margin-top:10px"><button class="btn go" style="flex:1" data-act="cg-ps-play">⚾ ${(ps.shown || 0) + 1}차전 직접 하기</button><button class="btn" style="flex:1" data-act="ps-play">${ps.shown ? '나머지 결과 보기' : '결과만 보기'} ▶</button></div><div class="tiny muted" style="margin-top:4px">직접 하면 내 타석·내 투구를 인생모드처럼 공 하나씩 고른다. 그 경기 결과가 시리즈에 들어간다</div>` : `<button class="btn go block" data-act="ps-play" style="margin-top:10px">${esc(r.name)} ${ps.shown ? '나머지 ' : ''}진행 ▶</button>`) : ''}
       </div>`;
     }).join('');
     const over = ps.idx >= post.rounds.length;
@@ -1554,10 +1564,104 @@
       <div class="panel">${rounds}</div>
       <div class="dock"><div class="in">${over ? '<button class="btn go block" data-act="ps-done">시즌 결산 보기</button>' : `<button class="btn block" disabled>${ps.playing ? '경기 진행 중…' : '시리즈를 진행하세요'}</button>`}</div></div>`;
   }
+  // ================================================================
+  // 빌드 103 (사용자 요청): 커리어 직접 경기 — 가을야구 우리 팀 경기 · 국제대회 결승(동메달 결정전)을 인생모드처럼 공 하나씩.
+  //   시즌은 이미 계산돼 있다. 직접 한 경기 결과를 정해 두고 시즌 시작 전 상태에서 다시 계산한다 (난수를 똑같이 써서 다른 경기는 그대로)
+  // ================================================================
+  const CME = 'CME';
+  const cgCanPlay = () => !!(window.ModesUI && ModesUI.extWatch && window.Life && Life.pjExt && typeof Modes !== 'undefined');
+  function cgPl(p, tag) {
+    let pos = p.pos === 'CL' ? 'RP' : p.pos; if (pos === 'OF') pos = ['CF', 'RF', 'LF'][(+String(p.id).replace(/\D/g, '') || 0) % 3];
+    return { id: tag + p.id, name: p.name, pos, role: p.role === 'P' ? 'P' : 'B', r: Object.assign({}, p.r), age: p.age, foreign: p.foreign };
+  }
+  function cgMe(st) { const me = st.me; return { id: CME, name: me.name, num: me.num, pos: me.pos === 'OF' ? 'CF' : me.pos === 'CL' ? 'RP' : me.pos, role: me.role === 'P' ? 'P' : 'B', r: Sim.effR(me), bats: me.bats, throws: me.throws, age: me.age, closer: !!me.flags.closer }; }
+  // 팀 한쪽: 자동 라인업 + 나 (타자면 내 자리, 선발 차례면 선발, 불펜이면 불펜 앞쪽)
+  function cgSide(tid, pool, meP, o) {
+    const T = Modes._t, P = id => pool.find(p => p.id === id), lu = Modes.autoLineup(pool, 5);
+    const order = lu.bat.map(x => ({ p: T.slotPlayer(P(x.id), x.slot), slot: x.slot }));
+    if (meP && meP.role === 'B' && !order.some(x => x.p.id === CME)) {
+      let j = order.findIndex(x => x.slot === meP.pos || (/F$/.test(meP.pos) && /F$/.test(x.slot) && x.slot !== 'DH')); if (j < 0) j = order.findIndex(x => x.slot === 'DH'); if (j < 0) j = 8;
+      order[j] = { p: T.slotPlayer(meP, order[j].slot), slot: order[j].slot };
+    }
+    const sps = lu.sp.map(P).filter(Boolean), mePit = meP && meP.role === 'P';
+    let sp = mePit && meP.pos === 'SP' && o.start ? meP : sps.filter(p => p.id !== CME)[(o.gi || 0) % Math.max(1, sps.filter(p => p.id !== CME).length)] || sps[0];
+    const L = ids => (ids || []).map(P).filter(p => p && p !== sp && p.id !== CME);
+    const pen = { CL: P(lu.CL) && P(lu.CL) !== sp && lu.CL !== CME ? P(lu.CL) : null, SU: L(lu.SU), MR: L(lu.MR), LR: L(lu.LR) };
+    if (mePit && meP.pos !== 'SP') { if (meP.closer) { if (pen.CL) pen.SU.unshift(pen.CL); pen.CL = meP; } else pen.SU.unshift(meP); }
+    const used = new Set(order.map(x => x.p.id));
+    return { tid, order, sp: T.slotPlayer(sp, 'SP'), pen, can: () => true, bench: pool.filter(p => p.role === 'B' && !used.has(p.id) && p.id !== CME).slice(0, 5) };
+  }
+  // 관전 화면에 넘길 가짜 리그 (이름·색·선수 찾기만)
+  function cgLg(st, sides, names, colors, my) {
+    const players = {}; for (const s of sides) for (const p of [].concat(s.order.map(x => x.p), [s.sp], s.pen.CL ? [s.pen.CL] : [], s.pen.SU, s.pen.MR, s.pen.LR, s.bench)) if (p) players[p.id] = p;
+    const ms = sides[my], lineup = { SU: [].concat(ms.pen.SU, ms.pen.MR, ms.pen.LR).map(p => p.id), MR: [], CL: ms.pen.CL ? ms.pen.CL.id : null };
+    return { my: sides[my].tid, club: { name: names[my], color: colors[my] }, teams: sides.map((s, i) => ({ id: s.tid, name: names[i], color: colors[i] })), players, cards: {}, cur: { phase: 'x', myBox: {} }, lineup, year: st.year };
+  }
+  function cgLine(box) { const S0 = {}; Modes._t.addBox(S0, box); const m = S0[CME]; return { bat: m && m.b.PA ? m.b : null, pit: m && (m.p.outs || m.p.BF) ? m.p : null }; }
+  function cgRun(o) {   // o: { st, sides(원정·홈), names, colors, my, title, seed, rules, done(box) }
+    const sides = o.sides, g = Modes.createGame('cg-' + o.seed, o.seed, sides[0], sides[1], { mine: o.my, rules: o.rules });
+    g.title = o.title; g.finish = () => { let n = 0; while (!g.v.done && n++ < 20000) g.it.next(); g.closed = true; };
+    ModesUI.extWatch({ g, lg: cgLg(o.st, sides, o.names, o.colors, o.my), ids: [CME], colors: o.colors, done: box => o.done(box), quit: () => { App.view = o.back; render(); window.scrollTo(0, 0); } });
+  }
+  function cgSeed(...a) { return Modes._t.hash(a.join('|')) >>> 0; }
+  // 다시 계산: 시즌 시작 전 상태 → 시즌 → 이번 시즌 국가대표 소집 답을 같은 순서로
+  function cgRerun() {
+    const C = App.cg, st = JSON.parse(C.snap);
+    st.psForce = { y: st.year, g: C.ps };
+    const res = Sim.playSeason(st);
+    for (const c of C.calls) {
+      if (!st.pending.length || st.pending[0].id !== 'intlCall') break;
+      if (C.intlF[c.tid]) st.intlForce = C.intlF[c.tid];
+      const r = Sim.choose(st, c.v), e = res.intl && res.intl.find(x => x.id === c.tid); if (e) e.outcome = r && r.intl ? r.intl.result : '소집 고사';
+    }
+    App.st = st; App.res = res; save();
+  }
+  // 가을야구 우리 팀 경기 하나
+  function cgPostPlay() {
+    const st = App.st, ps = App.ps, post = App.res.league.post, r = post.rounds[ps.idx], gi = ps.shown || 0, gm = r && r.games[gi];
+    if (!r || !gm || gm.k == null || !cgCanPlay()) return;
+    const lg = st.lg, myT = st.me.team, oppT = r.hi === myT ? r.lo : r.hi, homeHi = [0, 1, 4, 6].indexOf(gi) >= 0, homeT = homeHi ? r.hi : r.lo, awayT = homeHi ? r.lo : r.hi;
+    const poolOf = tid => { const t = lg.teams.find(x => x.id === tid), ids = t && t.act && t.act.length ? t.act : Object.keys(lg.p).filter(id => lg.p[id].team === tid); return ids.map(id => lg.p[id]).filter(p => p && p.r).map(p => cgPl(p, 'c')); };
+    const meP = cgMe(st), side = tid => { const pool = poolOf(tid); if (tid === myT) pool.push(meP); return cgSide(tid, pool, tid === myT ? meP : null, { gi, start: gi % 4 === 0 }); };
+    const sides = [side(awayT), side(homeT)], my = homeT === myT ? 1 : 0, k = gm.k;
+    cgRun({ st, sides, my, names: [Sim.teamName(st, awayT), Sim.teamName(st, homeT)], colors: [TEAMCOLOR(awayT) || '#3d4a5c', TEAMCOLOR(homeT) || '#3d4a5c'], title: `${r.name} ${gi + 1}차전`, seed: cgSeed(st.seed, st.year, 'ps', k), rules: { maxInn: 30 }, back: 'post',
+      done: box => {
+        if (box.win != null) { const L = cgLine(box), w = box.win, wi = sides[0].tid === w ? 0 : 1; App.cg.ps[k] = { w, runs: [box.sc[wi], box.sc[1 - wi]], ln: L }; cgRerun(); }
+        const r2 = App.res.league.post.rounds[ps.idx]; ps.shown = gi + 1; ps.playing = false;
+        if (!r2 || ps.shown >= r2.games.length) { ps.idx++; ps.shown = 0; }
+        App.view = 'post'; render(); window.scrollTo(0, 0);
+      } });
+  }
+  // 국제대회 결승·동메달 결정전
+  const CG_FIN = ['결승', '동메달 결정전'];
+  function cgIntlPlay() {
+    const st = App.st, R0 = App.intlRes, n = App.intlShown, gm = R0 && R0.games[n], call = App.cg && App.cg.calls.find(c => c.tid === R0.id);
+    if (!gm || !call || !cgCanPlay()) return;
+    const kbo = st.home && st.lg && Sim.cfgOf(st.lg).id !== 'KBO' ? st.home : st.lg, all = Object.values(kbo.p).filter(p => p && p.r && !p.foreign);
+    const top = (role, n0) => all.filter(p => (p.role === 'P') === (role === 'P')).sort((a, b) => Sim.ovrAt(b.r, b.pos) - Sim.ovrAt(a.r, a.pos)).slice(0, n0);
+    const kor = top('B', 13).concat(top('P', 13)).map(p => cgPl(p, 'k')), meP = cgMe(st); kor.push(meP);
+    const pw = (Sim.intlOpp && Sim.intlOpp[gm.opp]) || 0.5, f = 1 + (0.5 - pw) * 0.35, RR = Modes._t.makeRng(cgSeed(st.seed, R0.id, 'opp')), D = GAME_DATA, pick = a => a[Math.floor(RR() * a.length)];
+    const nm = () => /일본/.test(gm.opp) ? `${pick(D.jpSurnames)} ${pick(D.jpGiven)}` : /미국|캐나다|호주|네덜란드|이스라엘|체코/.test(gm.opp) ? `${pick(D.usFirst)} ${pick(D.foreign)}` : pick(D.foreign);
+    const opp = top('B', 13).concat(top('P', 13)).map(p => { const q = cgPl(p, 'o'); q.name = nm(); for (const k in q.r) q.r[k] = Math.min(99, q.r[k] * f); return q; });
+    const sp = st.me.pos === 'SP' && (n === 1 || gm.stage !== '조별리그' && n % 2 === 0);
+    const sides = [cgSide('KOR', kor, meP, { start: sp, gi: n }), cgSide('OPP', opp, null, { gi: n })];
+    cgRun({ st, sides, my: 0, names: ['대한민국', gm.opp], colors: ['#1d4ed8', '#b91c1c'], title: `${R0.name} ${gm.stage} · vs ${gm.opp}`, seed: cgSeed(st.seed, R0.id, gm.stage), rules: { tb: 10, maxInn: 30 }, back: 'intl',
+      done: box => {
+        App.intlAsk = null;
+        if (box.win != null) {
+          const L = cgLine(box), C = App.cg, F = C.intlF[R0.id] || (C.intlF[R0.id] = { id: R0.id, g: {} });
+          F.g[gm.stage] = { win: box.win === 'KOR', score: [box.sc[0], box.sc[1]], bat: L.bat, pit: L.pit };
+          const s2 = JSON.parse(C.snapI[R0.id]); s2.intlForce = F; const r = Sim.choose(s2, call.v); App.st = s2;
+          if (r && r.intl) { App.intlRes = r.intl; const e = App.res && App.res.intl && App.res.intl.find(x => x.id === R0.id); if (e) e.outcome = r.intl.result; }
+          save();
+        }
+        App.view = 'intl'; App.intlInn = 9; render(); window.scrollTo(0, 0); setTimeout(intlReveal, 600);
+      } });
+  }
   function psPlay() {
     const ps = App.ps, r = App.res.league.post.rounds[ps.idx];
     if (!r || ps.playing) return;
-    ps.playing = true; ps.shown = 0; render();
+    ps.playing = true; ps.shown = ps.shown || 0; render();
     const step = () => {
       if (App.view !== 'post') return;
       ps.shown++;
@@ -1589,7 +1693,8 @@
   }
   function viewIntl() {
     const r = App.intlRes, n = App.intlShown, all = n >= r.games.length, me = App.st.me;
-    const live = !all ? liveGame(r, n, App.intlInn || 0) : '';
+    const ask = App.intlAsk === n && !all ? r.games[n] : null;
+    const live = ask ? `<div class="cg-ask"><div class="tiny muted">${esc(r.name)}</div><b class="cg-ask-t">🏆 ${esc(ask.stage)} · 대한민국 vs ${esc(ask.opp)}</b><div class="small" style="margin:6px 0 10px">이 경기를 직접 할까? 내 타석·내 투구를 인생모드처럼 공 하나씩 고른다. 결과가 그대로 대회 결과가 된다.</div><div class="row" style="gap:6px"><button class="btn go" style="flex:1" data-act="cg-intl-play">⚾ 직접 한다</button><button class="btn" style="flex:1" data-act="cg-intl-no">결과만 보기</button></div></div>` : !all ? liveGame(r, n, App.intlInn || 0) : '';
     const games = r.games.slice(0, n).map((g, i) => `<div class="game ${i === n - 1 && !all ? 'new' : ''}"><span class="tiny muted">${esc(g.stage)}</span><span class="${g.win ? 'w' : ''}">대한민국 ${g.score[0]}</span><span class="muted">:</span><span class="${g.win ? '' : 'w'}">${g.score[1]} ${esc(g.opp)}</span></div><div class="tiny muted intl-me">${esc(me.name)}: ${esc(g.me)}${g.hl ? ` <b class="intl-hl ${/난타|침묵/.test(g.hl) ? 'bad' : ''}">${esc(g.hl)}</b>` : ''}</div>`).join('');
     const tot = [r.bat ? Sim.fmtBatShort(r.bat).replace(/ OPS.*/, '') + ` (${r.bat.PA}타석)` : '', r.pit ? `${ip(r.pit)}이닝 평균자책점 ${f2(Sim.ERA(r.pit))} ${r.pit.K}K` : ''].filter(Boolean).join(' / ');
     return `
@@ -1601,6 +1706,7 @@
   function intlReveal() {
     if (App.view !== 'intl' || !App.intlRes) return;
     if (App.intlShown >= App.intlRes.games.length) { render(); return; }
+    { const n = App.intlShown, gm = App.intlRes.games[n], C = App.cg; if (!App.intlInn && gm && CG_FIN.indexOf(gm.stage) >= 0 && C && C.calls.some(c => c.tid === App.intlRes.id) && !(C.asked[App.intlRes.id + n]) && cgCanPlay()) { C.asked[App.intlRes.id + n] = 1; App.intlAsk = n; render(); return; } }   // 결승: 직접 할지 먼저 묻는다
     // 이닝을 하나씩 진행하고, 9회가 끝나야 그 경기 결과를 확정한다
     App.intlInn = (App.intlInn || 0) + 1;
     if (App.intlInn > 9) { App.intlInn = 0; App.intlShown++; render(); setTimeout(intlReveal, 800); return; }
@@ -1610,10 +1716,64 @@
   // ================================================================
   // 전환점 모달
   // ================================================================
+  // ================================================================
+  // 빌드 103 (사용자 요청): 커리어 신인 드래프트도 인생모드처럼 지명식장에서 — 한 명씩 이름이 불리고, 내 이름이 불리면 무대로
+  //   지명 결과(몇 순위·어느 구단)는 원래 계산 그대로. 다른 지명 선수 이름·학교는 화면용으로 만든다
+  // ================================================================
+  function cdMake(st, c) {
+    const lg = st.lg, order = (lg.lastStand || GAME_DATA.teams.map(t => t.id)).slice().reverse(), D = GAME_DATA, y = st.year;
+    let s = ((st.seed * 2654435761) ^ (y * 40503)) >>> 0; const R = () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296, pk = a => a[Math.floor(R() * a.length)];
+    const sch = D.eliteSchools.map(x => x.name).concat(['광주일고', '진흥고', '마산고', '용마고', '세광고', '청주고', '강릉고', '원주고', '제주고', '군산상고', '전주고', '포철고']), uni = ['연세대', '고려대', '성균관대', '한양대', '동국대', '경희대', '단국대', '인하대', '홍익대', '건국대'];
+    const POS = ['SP', 'SP', 'RP', 'RP', 'SP', 'C', 'SS', '2B', '3B', '1B', 'OF', 'OF'], picks = [], mine = c && c.pick ? c.pick : -1, myS = st.me.hsName || '';
+    for (let i = 1; i <= 110; i++) {
+      const rd = Math.ceil(i / 10), team = i === mine ? c.team : order[(i - 1) % 10];
+      picks.push(i === mine ? [rd, i, team, 1, st.me.name, st.me.stage === 'univ' ? '대학' : (myS || '고교'), st.me.pos] : [rd, i, team, 0, pk(D.surnames) + pk(D.given1) + pk(D.given2), R() < 0.22 ? pk(uni) : pk(sch), pk(POS)]);
+    }
+    return { y, picks, n: 0, big: false, T: null, mine };
+  }
+  const cdJo = (w, a, b) => { const c = String(w).charCodeAt(String(w).length - 1); return w + (c >= 0xAC00 && c <= 0xD7A3 && (c - 0xAC00) % 28 ? a : b); };
+  function cdStop() { const C = App.cd; if (C && C.T) { clearTimeout(C.T); C.T = null; } }
+  function cdAuto() {
+    const C = App.cd; cdStop(); if (!C) return;
+    const step = () => {
+      C.T = null; if (App.view !== 'cdraft' || !App.cd) return;
+      C.n = Math.min(C.picks.length, C.n + 1); const p = C.picks[C.n - 1];
+      if (p && p[3]) { C.big = true; render(); return; }   // 내 이름: 축하 화면을 띄우고 기다린다
+      if (C.n >= C.picks.length) { render(); return; }
+      render(); const b = document.getElementById('cd-list'); if (b) b.scrollTop = b.scrollHeight; C.T = setTimeout(step, p[2] === App.st.me.hometown ? 900 : 350);
+    };
+    C.T = setTimeout(step, 700);
+  }
+  function viewCDraft() {
+    const st = App.st, C = App.cd, all = C.picks, n = C.n, p = all[n - 1], nx = all[n], tc = t => TEAMCOLOR(t) || '#3d4a5c', done = n >= all.length && !C.big;
+    const nth = q => (q[1] - 1) % 10 + 1, pos = q => Sim.POSNAME[q[6]] || q[6], got = C.mine > 0 && n >= C.mine ? all[C.mine - 1] : null;
+    const row = q => `<div class="l-draft-row${q[3] ? ' me' : ''}"><span class="pk">${q[0]}R ${q[1]}</span><span class="tm">${esc(Sim.teamName(st, q[2]))}</span><span>${esc(q[4])}${q[3] ? ' (나)' : ''} <span class="tiny muted">${esc(q[5])} · ${esc(pos(q))}</span></span></div>`;
+    const card = p ? `<div class="l-drcard l-whoosh" style="--tc:${tc(p[2])}"><div class="no">${p[0]}라운드 ${nth(p)}번 <span>전체 ${p[1]}순위</span></div><div class="tm">${esc(Sim.teamName(st, p[2]))}</div><div class="nm">${esc(p[4])}</div><div class="sc">${esc(p[5])} · ${esc(pos(p))}</div></div>` : `<div class="l-drcard" style="--tc:#1f3a68"><div class="nm">잠시 뒤 시작합니다</div><div class="sc">10개 구단 · 11라운드</div></div>`;
+    const big = C.big && got ? `<div class="l-mypick" style="--tc:${tc(got[2])}"><div class="hof-confetti">${Array.from({ length: 36 }, (_, i) => `<i style="left:${(i * 37) % 100}%;animation-duration:${2.2 + (i % 5) * 0.4}s;animation-delay:${((i % 12) * 0.13).toFixed(2)}s;background:${['#facc15', '#ef4444', '#3b82f6', '#22c55e', '#ffffff'][i % 5]}"></i>`).join('')}</div><div class="l-mp-in"><div class="t1">${esc(Sim.teamName(st, got[2]))}</div><div class="t2">${got[0]}라운드 ${nth(got)}번 · 전체 ${got[1]}순위</div><div class="t3">${esc(st.me.name)}</div><div class="t4">${esc(cdJo(Sim.teamName(st, got[2]), '이', '가'))} ${esc(cdJo(st.me.name, '을', '를'))} 지명했다!</div><div class="t5">${esc(got[5])} · ${esc(Sim.POSNAME[st.me.pos] || st.me.pos)}</div><button class="btn go" data-act="cd-go">무대로 나간다 ›</button></div></div>` : '';
+    const px = (k, cls, col) => window.Life && Life.px ? Life.px(k, cls, col) : '';
+    return `<div class="topbar"><span class="title">${C.y} KBO 신인 드래프트</span><span class="spacer"></span>${done ? '' : '<button class="btn small" data-act="cd-all">결과만 보기</button>'}</div>
+      <div class="panel">${done ? '' : `<div class="l-drhall">${px('draft', 'l-drbg')}<div class="l-drscr"><div class="hd">${p ? p[0] : 1}라운드 · ${n}/${all.length}명</div>${card}</div></div>
+        <div class="l-drseat">${px('drtable', 'l-drbg', '#1f3a68')}<div class="cap">${got ? `✅ ${esc(Sim.teamName(st, got[2]))} 지명! (${got[0]}라운드 ${nth(got)}번)` : `내 자리 · ${esc(st.me.name)} — ${n ? '이름이 불리기를 기다리고 있다' : '지명식이 곧 시작된다'}`}</div></div>
+        <div class="l-drnext small">${nx ? `다음 순서: <b>${esc(Sim.teamName(st, nx[2]))}</b> (${nx[0]}라운드 ${nth(nx)}번)` : ''}</div>`}
+        ${done ? `<div class="panel reveal champ-banner ${got ? 'mine' : ''}" style="margin:0 0 10px"><div class="tiny muted">${C.y} 신인 드래프트</div><div class="champ-name">${got ? `${esc(Sim.teamName(st, got[2]))} ${got[0]}라운드` : '미지명'}</div><div class="small">${got ? `전체 ${got[1]}순위로 프로에 간다` : '110명의 이름이 불렸지만, 내 이름은 없었다'}</div></div>` : ''}
+        <div class="row small" style="margin-top:6px"><b>지금까지 지명 ${n}명</b></div>
+        <div class="l-drlist" id="cd-list">${all.slice(0, n).map(row).join('')}</div>
+        <div class="row" style="gap:6px;margin-top:10px;flex-wrap:wrap">${done ? '<button class="btn go block" data-act="cd-done">계속</button>' : `${C.T ? '' : '<button class="btn small go" data-act="cd-go">▶ 이어 보기</button>'}<button class="btn small" data-act="cd-next">다음 라운드까지</button>${C.mine > n ? '<button class="btn small" data-act="cd-mine">내 차례까지</button>' : ''}`}</div></div>${big}`;
+  }
+  function cdClick(act) {
+    const C = App.cd; if (!C) return; cdStop();
+    if (act === 'cd-go') { C.big = false; if (C.n < C.picks.length) cdAuto(); }
+    else if (act === 'cd-next') { const r = C.picks[C.n] ? C.picks[C.n][0] : 99; let k = C.n; while (k < C.picks.length && C.picks[k][0] === r) k++; if (C.mine > C.n && C.mine <= k) { k = C.mine; C.big = true; } C.n = k; }
+    else if (act === 'cd-mine') { C.n = C.mine; C.big = true; }
+    else if (act === 'cd-all') { if (C.mine > C.n) { C.n = C.mine; C.big = true; } else { C.n = C.picks.length; C.big = false; } }
+    else if (act === 'cd-done') { App.cdSeen = C.key; App.cd = null; App.view = C.back || 'main'; render(); window.scrollTo(0, 0); showEvent(); return; }
+    render(); const box = document.getElementById('cd-list'); if (box) box.scrollTop = box.scrollHeight;
+  }
   function showEvent() {
     const st = App.st;
     const it = Sim.pendingItem(st);
     if (!it) { $modal.innerHTML = ''; return; }
+    { const key = st.seed + '|' + st.year + '|' + st.me.stage; if (it.id === 'draft' && App.cdSeen !== key && window.Life && Life.px) { $modal.innerHTML = ''; App.cd = Object.assign(cdMake(st, it.ctx), { key, back: App.view === 'cdraft' ? 'main' : App.view }); App.view = 'cdraft'; render(); window.scrollTo(0, 0); cdAuto(); return; } }   // 지명식 먼저
     const who = it.who || '';
     $modal.innerHTML = `<div class="overlay"><div class="sheet">
       <div class="speaker"><div class="avatar-sq">${esc(who.slice(0, 1))}</div><div><b>${esc(who)}</b><span class="chip">${esc(it.cat || '')}</span></div><span class="spacer"></span><span class="tiny muted">${it.id === 'intlCall' ? `${st.year - 1}년 시즌 중 · ${st.me.age - 1}세` : it.id === 'draft' || it.id === 'usDirect' ? `${st.year - 1}년 ${it.id === 'draft' ? '9월' : '여름'} · ${st.me.age - 1}세` : `${st.year - 1}년 겨울 · ${st.me.age}세`}</span></div>
@@ -2279,6 +2439,7 @@
     else if (App.view === 'regular') html = viewRegular();
     else if (App.view === 'post') html = viewPost();
     else if (App.view === 'intl') html = viewIntl();
+    else if (App.view === 'cdraft' && App.cd) html = viewCDraft();
     else if (App.view === 'retire') html = viewRetire();
     else if (App.view === 'guide') html = viewGuide();
     else if (App.view === 'notice') html = viewNotice();
@@ -2494,6 +2655,7 @@
     App.camp = null;
     // 시즌은 미리 계산해 두고, 국가대표에 뽑혔으면 로딩 도중 멈춰서 소집 결정 → 대회 결과 → 로딩 재개 → 시즌 결산
     const year = st.year, stage = st.me.stage;
+    App.cg = { snap: JSON.stringify(st), ps: {}, calls: [], snapI: {}, intlF: {}, asked: {} };   // 빌드 103: 직접 경기를 하면 이 상태에서 다시 계산한다
     const res = Sim.playSeason(st);
     if (!res) { App.view = 'main'; render(); return; }
     App.res = res;
@@ -2554,7 +2716,9 @@
         render(); break;
       }
       case 'cr-pick': App.create.pick = +v; render(); break;
-      case 'cr-reroll': App.create.candSeed = (Math.random() * 1e9) >>> 0; App.create.pick = 0; rollCands(); render(); break;
+      case 'cr-reroll': { const c = App.create; c.candSeed = (Math.random() * 1e9) >>> 0; c.r = null; rollCands(); const cd = c.cands[0].r; (c.role === 'P' ? Sim.PIT : Sim.BAT).forEach(k => c.r[k] = cd[k]); render(); break; }
+      case 'cr-reset': App.create.r = null; rollCands(); render(); break;
+      case 'cr-r': { const c = App.create, k = el.dataset.k, d = +v; readCreateInputs(); if (d > 0 && crLeft(c) <= 0) break; c.r[k] = Math.max(CR_MIN, Math.min(CR_MAX, c.r[k] + d)); render(); break; }
       case 'cr-ava': App.create.avatar = (Math.random() * 1e6) | 0; render(); break;
       case 'cr-start': startCareer(); bump('create'); if (App.st && App.st.me) { App.st.me.flags.pos0 = App.st.me.flags.closer ? 'CL' : App.st.me.pos; App.st.me.flags.t0 = Date.now(); App.st.me.flags.ms = {}; App.st.me.flags.r0 = abilOf(App.st.me.r); App.st.me.flags.role0 = App.st.me.role; save(); bump('pos_' + App.st.me.flags.pos0); } break;
       case 'flip': App.flipped = !App.flipped; el.classList.toggle('flipped', App.flipped); break;
@@ -2594,6 +2758,7 @@
       case 'ps-skip': case 'ps-done': App.view = 'result'; render(); window.scrollTo(0, 0); break;
       case 'choose': {
         const cur = Sim.pendingItem(App.st), curId = cur && cur.id, curTid = cur && cur.ctx && cur.ctx.tid;
+        if (curId === 'intlCall' && App.cg) { App.cg.snapI[curTid] = JSON.stringify(App.st); App.cg.calls.push({ tid: curTid, v: +v }); }   // 빌드 103: 결승을 직접 하면 여기서 다시 계산
         const r = Sim.choose(App.st, +v);
         save();
         // 결과 화면의 국제대회 칸에 소집 결과를 적어 둔다
@@ -2626,7 +2791,11 @@
       case 'ret-ok': if (e.target.closest('.hof-box') && !e.target.closest('[data-act="ret-ok"].btn')) break; App.st._retSeen = true; save(); $modal.innerHTML = ''; window.scrollTo(0, 0); break;
       case 'hof-replay': showHof(); break;
       case 'trophy-ok': if (e.target.closest('.tro-box') && !e.target.closest('[data-act="trophy-ok"].btn')) break; $modal.innerHTML = ''; App.troView = null; if (App.view === 'result') maybeTrophy(); break;   // 시상식 뒤 우승컵 (있으면)
-      case 'intl-skip': App.intlShown = App.intlRes.games.length; render(); break;
+      case 'intl-skip': App.intlShown = App.intlRes.games.length; App.intlAsk = null; render(); break;
+      case 'cg-ps-play': cgPostPlay(); break;
+      case 'cd-go': case 'cd-next': case 'cd-mine': case 'cd-all': case 'cd-done': cdClick(act); break;
+      case 'cg-intl-play': cgIntlPlay(); break;
+      case 'cg-intl-no': App.intlAsk = null; render(); setTimeout(intlReveal, 300); break;
       case 'intl-done': App.intlRes = null; if (nextIsCall()) { showEvent(); break; } if (App.afterIntl) { const f = App.afterIntl; App.afterIntl = null; f(); break; } App.view = 'main'; render(); window.scrollTo(0, 0); if (App.st.pending.length) showEvent(); break;
       case 'tf-open': App.tfOpen = true; App.tfPick = []; render(); break;
       case 'tf-close': App.tfOpen = false; App.tfPick = []; render(); break;

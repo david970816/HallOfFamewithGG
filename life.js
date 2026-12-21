@@ -8307,10 +8307,10 @@ const Life = (() => {
   const PJ_NB = { 1: [2, 4, 5], 2: [1, 3, 5], 3: [2, 6, 5], 4: [1, 5, 7], 5: [2, 4, 6, 8], 6: [3, 5, 9], 7: [4, 8, 5], 8: [7, 9, 5], 9: [6, 8, 5] };
   function pjPA(c) {
     if (!PJ.on) return null;
-    const st = PA_ST || load(); if (!st || !st.me) return null;
+    const X9 = PJ_X, st = X9 ? X9.st : PA_ST || load(); if (!st || !st.me) return null;   // 빌드 103: 랭킹전·커리어 직접 승부 (인생모드 밖) — 그 타석 하나만 공마다 고른다
     const { b, p, T } = c, bb = c.bb, k = c.k, hr = c.hr, babip = c.babip, neu = PJ.neutral;
     // 공마다 고르기 (사용자 요청): 라이브 내 타석이면 엔진 난수 하나로 씨앗을 만들고, 그 씨앗과 공마다 고른 작전·노림수로 타석을 처음부터 다시 계산한다 (앞 공들은 그대로 나온다). 아직 안 고른 공에서 멈춘다
-    const LVp = UI.live, PP = !neu && LVp && LVp.pp && !LVp.end && (LVp.pp.me === 'p' ? p.id === 'ME' : b.id === 'ME') ? LVp.pp : null, PPp = !!(PP && PP.me === 'p'); if (PP && PP.seed == null) PP.seed = c.R();
+    const LVp = X9 || UI.live, PP = X9 ? X9.pp : !neu && LVp && LVp.pp && !LVp.end && (LVp.pp.me === 'p' ? p.id === 'ME' : b.id === 'ME') ? LVp.pp : null, PPp = !!(PP && PP.me === 'p'); if (PP && PP.seed == null) PP.seed = c.R();
     const R = PP ? pjRng(PP.seed) : c.R;
     const eye = Math.max(0.6, Math.min(1.3, 1 - (S.disp(b.r.eye || 50) - 50) / 250)), F = pjFit(bb, k, eye); if (!F) return null;
     const bip = 1 - bb - k, Eq = F.r.EQ / F.r.BIP, qhr = hr / bip, qh = Math.max(0, bip - hr) * babip / bip;
@@ -8432,6 +8432,12 @@ const Life = (() => {
     return Object.assign(o, { txt, why });
   }
   const PJ_MEM = new WeakMap();   // 경기(엔진 난수)마다 내 배합을 쓴 횟수
+  // 빌드 103: 인생모드 밖(랭킹전·커리어)에서 고른 선수 한 명의 타석을 공마다 고른다. pp = { me: 'b'|'p', seed, seq, wait } (인생모드 공마다 고르기와 같은 모양)
+  let PJ_X = null;
+  const pjStub = key => ({ seed: 'px|' + key, date: '2026-07-01', lg: null, me: { pos: 'DH', r: {} } });
+  const pjExt = o => { PJ_X = o ? { pp: o.pp, st: o.st || pjStub(o.key || 'x') } : null; };
+  const pjZhB = (p, key) => { try { return znHeatB(pjStub(key || 'x'), { g: { v: { order: [[{ p }], []], cur: [] } } }, p.id); } catch (e) { return {}; } };   // 직접 플레이 중계 화면: 상대 타자 핫/콜드존
+  const pjArs = (p, key) => pvArs(pjStub(key || 'x'), p, p && p.id).filter(n => PV[n]);
   pjPA.noTM = PJ.noTM;
   // 투수 성향 (31-4 상대 분석 · 31-6 노림수의 근거): id마다 고정. 직구 비율 ±15%p, 넷 중 하나는 즐겨 던지는 코스가 없다
   function pjTend(st, pid) { const R = rng(st, 'pvM|' + pid), f = Math.round((R() - 0.5) * 2 * PJ.tend.f * 100) / 100, z = ['low', 'high', 'in', 'out', 'low', null, null, null][Math.floor(R() * 8)]; return { f, z }; }
@@ -10219,7 +10225,7 @@ const Life = (() => {
     const st = [PA_ST, S0].find(s => s && (s.lg === lg || s.plg === lg)); if (!st) return;
     try { Fans.onBox(st, lg, box, gdYmd(lg, lg.year, n ? lg.cur.sched.length + 1 + lg.cur.post.rounds.reduce((a, r) => a + r.games.length, 0) : d), n); } catch (e) { console.error('커뮤니티 글감', e); }
   });
-  return { view, after, load, _st: () => S0, _new: newLife, _adv: advance, _step: stepDay, _ans: answer, _set(st) { S0 = st; }, _run: runProgress, _live: () => UI.live, _ui: UI, B, _imp: importSave, _t: { mig: migrateAll, s36: () => ({ PJ, pjDP, pjFit, pjPA, pjCheck, pjTend, pjBat, pjSmart, pjBatTxt }), s35: () => ({ PV, pvPA, pvGame, pvSum, pvArs, pvPref, pvLgAvg, pvHotSet }), s34: () => ({ GMX, gmMul, gmW, gmWhy }), s33: () => ({ mtWeek, mtRetire, mtScore }), s32: () => ({ opMake, opMove, opRetire, opFarewell, fcOf }), s31: () => ({ AIT, aitWeek, aitDo, aitVals }), s30: () => ({ pcAward, pcMove }), s29: () => ({ HSC, hscSave, hscYear, hscCand, hscHired, farewellMates, farewellSend, mgHire }), s28: () => ({ BP, bpMail, bpSeason, bpAnswer }), s27: () => ({ MB, faSignNow, mbScout, mbWeek, mbStart }),
+  return { view, after, load, _st: () => S0, _new: newLife, _adv: advance, _step: stepDay, _ans: answer, _set(st) { S0 = st; }, _run: runProgress, _live: () => UI.live, _ui: UI, B, px: pxImg, pjExt, pjArs, pjZhB, pjTxt: (p, key) => pjBatTxt(pjStub(key || "x"), p), _imp: importSave, _t: { mig: migrateAll, s36: () => ({ PJ, pjDP, pjFit, pjPA, pjCheck, pjTend, pjBat, pjSmart, pjBatTxt }), s35: () => ({ PV, pvPA, pvGame, pvSum, pvArs, pvPref, pvLgAvg, pvHotSet }), s34: () => ({ GMX, gmMul, gmW, gmWhy }), s33: () => ({ mtWeek, mtRetire, mtScore }), s32: () => ({ opMake, opMove, opRetire, opFarewell, fcOf }), s31: () => ({ AIT, aitWeek, aitDo, aitVals }), s30: () => ({ pcAward, pcMove }), s29: () => ({ HSC, hscSave, hscYear, hscCand, hscHired, farewellMates, farewellSend, mgHire }), s28: () => ({ BP, bpMail, bpSeason, bpAnswer }), s27: () => ({ MB, faSignNow, mbScout, mbWeek, mbStart }),
  s26: () => ({ LC, retire, lcOf, lcCheck, lcYear, lcRetire, lcPanel, lcMenCar }),
  s25: () => ({ PC, repAnswer, pcOf, pcPick, pcAsk, pcAnswer, pcYear, pcPanel, pcTarget, pcStatKey }),
  s24: () => ({ CP, cpOf, cpInit, cpNext, cpYear, cpCoreAge, cpMine }),

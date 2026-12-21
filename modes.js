@@ -502,7 +502,7 @@ const Modes = (function () {
             const T = tac; tac = null;
             if (T === 'hitrun') k *= 0.85;
             if (T === 'in') babip = Math.min(0.5, babip * 1.08);
-            const useHk = !!(PAH && (bx.p.id === 'ME' || pst.p.id === 'ME'));   // 인생모드 내 타석·내 등판: 공 단위 판정 (31-6)
+            const useHk = !!(PAH && (bx.p.id === 'ME' || pst.p.id === 'ME' || (v.ctlPA && v.ctlPA(bx.p, pst.p))));   // 인생모드 내 타석·내 등판: 공 단위 판정 (31-6) · 빌드 103: 랭킹전·커리어 직접 승부 타석
             const TM = useHk && PAH.noTM && PAH.noTM[T] ? null : MB.tacs[T]; if (TM) { bb *= TM.bb || 1; k *= TM.k || 1; hr *= TM.hr || 1; babip = clamp(babip * (TM.babip || 1), 0.18, 0.5); }   // 작전 카드 효과
             const over = pl.NP - pst.npTarget;   // 한계 투구 수를 넘겨 던지면 점점 맞는다 (+25구 약 15%, +50구 30%, 최대 60%)
             if (over > 0) { const f = Math.min(0.6, over / 50 * 0.3); bb *= 1 + f; hr *= 1 + f * 1.4; k *= 1 - f * 0.5; babip = clamp(babip * (1 + f * 0.25), 0.18, 0.5); }

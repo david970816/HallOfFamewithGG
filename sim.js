@@ -14,6 +14,11 @@ const Sim = (function () {
     retireOffer: { drop: 6, gap: 3, war: 1.5 },   // 56차: 은퇴 권유 — 전성기 OVR 대비 하락폭, 팀 최약 선수와의 차이, 직전 시즌 WAR 기준   // 55차: 42세 강제 은퇴 폐지. 2026-12-07: 50세 강제 은퇴도 폐지 (나이 제한 없음)
     playCoef: { S: 1.0, B: 0.7, F: 0.5, I: 0.2 },        // 주전 / 백업 / 2군 / 부상
     growthRand: [0.7, 1.3],
+    // 2026-12-22: 시작 능력치를 화면 평균 56(내부 43)으로 올리고 직접 분배하게 하면서, 낮은 능력치는 더 빨리 크게 —
+    //   주 능력치 성장 = 기본 × scale × (ref 아래로 내려갈수록 최대 1+k배). 잠재 상한은 그대로.
+    //   봇 커리어 비교(옛 시작 vs 새 시작): 명전 비율·OVR 80+ 비율은 비슷하게 두고, 낮게 시작한 능력치가 70+까지 크는 비율 약 24% → 45%
+    lowGrow: { k: 3.5, kHi: 0, ref: 46, lo: 26, hi: 62, scale: 0.68 },
+    startSum: 258,   // 시작 주 능력치 합 (6개 × 43)
     // 2차 패치("자주 대성하게"): 천장이 높은 선수일수록 더 빨리 큰다 → 상위 등급 전성기를 MVP급으로
     tierGrowth: { '역대급': 1.05, '특급': 1.1, '유망': 1.0, '평범': 0.9 },   // 4차: 1.3/1.15 → 1.1/1.1 (20세에 이미 완성형이라 통산이 과다)
     // MVP는 기자 투표: WAR + 타이틀 + 팀 성적 + 화제성 + 표심 흔들림
@@ -691,8 +696,9 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
       const w = keys.map(() => R.range(0.6, 1.45));
       const sum = w.reduce((a, b) => a + b, 0);
       const r = {};
-      keys.forEach((k, i) => { r[k] = clamp(Math.round(240 * w[i] / sum), 26, 58); });
-      let diff = 240 - keys.reduce((a, k) => a + r[k], 0), guard = 0;
+      const S0 = BAL.startSum;
+      keys.forEach((k, i) => { r[k] = clamp(Math.round(S0 * w[i] / sum), 26, 58); });
+      let diff = S0 - keys.reduce((a, k) => a + r[k], 0), guard = 0;
       while (diff !== 0 && guard++ < 200) { const k = R.pick(keys); const d = diff > 0 ? 1 : -1; if (r[k] + d >= 26 && r[k] + d <= 58) { r[k] += d; diff -= d; } }
       const opp = role === 'P' ? BAT : PIT;
       const oBase = R.range(28, 48);
@@ -1439,6 +1445,9 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
     const played = {};
     stand.forEach(s => { played[s.id] = 0; });
     const log = [];
+    // 빌드 103 (사용자 요청): 커리어 가을야구 직접 경기 — 내가 직접 한 경기는 그 결과(승패·점수·내 기록)로. 난수는 똑같이 써서 다른 시리즈는 그대로
+    const PF = mine && st.psForce && st.psForce.y === st.year ? st.psForce.g : null; let myK = 0;
+    if (mine) delete st.psForce;
     // 화면용 경기 점수는 별도 난수로 만든다 (본 시뮬레이션 난수 흐름에 영향 없음)
     const disp = makeRng({ s: (st.seed ^ Math.imul(st.year, 2654435761)) >>> 0 });
     function gameScore() {
@@ -1452,9 +1461,11 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
       while (a < need && b < need) {
         g++;
         const p = clamp(log5(str(hi), str(lo)) + 0.015, 0.2, 0.8);
-        const hiWin = R() < p;
+        const u = R(), isMy = !!(mine && (hi === me.team || lo === me.team)), k = isMy ? myK++ : null, f = PF && isMy ? PF[k] : null;
+        const hiWin = f ? f.w === hi : u < p;
         if (hiWin) a++; else b++;
-        games.push({ win: hiWin ? hi : lo, runs: gameScore() });
+        const rs = gameScore();
+        games.push({ win: hiWin ? hi : lo, runs: f ? f.runs : rs, k: isMy ? k : undefined, played: f ? 1 : undefined });
       }
       played[hi] += g; played[lo] += g;
       const ha = a - (hiStart || 0), hiWon = a >= need;
@@ -1504,6 +1515,16 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
         if (r.win !== me.team && r.lose !== me.team) continue;
         const g = r.g;
         const sl = { round: ri, name: r.name, won: r.win === me.team, bat: null, pit: null };
+        const FL = PF ? r.games.filter(x => x.played && PF[x.k] && PF[x.k].ln).map(x => PF[x.k].ln) : [], gR = g - FL.length;   // 직접 한 경기 기록 + 나머지 경기는 예전처럼 계산
+        if (FL.length) {
+          const sb = FL.filter(x => x.bat && x.bat.PA), sp = FL.filter(x => x.pit && (x.pit.outs || x.pit.BF));
+          if (sb.length || batter) { sl.bat = emptyBat(); for (const x of sb) addLine(sl.bat, x.bat); if (batter && gR > 0) { const p = batRates(e), pa = Math.round(gR * (mine.segs[2] === 'S' || (me.twoWay && me.role === 'P') ? 4.3 : 1.2) * (me.twoWay && me.role === 'P' ? 0.7 : 1)); if (pa > 0) addLine(sl.bat, finishBat(simBat(p, pa, 2 - men), p, 1, 1.05, 1.1)); } sl.bat.G = g; if (!sl.bat.PA) sl.bat = null; }
+          if (sp.length || pitcher) { sl.pit = emptyPit(); for (const x of sp) addLine(sl.pit, x.pit); if (pitcher && gR > 0) { const p = pitRates(e); if (role === 'SP') { const gs = Math.round(gR / 4.5); if (gs > 0) { const s = simPitch(p, Math.round(gs * p.ipS * 3), men); s.GS = gs; s.G = gs; s.W = 0; addLine(sl.pit, s); } } else { const ip = Math.round(gR * 0.45); if (ip > 0) { const s = simPitch(p, ip * 3, men); s.G = Math.max(1, Math.round(gR * 0.5)); addLine(sl.pit, s); } } } if (!sl.pit.outs && !sl.pit.BF) sl.pit = null; }
+          line.series.push(sl);
+          if (sl.bat) { line.bat = line.bat || emptyBat(); addLine(line.bat, sl.bat); }
+          if (sl.pit) { line.pit = line.pit || emptyPit(); addLine(line.pit, sl.pit); }
+          continue;
+        }
         if (batter) {
           const p = batRates(e);
           const pa = Math.round(g * (mine.segs[2] === 'S' || (me.twoWay && me.role === 'P') ? 4.3 : 1.2) * (me.twoWay && me.role === 'P' ? 0.7 : 1));
@@ -2034,6 +2055,9 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
         if (gap <= 0) continue;
         const fw = !tfOn ? 1 : tf.indexOf(k) >= 0 ? TF.focus : mk.indexOf(k) >= 0 ? TF.other : 1;
         let g = gap * ageC * playCoef * typeC * mult * fw * sb * R.range(BAL.growthRand[0], BAL.growthRand[1]);
+        const LG = BAL.lowGrow, rv = me.r[k];
+        if (mk.indexOf(k) >= 0) g *= LG.scale * (rv < LG.ref ? 1 + LG.k * Math.min(1, (LG.ref - rv) / (LG.ref - LG.lo)) : 1 - LG.kHi * Math.min(1, (rv - LG.ref) / (LG.hi - LG.ref)));
+        if (g > gap) g = gap;
         if (k === 'spd' && me.flags.catcher) g *= 0.5;
         me.r[k] = clamp(me.r[k] + g, 20, 99);
       }
@@ -2442,6 +2466,7 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
     const games = [];
     const tot = { bat: emptyBat(), pit: emptyPit() };
     let gi = 0;
+    const IF = st.intlForce && st.intlForce.id === T.id ? st.intlForce : null; if (IF) delete st.intlForce;   // 빌드 103 (사용자 요청): 결승·동메달 결정전을 직접 했으면 그 결과로
     const play = (stage, opp) => {
       const line = [];
       let bonus = 0, bs = null, ps = null, start = false;
@@ -2458,7 +2483,7 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
           line.push(`${ipTxt(ps)}이닝 ${ps.ER}실점 ${ps.K}K`); bonus += ps.ER === 0 ? (start ? 0.06 : 0.03) : ps.ER >= 3 ? -0.05 : 0;
         }
       }
-      const win = R() < clamp((INTL_OPP[opp] || 0.5) + bonus + (F.boost || 0), 0.05, 0.97);
+      let win = R() < clamp((INTL_OPP[opp] || 0.5) + bonus + (F.boost || 0), 0.05, 0.97);
       let w = Math.max(1, Math.round(4.5 + R.gauss() * 2.5)), l = Math.max(0, Math.min(w - 1, Math.round(w - 1 - Math.abs(R.gauss()) * 2.5)));
       // 47차: 점수를 내 기록과 맞춘다 — 우리 팀 득점 ≥ 내 타점, 상대 득점 ≥ 내 자책점 (4:0 승리인데 '4실점 난타'가 나오던 문제)
       {
@@ -2468,6 +2493,16 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
         if (win && ours <= opp) ours = opp + 1 + Math.floor(Math.abs(R.gauss()) * 1.5);
         if (!win && opp <= ours) opp = ours + 1 + Math.floor(Math.abs(R.gauss()) * 1.5);
         w = win ? ours : opp; l = win ? opp : ours;
+      }
+      const FX = IF && IF.g && IF.g[stage];
+      if (FX) {   // 직접 한 경기: 계산한 내 기록을 빼고 실제 기록·결과로
+        if (bs) for (const k in bs) if (typeof bs[k] === 'number') tot.bat[k] -= bs[k];
+        if (ps) { for (const k in ps) if (typeof ps[k] === 'number') tot.pit[k] -= ps[k]; if (start) tot.pit.GS--; }
+        bs = FX.bat && FX.bat.PA ? Object.assign(emptyBat(), FX.bat) : null; ps = FX.pit && (FX.pit.outs || FX.pit.BF) ? Object.assign(emptyPit(), FX.pit) : null; start = !!(ps && ps.GS);
+        line.length = 0;
+        if (bs) { addLine(tot.bat, bs); line.push(`${bs.AB}타수 ${bs.H}안타${bs.HR ? ` ${bs.HR}홈런` : ''}${bs.RBI ? ` ${bs.RBI}타점` : ''}`); }
+        if (ps) { addLine(tot.pit, ps); line.push(`${ipTxt(ps)}이닝 ${ps.ER}실점 ${ps.K}K`); }
+        win = !!FX.win; w = win ? FX.score[0] : FX.score[1]; l = win ? FX.score[1] : FX.score[0];
       }
       // 15차: 경기 하이라이트
       let hl = '';
@@ -3562,7 +3597,7 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
 
   return {
     BAL, LABEL, POSNAME, BAT, PIT, ALL, GROUP,
-    newGame, makeCandidates, playSeason, pendingItem, choose, voluntaryRetire, careerScore,
+    newGame, makeCandidates, playSeason, pendingItem, choose, voluntaryRetire, careerScore, effR, intlOpp: INTL_OPP,
     view, debug, interest, draftRange, man, teamName, velo, ovrAt, valAt, expWAR, scoreParts, mainKeys, oppKeys, LCFG, cfgOf, leagueList, myLeagueId, findTeam,
     AVG, OBP, SLG, OPS, wOBA, lgWOBA, wRCp, wRCsum, LGW0, ERA, IP, ipTxt, rate3, posName, hofGoals, salaryLeverage, AGENCY, fmtBatShort, fmtPitShort,
     PROF, OPT, disp, dispD, campReady, campKeys, campLeft, campChance, doCamp, canPost, requestPosting, canReturnKBO, requestKboReturn, changeFocus, shopState, shopBuy, _internal: { batRates, pitRates, batExp, pitExp, ERA_SCALE, FORM0, batWAR, pitWAR, defLine },
