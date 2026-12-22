@@ -1093,11 +1093,11 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
     const post = postseason(st, stand, pro ? mine : null, cfg);
     if (cfg.id === 'KBO') { dynTick(st, lg, post); if (pro && lg.dynNote) res.lgNote = lg.dynNote; }
     // 수상·기록
-    const entries = lines.map(p => ({ id: p.id, name: p.name, team: p.team, pos: p.pos, age: p.age, ovr: Math.round(ovrAt(p.r, p.pos)), foreign: p.foreign, bat: p.season.bat, pit: p.season.pit, war: p.season.war, rookie: st.year - p.debut <= 1, def: p.season.bat ? defLine(p.r, p.pos, Math.min(cfg.games, p.season.bat.G || Math.round(p.season.bat.PA / 4.1)), R) : null }));
+    const entries = lines.map(p => ({ id: p.id, name: p.name, team: p.team, pos: p.pos, age: p.age, ovr: Math.round(ovrAt(p.r, p.pos)), foreign: p.foreign, bat: p.season.bat, pit: p.season.pit, war: p.season.war, rookie: rkOk(st, p), def: p.season.bat ? defLine(p.r, p.pos, Math.min(cfg.games, p.season.bat.G || Math.round(p.season.bat.PA / 4.1)), R) : null }));
     if (pro && ((mine.season.bat1 && mine.season.bat1.PA) || (mine.season.pit1 && mine.season.pit1.outs))) {
-      entries.push({ id: 'me', name: me.name, team: me.team, pos: me.twoWay ? (me.role === 'P' ? 'SP' : me.pos) : me.pos, age: me.age, bat: mine.season.bat1 && mine.season.bat1.PA ? mine.season.bat1 : null, pit: mine.season.pit1 && mine.season.pit1.outs ? mine.season.pit1 : null, war: myWAR, rookie: me.debut == null || st.year - me.debut <= 1, me: true, pop: me.pop, ovr: Math.round(myOVR(me)), def: mine.season.bat1 && mine.season.bat1.PA && mine.batPos !== 'DH' ? (mine.def = defLine(me.r, mine.batPos, Math.min(cfg.games, mine.season.bat1.G || Math.round(mine.season.bat1.PA / 4.1)), R)) : null });
+      entries.push({ id: 'me', name: me.name, team: me.team, pos: me.twoWay ? (me.role === 'P' ? 'SP' : me.pos) : me.pos, age: me.age, bat: mine.season.bat1 && mine.season.bat1.PA ? mine.season.bat1 : null, pit: mine.season.pit1 && mine.season.pit1.outs ? mine.season.pit1 : null, war: myWAR, rookie: rkMe(st), me: true, pop: me.pop, ovr: Math.round(myOVR(me)), def: mine.season.bat1 && mine.season.bat1.PA && mine.batPos !== 'DH' ? (mine.def = defLine(me.r, mine.batPos, Math.min(cfg.games, mine.season.bat1.G || Math.round(mine.season.bat1.PA / 4.1)), R)) : null });
     }
-    const aw = awards(entries, stand, post);
+    const aw = awards(entries, stand, post); rkMark(st, P, entries, aw);
     const leaders = buildLeaders(entries);
     for (const p of lines) { p.last = p.season; p.lastWAR = p.season.war; }
     delete lg.leaders; lg.awards = aw; lg.post = post; lg.year = st.year;
@@ -1203,10 +1203,10 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
     const wpOf = id => stand.find(s => s.id === id).pct, winsOf = id => stand.find(s => s.id === id).wins;
     for (const p of lines) if (p.season.pit) pitDecisions(p.season.pit, p.acc, wpOf(p.team), winsOf(p.team), L.lgERA);
     const post = cfg.ps === 'none' ? { rounds: [], champion: stand[0].id, seeds: [] } : postseason(st, stand, null, cfg);
-    const entries = lines.map(p => ({ id: p.id, name: p.name, team: p.team, pos: p.pos, age: p.age, ovr: Math.round(ovrAt(p.r, p.pos)), foreign: p.foreign, bat: p.season.bat, pit: p.season.pit, war: p.season.war, rookie: st.year - p.debut <= 1, def: p.season.bat ? defLine(p.r, p.pos, Math.min(cfg.games, p.season.bat.G || Math.round(p.season.bat.PA / 4.1)), R) : null }));
+    const entries = lines.map(p => ({ id: p.id, name: p.name, team: p.team, pos: p.pos, age: p.age, ovr: Math.round(ovrAt(p.r, p.pos)), foreign: p.foreign, bat: p.season.bat, pit: p.season.pit, war: p.season.war, rookie: rkOk(st, p), def: p.season.bat ? defLine(p.r, p.pos, Math.min(cfg.games, p.season.bat.G || Math.round(p.season.bat.PA / 4.1)), R) : null }));
     if (mine && ((mine.bat && mine.bat.PA) || (mine.pit && mine.pit.outs))) entries.push({ id: 'me', name: st.me.name, team: mine.team, pos: mine.pos, age: st.me.age, bat: mine.bat && mine.bat.PA ? mine.bat : null, pit: mine.pit && mine.pit.outs ? mine.pit : null, war: myWAR, me: true, pop: st.me.pop, rookie: false, ovr: Math.round(myOVR(st.me)) });
     const prevGF = GF; GF = gf;
-    L.awards = awards(entries, stand, post);
+    L.awards = awards(entries, stand, post); rkMark(st, L.p, entries, L.awards);
     const leaders = buildLeaders(entries);
     GF = prevGF;
     L.post = post; L.year = st.year;
@@ -1565,6 +1565,18 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
   }
 
   // ---------- 수상 ----------
+  // 신인왕 기준 (2026-12-23 사용자 요청, 세 모드 공통 · KBO 규정): 입단 5년 안 · 지난 시즌까지 1군 60타석·30이닝 이하 · 그해 100타석 또는 30이닝 이상 · 평생 한 번
+  const RK = { yrs: 5, pa: 60, outs: 90, minPA: 100, minOuts: 90 };
+  function rkMe(st) {
+    const me = st.me; if (st.car && st.car.aw && st.car.aw.ROY) return false;
+    const y0 = me.draft && me.draft.year ? me.draft.year : me.debut != null ? me.debut : st.year; if (st.year - y0 >= RK.yrs) return false;
+    let pa = 0, o = 0; for (const h of st.hist || []) if (h.year < st.year && h.lvl === '1군' && /^(KBO|NPB|MLB)$/.test(h.lg || 'KBO')) { if (h.bat && !h.bat.fut) pa += h.bat.PA || 0; if (h.pit && !h.pit.fut) o += h.pit.outs || 0; }
+    return pa <= RK.pa && o <= RK.outs;
+  }
+  const rkOk = (st, p) => st.year - p.debut < RK.yrs && !p.rkX && (p.debut === st.year || p.rk != null);   // p.rk: 지금까지 1군 타석(이닝은 2배로 환산). 예전 저장의 2년 차 선수는 기록이 없어 제외
+  function rkMark(st, P, entries, aw) {
+    for (const e of entries) { const p = !e.me && P[e.id]; if (!p || !(p.debut > 0) || p.rkX) continue; p.rk = Math.round((p.rk || 0) + (e.bat ? e.bat.PA || 0 : 0) + (e.pit ? (e.pit.outs || 0) / 1.5 : 0)); if (p.rk > RK.pa || (aw.roy && aw.roy.id === e.id) || st.year - p.debut >= RK.yrs - 1) { p.rkX = 1; delete p.rk; } }
+  }
   function awards(entries, stand, post) {
     const rankOf = id => (stand.find(s => s.id === id) || { rank: 9 }).rank;
     const best = (arr, f) => { let b = null, bv = -1e9; for (const x of arr) { const v = f(x); if (v > bv) { bv = v; b = x; } } return b; };
@@ -1592,7 +1604,7 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
       if (e.me) s += clamp((e.pop || 0) * V.popPer, 0, V.popMax);   // 화제성(인기) — 다른 선수는 기본값 0
       return s;
     });
-    const roy = best(entries.filter(e => e.rookie), e => e.war);
+    const roy = best(entries.filter(e => e.rookie && ((e.bat && e.bat.PA >= RK.minPA) || (e.pit && e.pit.outs >= RK.minOuts))), e => e.war);
     // 52차: 올해의 투수상 — 리그(KBO·일본·미국)마다 그해 최고 투수 1명 (WAR + 투수 타이틀)
     const poy = best(qP.length ? qP.concat(pits.filter(e => (e.pit.SV || 0) >= 30)) : pits, e => e.war + ['다승왕', '평균자책점왕', '탈삼진왕', '세이브왕'].filter(k => titles[k] === e).length * 0.6);
     return { titles, gg, mvp, roy, poy };

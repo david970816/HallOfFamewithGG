@@ -36,7 +36,13 @@ const Mgr = (() => {
     if (!GG().store.set('gg_mgr', lg)) { if (c.news) c.news = c.news.slice(-30); lg.G.w.mail = lg.G.w.mail.slice(0, 60); c.myBox = {}; if (!GG().store.set('gg_mgr', lg) && !quiet) X.msg = '저장 공간이 부족해 저장하지 못했다. 다른 모드의 저장을 정리해 보자.'; }
   }
   // ---------- 예전 리그모드 저장 정리 (한 번만): 보관함 선수의 기록은 옮기고, 쉬던 선수는 풀어 준다 ----------
+  const SAVE_V = 2;   // 하던 리그를 모두 처음부터 다시 시작하게 할 때 올린다 (2: 빌드 113 — 선수 능력치·라인업·소식이 크게 바뀌어 사용자 요청으로 초기화)
   function dropOld() {
+    let g = null; try { g = GG().store.get('gg_mgr', null); } catch (e) { /* 저장 없음 */ }
+    if (g && (!g.G || (g.G.rv || 1) < SAVE_V)) {
+      try { if (g.teams) { const vv = I().vault(); M.resetLives(g, vv); if (g.G && !g.G.end) I().keepMgr(g, vv); I().saveVault(vv); } } catch (e) { console.error('리그 초기화', e); }
+      GG().store.del('gg_mgr'); delete ModesUI._st.lg; V.wiped = 1;
+    }
     let old = null; try { if (localStorage.getItem('gg_league') == null) return; old = GG().store.get('gg_league', null); } catch (e) { return; }
     try { if (old && old.teams) { const vv = I().vault(); M.resetLives(old, vv); I().keepMgr(old, vv); I().saveVault(vv); } } catch (e) { console.error('예전 리그 정리', e); }
     GG().store.del('gg_league');
@@ -47,7 +53,7 @@ const Mgr = (() => {
     const w = { v: 1, seed, phase: 'hs', date: L.ymd(y, 1, 5), mail: [], cand: [], mailSeq: 0, watch: [], rel: {}, hist: [], ph: {}, log: [], me: { id: 'MG', name: name, pos: 'DH', age: 40, r: {}, prof0: {} }, wk: null, lid: seed + '-m' };
     w.wk = L.weekKey(w.date);
     const lg = { v: 1, mode: 'league', seed, my: tid, club: null, year: y, season: 1, teams, players, cards: {}, lineup: null, lineups: {}, hist: [], cardRec: {}, ageV: 1, capV: 1, realV: 1, aiV: 2, fnV: 1, fillV: 7, life: true, brk: 1, noInj: 1 };
-    lg.G = { v: 1, w, name, y0: y, until: y + 2, set: { hl: 'norm', spd: 'norm', nw: 'all' }, mode: 'auto', tgt: null, rec: [], req: [], mor: {}, prom: [], fired: 0, clubs: {}, path: [[tid, y]] };
+    lg.G = { v: 1, rv: SAVE_V, w, name, y0: y, until: y + 2, set: { hl: 'norm', spd: 'norm', nw: 'all' }, mode: 'auto', tgt: null, rec: [], req: [], mor: {}, prom: [], fired: 0, clubs: {}, path: [[tid, y]] };
     Object.defineProperty(w, 'plg', { value: lg, enumerable: false, writable: true, configurable: true });
     for (const t of teams) { lg.lineups[t.id] = M.autoLineup(t.roster.map(id => players[id])); for (const id of t.roster) if (players[id].age == null) players[id].age = T.aiAge0(id, players[id], y); }
     L.frInit(w, lg, true); T.startLeagueSeason(lg); lg.cur.pre = 2; L.plgMg(w, lg, L.mgInit);
@@ -213,12 +219,12 @@ const Mgr = (() => {
   // ---------- 행사 구경 (사용자 요청): 신인 드래프트 지명식 · KBO 시상식을 하나씩 본다 ----------
   //   lg.G.hall = { k: 'dr'|'aw', y, id: 메일, rows } · rows: dr [라운드, 전체 순번, 구단, 선수 id, 이름, 자리, OVR] · aw [분류, 부문, 이름, 구단 이름, 기록, 구단 id]
   //   보기 전에는 메일에 결과를 쓰지 않는다 (m.hid = 다 본 뒤의 제목·글)
-  function hallMail(lg, k, m, rows, hid) { const x = say(lg, m); x.mg1 = 1; x.hall = k; x.hid = hid; lg.G.hall = { k, y: lg.year, id: x.id, rows }; if (R && R.mode === 'auto' && (lg.G.set.nw || 'all') !== 'off') halt(); else hallDone(lg); }
+  function hallMail(lg, k, m, rows, hid) { if (k === 'dr') hallDone(lg); const x = say(lg, m); x.mg1 = 1; x.hall = k; x.hid = hid; lg.G.hall = { k, y: lg.year, id: x.id, rows }; if ((lg.G.set.nw || 'all') === 'off') hallDone(lg); else if (R && R.mode === 'auto') halt(); }   // 시리즈·날짜 진행은 멈추지 않지만, 결과를 숨겨 둔 초대 메일이 남는다
   function hallDone(lg) { const H = lg.G.hall, m = H && lg.G.w.mail.find(x => x.id === H.id); if (m && m.hid) { m.title = m.hid[0]; m.body = m.hid[1]; delete m.hid; for (const x of lg.G.w.mail) if (x.spoil === 'hall') delete x.spoil; } }
   function awShow(lg) {
-    const A = lg.cur.awards, w = lg.G.w; if (!A) return; const rows = L.awRows(w, lg, A), m = w.mail.concat(w.cand).find(x => /KBO 시상식 — MVP/.test(x.title || '') && x.date === w.date), t = m ? [m.title, m.body] : ['🏆 KBO 시상식 결과', ''];
+    const A = lg.cur.awards, w = lg.G.w; if (!A) return; hallDone(lg); const rows = L.awRows(w, lg, A), m = w.mail.concat(w.cand).find(x => /KBO 시상식 — MVP/.test(x.title || '') && x.date === w.date), t = m ? [m.title, m.body] : ['🏆 KBO 시상식 결과', ''];
     if (m) { w.mail = w.mail.filter(x => x !== m); w.cand = w.cand.filter(x => x !== m); } const mine = w.mail.find(x => x.date === w.date && /^🏅 우리 선수/.test(x.title)); if (mine) { mine.spoil = 'hall'; mine.id = ++w.mailSeq; }
-    hallMail(lg, 'aw', { cat: '시상', from: 'KBO', title: `🏆 ${lg.year} KBO 시상식이 열린다`, body: '타이틀 · 골든글러브 · 신인왕 · 올해의 투수상 · MVP 순서로 발표합니다.\n\n시상식장에서 하나씩 볼 수도 있고, 결과만 바로 볼 수도 있습니다.' }, rows, t);
+    hallMail(lg, 'aw', { cat: '시상', from: 'KBO', title: `🏆 ${lg.year} KBO 시상식에 초대합니다`, body: `${lg.G.name} 감독님, ${lg.year} KBO 시상식에 초대합니다. ${lg.club.name} 자리를 마련해 두었습니다.\n\n타이틀 · 골든글러브 · 신인왕 · 올해의 투수상 · MVP 순서로 발표합니다. 참석해서 하나씩 볼 수도 있고, 결과만 바로 볼 수도 있습니다.` }, rows, t);
   }
   const HL_T = { t: null };
   const hallStop = () => { clearTimeout(HL_T.t); HL_T.t = null; };
@@ -226,7 +232,7 @@ const Mgr = (() => {
     hallStop(); const step = () => {
       HL_T.t = null; const lg = load(), H = lg && lg.G.hall; if (!H || V.page !== 'hall' || GG().App.view !== 'x-league') return; if (GG().$modal.querySelector('.l-psheet')) { HL_T.t = setTimeout(step, 400); return; }
       const aw = H.k === 'aw'; if (aw && !V.hq) { if (V.hn >= H.rows.length) { hallDone(lg); save(true); hallPaint(lg); return; } V.hq = 1; HL_T.t = setTimeout(step, H.rows[V.hn][0] ? 750 : 1900); hallPaint(lg); return; }
-      V.hq = 0; V.hn = Math.min(H.rows.length, V.hn + 1); const r = H.rows[V.hn - 1], mine = r && r[aw ? 5 : 2] === lg.my; if (V.hn >= H.rows.length && !aw) { hallDone(lg); save(true); } else HL_T.t = setTimeout(step, aw ? (!r[0] ? 2400 : mine ? 1900 : 1100) : mine ? 1700 : 350); hallPaint(lg);
+      V.hq = 0; V.hn = Math.min(H.rows.length, V.hn + 1); const r = H.rows[V.hn - 1], mine = r && r[aw ? 5 : 2] === lg.my; if (aw && mine && !r[0]) { V.hb = 1; hallPaint(lg); return; }   // 우리 선수가 신인왕·투수상·MVP: 큰 화면으로 축하하고, 누르면 이어진다 if (V.hn >= H.rows.length && !aw) { hallDone(lg); save(true); } else HL_T.t = setTimeout(step, aw ? (!r[0] ? 2400 : mine ? 1900 : 1100) : mine ? 1700 : 350); hallPaint(lg);
     };
     HL_T.t = setTimeout(step, 700);
   }
@@ -239,7 +245,8 @@ const Mgr = (() => {
     const card = q ? `<div class="l-drcard l-awq" style="--tc:#6b4a12"><div class="no">${esc(q[0] || '오늘의 주인공')}</div><div class="nm">${esc(q[1])}</div><div class="sc">수상자는…</div></div>` : !r ? `<div class="l-drcard" style="--tc:${aw ? '#6b4a12' : '#1f3a68'}"><div class="nm">잠시 뒤 시작합니다</div><div class="sc">${aw ? '타이틀 · 골든글러브 · 신인왕 · 투수상 · MVP' : `${lg.teams.length}개 구단 · ${A[A.length - 1][0]}라운드`}</div></div>`
       : aw ? `<div class="l-drcard l-whoosh${r[0] ? '' : ' gold'}" style="--tc:${tc(r[5])}"><div class="no">🏆 ${esc(r[0] ? `${r[0]} ${r[1]}` : r[1])}</div><div class="nm">${esc(r[2])}</div><div class="tm">${esc(r[3])}</div><div class="sc">${esc(r[4] || '')}</div></div>` : `<div class="l-drcard l-whoosh" style="--tc:${tc(r[2])}"><div class="no">${r[0]}라운드 ${nth(r)}번 <span>전체 ${r[1]}순위</span></div><div class="tm">${esc(tn(lg, r[2]))}</div><div class="nm">${esc(r[4])}</div><div class="sc">${esc(pko(r[5]))} · OVR ${r[6]}</div></div>`;
     const cap = mine.length ? aw ? `🏆 우리 선수: ${mine.slice(-3).map(x => x[2]).join(', ')}` : `✅ 우리 지명: ${mine.slice(-3).map(x => `${x[0]}R ${x[4]}`).join(', ')}` : aw ? '우리 구단 자리 — 무대를 지켜보고 있다' : '우리 구단 자리 — 차례를 기다리고 있다';
-    return `${done ? '' : `<div class="l-drhall${aw ? ' l-awhall' : ''}">${px(aw ? 'award' : 'draft', 'l-drbg')}<div class="l-drscr"><div class="hd">${aw ? `${esc((q || r || ['KBO 시상식'])[0] || 'KBO 시상식')} · ${n}/${A.length}` : `${r ? r[0] : 1}라운드 · ${n}/${A.length}명`}</div>${card}</div></div>
+    const big = aw && V.hb && r ? `<div class="l-mypick" style="--tc:${tc(r[5])}"><div class="hof-confetti">${Array.from({ length: 36 }, (_, i) => `<i style="left:${(i * 37) % 100}%;animation-duration:${2.2 + (i % 5) * 0.4}s;animation-delay:${((i % 12) * 0.13).toFixed(2)}s;background:${['#facc15', '#ef4444', '#3b82f6', '#22c55e', '#ffffff'][i % 5]}"></i>`).join('')}</div><div class="l-mp-in"><div class="t1">🏆 ${esc(r[1])}</div><div class="t2">${H.y} KBO 시상식</div><div class="t3">${esc(r[2])}</div><div class="t4">우리 선수가 받았습니다!</div><div class="t5">${esc(r[3])}${r[4] ? ` · ${esc(r[4])}` : ''}</div><button class="btn go" data-act="m-hall" data-v="big">축하해 주기 👏</button></div></div>` : '';
+    return `${big}${done ? '' : `<div class="l-drhall${aw ? ' l-awhall' : ''}">${px(aw ? 'award' : 'draft', 'l-drbg')}<div class="l-drscr"><div class="hd">${aw ? `${esc((q || r || ['KBO 시상식'])[0] || 'KBO 시상식')} · ${n}/${A.length}` : `${r ? r[0] : 1}라운드 · ${n}/${A.length}명`}</div>${card}</div></div>
       <div class="l-drseat">${px('drtable', 'l-drbg', lg.club.color)}<div class="cap">${esc(cap)}</div></div>${!aw && nx ? `<div class="l-drnext small">다음 순서: <b>${esc(tn(lg, nx[2]))}</b> (${nx[0]}라운드 ${nth(nx)}번)</div>` : ''}`}
       ${done && mine.length ? `<div class="l-resbox"><b>${aw ? '우리 선수 수상' : '우리 구단 지명'}</b><div class="small">${mine.map(x => `<span class="l-chip">${esc(aw ? `${x[1]} ${x[2]}` : `${x[0]}라운드 ${x[4]} (${pko(x[5])})`)}</span>`).join(' ')}</div></div>` : ''}
       <div class="l-drlist"${done ? ' style="max-height:none"' : ''}>${A.slice(0, n).map(row).join('')}</div>
@@ -248,10 +255,11 @@ const Mgr = (() => {
   const vHall = lg => { const H = lg.G.hall; if (!H) { V.page = null; return vHome(lg); } return `<div class="l-top"><button class="l-back" data-act="m-hall" data-v="x">‹ 소식으로</button><span class="spacer"></span></div><div class="panel${H.k === 'aw' ? ' l-awc' : ''}"><h3 style="margin:0">${H.k === 'aw' ? '🏆' : '📣'} ${H.y} ${H.k === 'aw' ? 'KBO 시상식' : 'KBO 신인 드래프트'}</h3><div id="m-hall">${hallBody(lg)}</div></div>`; };
   function hallClick(lg, v) {
     const H = lg.G.hall; if (!H) return; const A = H.rows, c = H.k === 'aw' ? 5 : 2, go = () => { V.page = 'hall'; GG().render(); }; hallStop();
+    if (v === 'big') { V.hb = 0; if (V.hn >= A.length) { hallDone(lg); save(true); } else hallAuto(); hallPaint(lg); return; } V.hb = 0;
     if (v === 'live') { V.hn = 0; V.hq = 0; V.page = 'hall'; hallAuto(); GG().render(); window.scrollTo(0, 0); return; }
     if (v === 'res') { V.hn = A.length; V.hq = 0; hallDone(lg); save(true); go(); window.scrollTo(0, 0); return; }
     if (v === 'x') { V.page = 'art'; V.art = H.id; V.hq = 0; if (V.hn >= A.length) hallDone(lg); save(true); GG().render(); window.scrollTo(0, 0); return; }
-    V.hq = 0; if (v === 'all') V.hn = A.length; else if (v === 'nx') { const g = (A[V.hn] || [])[0]; let k = V.hn; while (k < A.length && A[k][0] === g) k++; V.hn = k; } else if (v === 'my') { let k = V.hn; while (k < A.length && A[k][c] !== lg.my) k++; V.hn = Math.min(A.length, k + 1); }
+    V.hq = 0; if (v === 'all') V.hn = A.length; else if (v === 'nx') { const g = (A[V.hn] || [])[0]; let k = V.hn; while (k < A.length && A[k][0] === g) k++; V.hn = k; } else if (v === 'my') { let k = V.hn; while (k < A.length && A[k][c] !== lg.my) k++; V.hn = Math.min(A.length, k + 1); const r = A[V.hn - 1]; if (H.k === 'aw' && r && !r[0] && r[c] === lg.my) V.hb = 1; }
     if (V.hn >= A.length) { hallDone(lg); save(true); } else if (v === 'go') hallAuto(); hallPaint(lg);
   }
   // ---------- 소식함 (2026-12-23 사용자 요청: 인생모드와 같은 방식): 경기 날 라인업 · 경기 결과 · 팀과 리그 소식 · 주간 브리핑 ----------
@@ -701,7 +709,7 @@ const Mgr = (() => {
     const H = lg.G.hall, all = w.mail.filter(x => x === m || !x.spoil), i = all.indexOf(m), k0 = Math.max(0, Math.min(i - 3, all.length - 30)), more = all.slice(k0, k0 + 30), nb = (x, t) => `<button class="btn small" data-act="m-art" data-v="${x ? x.id : ''}" ${x ? '' : 'disabled'}>${t}</button>`, big = (k, v, t, c) => `<button class="btn ${c || ''} block" data-act="${k}" data-v="${v}" style="margin-top:6px">${t}</button>`, pd = m.lu && pendG(lg), mu = !isNd(m) && m.mg1 ? mustNx(lg) : null, left = m.done ? needs(lg).length : 0;
     const nav = `<div class="row l-artnav">${nb(all[i - 1], '‹ 이전 메일')}<span class="tiny muted num">${i + 1} / ${all.length}</span>${nb(all[i + 1], '다음 메일 ›')}</div>`;
     const opts = isNd(m) ? `<div class="tiny" style="margin-top:8px">⏰ 답할 때까지 진행이 멈춘다</div>${lun ? big('m-tab', 'lu', '📋 라인업 고치고 오기') : ''}<div class="l-opts">${m.need.opts.map(([k, t], j) => `<button class="btn ${j ? '' : 'go'} block" data-act="m-ans" data-v="${esc(k)}" data-id="${m.id}">${esc(t)}</button>`).join('')}</div>` : m.done ? `<div class="l-chip" style="margin-top:10px">답변: ${esc(m.ans || '')}</div>${m.mk === 'lu' && !left ? '' : big(left ? 'm-need' : 'm-page', '', left ? `다음 답할 연락 (${left}건)` : '홈으로', 'go')}` : '';
-    const act = `${m.go ? big('m-tab', m.go, '구단에 요청하러 가기 ›') : ''}${m.hall && H && H.id === m.id ? big('m-hall', 'live', `▶ ${m.hall === 'aw' ? '시상식' : '지명식'} 처음부터 보기`, 'go') + big('m-hall', 'res', '결과만 보기') : ''}${m.box && lg.cur.myBox && lg.cur.myBox[m.box] ? big('x-lg-box', esc(m.box), '박스스코어 보기') : ''}${m.act === 'l-ps' ? big('m-ps', '', '🍂 가을야구 현황 보기', 'go') : /브리핑|순위/.test(m.title) ? big('m-rank', '', '순위 보기') : ''}${pd && !lun && pd.d === m.date ? big('m-live', '', pd.on ? '▶ 하던 경기 이어서' : '▶ 경기 시작', 'go') + big('m-skip', '', '경기 스킵') + (pd.on ? '' : big('m-tab', 'lu', '📋 라인업 고치기')) : ''}${m.lu && !lun && lg.G.set.lu === 'auto' ? '<div class="tiny muted" style="margin-top:8px">라인업 자동 확정이 켜져 있다. <button class="l-link" data-act="m-opt" data-k="lu" data-v="ask">끄기</button></div>' : ''}`;
+    const act = `${m.go ? big('m-tab', m.go, '구단에 요청하러 가기 ›') : ''}${m.hall && H && H.id === m.id ? big('m-hall', 'live', m.hall === 'aw' ? '🎩 시상식 참석하기' : '▶ 지명식 처음부터 보기', 'go') + big('m-hall', 'res', '결과만 보기') : ''}${m.box && lg.cur.myBox && lg.cur.myBox[m.box] ? big('x-lg-box', esc(m.box), '박스스코어 보기') : ''}${m.act === 'l-ps' ? big('m-ps', '', '🍂 가을야구 현황 보기', 'go') : /브리핑|순위/.test(m.title) ? big('m-rank', '', '순위 보기') : ''}${pd && !lun && pd.d === m.date ? big('m-live', '', pd.on ? '▶ 하던 경기 이어서' : '▶ 경기 시작', 'go') + big('m-skip', '', '경기 스킵') + (pd.on ? '' : big('m-tab', 'lu', '📋 라인업 고치기')) : ''}${m.lu && !lun && lg.G.set.lu === 'auto' ? '<div class="tiny muted" style="margin-top:8px">라인업 자동 확정이 켜져 있다. <button class="l-link" data-act="m-opt" data-k="lu" data-v="ask">끄기</button></div>' : ''}`;
     return `<div class="l-top"><button class="l-back" data-act="m-page" data-v="">‹ 목록으로</button><span class="spacer"></span></div>${nav}
       <div class="panel l-art">${L.fOf(m) === 'a' ? '<div class="l-trophy">🏆</div>' : ''}<div class="tiny muted">${m.date ? L.dTxt(m.date) : ''}${m.from ? ` · ${esc(m.from)}` : ''}</div><h2>${esc(m.title)}</h2><div class="l-body">${esc(m.body || '').replace(/\n/g, '<br>')}</div>${opts}${act ? `<hr>${act}` : ''}${mu ? `<hr>${big('m-art', mu.id, `다음 큰 소식: ${esc(mu.title)} ›`, 'go')}` : ''}</div>
       ${nav}${more.length > 1 ? `<h3 style="margin:14px 0 6px">전체 메일</h3><div class="l-feeds">${more.map(x => x === m ? row(x).replace('class="l-feed', 'class="l-feed cur') : row(x)).join('')}</div>` : ''}`;
@@ -779,7 +787,7 @@ const Mgr = (() => {
   }
   function viewCreate() {
     const D = GAME_DATA.teams; if (!V.club) V.club = D[0].id; const sv = V.name || '';
-    return `<div class="l-wrap"><div class="l-top"><button class="l-back" data-act="home">‹ 골글</button><b class="l-brand">리그모드</b></div>${I().msgBox()}
+    return `<div class="l-wrap"><div class="l-top"><button class="l-back" data-act="home">‹ 골글</button><b class="l-brand">리그모드</b></div>${I().msgBox()}${V.wiped ? '<div class="panel small">🔄 <b>업데이트로 리그가 새로 시작됩니다</b><br>선수 능력치와 라인업이 크게 바뀌어 하던 리그를 정리했습니다. 보관함 선수와 기록은 그대로 있습니다. 구단을 다시 골라 주세요.</div>' : ''}
       <div class="panel"><h2 style="margin-top:0">KBO 감독이 되어 보자</h2><div class="small">구단 하나를 맡아 라인업을 짜고, 승부처에서 작전을 지시한다. 경기는 점수만 빠르게 지나가다가 승부처에서 멈춘다. 선수 계약과 영입은 구단이 하고, 감독은 구단에 요청한다. 내 보관함 선수도 겨울마다 넣을 수 있다.</div></div>
       <div class="panel"><h3>감독 이름</h3><input id="m-name" class="inp" maxlength="8" placeholder="이름 (2~8자)" value="${esc(sv)}" style="width:100%"></div>
       <div class="panel"><h3>맡을 구단</h3><div class="m-clubs">${D.map(t => `<button class="btn ${V.club === t.id ? 'on' : ''}" data-act="m-cl" data-v="${t.id}" style="--team:${esc(t.color)}">${esc(t.name)}</button>`).join('')}</div></div>${pvClub()}<button class="btn go block" data-act="m-create" style="margin-top:12px">감독 시작 ▶</button></div>`;

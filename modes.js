@@ -724,7 +724,28 @@ const Modes = (function () {
     }
     return players;
   }
-  function makeRosters(seed, old, cap) {   // old: true = 179차 전 가상 이름, '25' = 2025 시즌 명단 (둘 다 하던 인생모드 저장을 바꿀 때만 쓴다) · cap: 최고 OVR 80 안팎 (온라인 랭킹전만)
+  // 실력 등급 (data.js kboGrade): 등급마다 가운데 OVR이 있고 새 게임마다 ±4 안에서 달라진다. 세부 능력치는 생성값의 개성을 60%만 남기고 특징을 더한다
+  const GRD = { 'S+': 88, S: 85, 'A+': 81, A: 77, 'B+': 73, B: 70, 'B-': 67, 'C+': 63, C: 60, sd: 2, max: 4, tag: 8, keep: 0.6, pot: [0, 80, 87], potSd: 3 };
+  const GTAG = { 장: 'pow', 교: 'con', 선: 'eye', 발: 'spd', 수: 'def', 어: 'arm', 속: 'vel', 위: 'stf', 제: 'ctl', 변: 'brk', 체: 'sta', 멘: 'men' };
+  let gradeMap = null;
+  function gradeOf(tid, name, pos) {   // 같은 구단에 같은 이름이 있으면 표에 "이름/자리"로 적는다
+    if (!gradeMap) { gradeMap = {}; for (const t in DATA.kboGrade || {}) { const m = gradeMap[t] = {}; for (const s of DATA.kboGrade[t].split(',')) { const x = s.match(/^(\S+) ([^:*]+)(?::([^*]+))?(\**)$/); if (x) m[x[2]] = { g: x[1], tag: (x[3] || '').split('').map(c => GTAG[c]).filter(Boolean), pot: x[4].length }; } } }
+    const m = gradeMap[tid] || {}; return m[name + "/" + pos] || m[name] || null;
+  }
+  const gBell = R => clamp(R.gauss() * GRD.sd, -GRD.max, GRD.max);
+  function setOvr(p, t) {   // 모든 주요 능력치를 같은 폭으로 올리고 내려 OVR을 맞춘다
+    const keys = isPitcher(p) ? S.PIT : S.BAT, r0 = Object.assign({}, p.r), at = d => { for (const k of keys) p.r[k] = Math.round(clamp(r0[k] + d, 22, 99)); return dispOvr(p.r, p.pos); };
+    let lo = -60, hi = 60; for (let n = 0; n < 9; n++) { const m = (lo + hi) / 2; if (at(m) < t) lo = m; else hi = m; } at(hi); rateCache.delete(p); return p;
+  }
+  function gradeOne(R, tid, p, def) {   // def: 표에 없는 선수의 가운데 OVR
+    const e = gradeOf(tid, p.name, p.pos), t = Math.round((e ? GRD[e.g] : def) + gBell(R)), keys = isPitcher(p) ? S.PIT : S.BAT, tpl = TPL[p.pos] || {}, avg = keys.reduce((a, k) => a + p.r[k] - (tpl[k] || 0), 0) / keys.length;
+    for (const k of keys) p.r[k] = clamp(avg + (tpl[k] || 0) + (p.r[k] - (tpl[k] || 0) - avg) * GRD.keep + (e && e.tag.indexOf(k) >= 0 ? GRD.tag : 0), 22, 96);
+    setOvr(p, t); if (e && e.pot) p.pot = Math.max(t, Math.round(GRD.pot[e.pot] + R.gauss() * GRD.potSd)); return p;
+  }
+  function gradeAll(seed, teams, players) {
+    for (const t of teams) t.roster.forEach((id, i) => { const p = players[id], kind = ROSTER[i][1], pos = ROSTER[i][0]; gradeOne(makeRng(hash(`grade|${seed}|${id}`)), t.id, p, p.foreign ? p.aq ? 74 : 78 : kind === 's' ? 70 : kind === 'b' ? 62 : kind === 'p' ? 68 : 63); });
+  }
+  function makeRosters(seed, old, cap, plain) {   // old: true = 179차 전 가상 이름, '25' = 2025 시즌 명단 (둘 다 하던 인생모드 저장을 바꿀 때만 쓴다) · cap: 최고 OVR 80 안팎 (온라인 랭킹전만)
     const top = cap ? capTop : p => p;
     const R = makeRng(hash('rosters|' + seed));
     const BAL = S.BAL, players = {}, teams = [];
@@ -756,6 +777,7 @@ const Modes = (function () {
       teams.push(t);
     }
     if (old !== true) kboNames(players, old === '25');
+    if (!old && !cap && !plain) gradeAll(seed, teams, players);
     return { teams, players };
   }
 
@@ -767,14 +789,19 @@ const Modes = (function () {
     nSP = nSP || 5;
     const bats = pool.filter(isBatter), pits = pool.filter(isPitcher);
     const taken = new Set(), field = {};
-    for (const slot of ['C', 'SS', '2B', 'CF', '3B', 'RF', 'LF', '1B']) {
-      const cand = bats.filter(p => !taken.has(p.id));
-      if (!cand.length) break;
+    // 자리마다 제 포지션 선수를 먼저 세우고, 남은 선수가 자리를 옮겨서라도 확실히 나으면 그때 바꾼다 (2026-12-23: 잘하는 좌익수가 중견수로 가고 중견수가 좌익수로 밀리던 문제)
+    const SL = ['C', 'SS', '2B', 'CF', '3B', 'RF', 'LF', '1B'], SC = {};
+    for (const slot of SL) {
       // 제 포지션 선수를 우선 (다른 포지션은 한참 더 잘 칠 때만 · 내야 ↔ 외야는 뛸 선수가 없을 때만)
       const ofS = /^[LCR]F$/.test(slot), far = p => p.role !== 'TW' && simPos(p.pos) !== 'DH' && (simPos(p.pos) === 'OF') !== ofS && slot !== '1B';
       const score = p => S.ovrAt(effR(p, slot), simPos(slot)) + (natural(p, slot) ? 0 : far(p) ? -40 : -10) + (simPos(p.pos) === 'DH' && slot !== '1B' ? -10 : 0);
-      cand.sort((a, b) => score(b) - score(a));
-      field[slot] = cand[0].id; taken.add(cand[0].id);
+      const m = SC[slot] = new Map(bats.map(p => [p.id, score(p)])), c = bats.filter(p => !taken.has(p.id) && natural(p, slot)).sort((a, b) => m.get(b.id) - m.get(a.id))[0];
+      if (c) { field[slot] = c.id; taken.add(c.id); }
+    }
+    for (let n = 0; n < 40; n++) {   // 빈자리 채우기 · 더 나은 선수로 바꾸기 (가장 이득이 큰 것부터)
+      let best = null;
+      for (const slot of SL) for (const p of bats) if (!taken.has(p.id)) { const g = SC[slot].get(p.id) - (field[slot] ? SC[slot].get(field[slot]) : -1000); if (g > 0 && (!best || g > best.g)) best = { g, slot, id: p.id }; }
+      if (!best) break; if (field[best.slot]) taken.delete(field[best.slot]); field[best.slot] = best.id; taken.add(best.id);
     }
     const restB = bats.filter(p => !taken.has(p.id)).sort((a, b) => S.ovrAt(b.r, 'DH') - S.ovrAt(a.r, 'DH'));
     if (restB.length) { field.DH = restB[0].id; taken.add(restB[0].id); }
@@ -2078,7 +2105,7 @@ const Modes = (function () {
   function leagueSummary(lg, final) {
     const cur = lg.cur, stand = leagueStandings(lg), me = stand.find(s => s.id === lg.my);
     const mine = new Set(myPool(lg).map(p => p.id).concat(Object.keys(lg.cards), Object.keys(lg.gone || {}), Object.keys(lg.players).filter(id => id.indexOf(lg.my + ':') === 0)));
-    return seasonSummary({ stats: cur.stats, stand, games: MB.league.games, played: me.w + me.l + me.t, year: cur.year, seed: lg.seed + ':' + cur.season, playerOf: id => lgPlayer(lg, id), mine, final, rook: lg.life ? id => { if (lg.rkUsed && lg.rkUsed[id]) return false; const p = lg.players[id], y = id === 'ME' ? lg.rkMe : p && !p.foreign && p.rookie; return !!y && (lg.rkUsed ? cur.year - y >= 0 && cur.year - y < 5 : y === cur.year); } : null });
+    return seasonSummary({ stats: cur.stats, stand, games: MB.league.games, played: me.w + me.l + me.t, year: cur.year, seed: lg.seed + ':' + cur.season, playerOf: id => lgPlayer(lg, id), mine, final, rook: lg.life ? id => { if ((lg.rkUsed && lg.rkUsed[id]) || (lg.hist || []).some(h => h.year !== cur.year && h.awards && h.awards.roy && h.awards.roy.id === id)) return false;   /* 신인왕은 평생 한 번 */ const p = lg.players[id], y = id === 'ME' ? lg.rkMe : p && !p.foreign && p.rookie; return !!y && (lg.rkUsed ? cur.year - y >= 0 && cur.year - y < 5 : y === cur.year); } : null });
   }
 
   // ================================================================
@@ -2431,7 +2458,7 @@ const Modes = (function () {
   }
   // 리그 만들기. info = { env, season, lid, uids: [6자리, null = (AI)] }
   function slNew(info) {
-    const seed = hash(`sl|${info.env}|${info.season}|${info.lid}`), { teams, players } = makeRosters(seed);
+    const seed = hash(`sl|${info.env}|${info.season}|${info.lid}`), { teams, players } = makeRosters(seed, false, false, true);
     const six = teams.slice(0, SLG.teams);
     for (const t of teams.slice(SLG.teams)) for (const id of t.roster) delete players[id];
     const lg = { v: 1, mode: 'shared', seed, my: null, club: {}, year: +info.season.slice(0, 4), season: 1, teams: six, players, cards: {}, lineups: {}, sl: { env: info.env, season: info.season, lid: info.lid, uids: info.uids.slice(0, SLG.teams), g: 0, sig: '' } };
@@ -2555,7 +2582,7 @@ const Modes = (function () {
     gameDate, dateTxt, postDate,
     newLeague, signCards, activateCard, onNoAge, onDropCard, freshCards, canSign, inPre, preNext, startPreview, renameKo, ownPlayers, myPool, lgPlayer, playLeagueDay, playLeagueDays, seriesLeft, nextOpp, playLeagueMonth, playLeagueAll, leagueStandings, leaguePostInit, playLeagueSeries, playLeaguePostAll, nextLeagueSeason, monthOf, seriesWins, leaders,
     seasonSummary, leagueSummary, awardsOf, USER_CLUBS,
-    _t: { syncMyRoster, setBoxHook: f => { boxHook = f; }, aiAge0, capTop, hash, makeRng, standList, addBox, emptyStat, startLeagueSeason, slotPlayer, genPlayer, makeRosters, kboNames },   // 인생모드(life.js)도 쓴다
+    _t: { gradeOf, gradeOne, syncMyRoster, setBoxHook: f => { boxHook = f; }, aiAge0, capTop, hash, makeRng, standList, addBox, emptyStat, startLeagueSeason, slotPlayer, genPlayer, makeRosters, kboNames },   // 인생모드(life.js)도 쓴다
   };
 })();
 if (typeof module !== 'undefined') module.exports = Modes;

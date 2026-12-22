@@ -874,7 +874,7 @@
         ${sv && !sv.done ? contCard(sv) : ''}
         <button class="btn ${sv && !sv.done ? '' : 'go'} block" data-act="new">커리어모드 시작</button>
         ${window.ModesUI ? '<button class="btn block" data-act="x-go" data-v="x-online">🏆 온라인 랭킹전</button>' : ''}
-        ${window.Life ? '<button class="btn block" data-act="l-go">🌱 인생모드</button>' : ''}
+        ${window.Life ? '<button class="btn block" data-act="l-go">🌱 인생모드 (선수)</button>' : ''}
         ${window.Mgr ? '<button class="btn block" data-act="x-go" data-v="x-league">🧢 리그모드 (감독)</button>' : ''}
         <button class="btn block" data-act="page" data-v="lineup">🧤 명예의 전당 골든글러브</button>
         ${window.ModesUI ? '<button class="btn block" data-act="x-go" data-v="x-vault">🗂️ 선수 보관함</button>' : ''}

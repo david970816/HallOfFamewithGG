@@ -3104,7 +3104,7 @@ const Life = (() => {
     const on = new Set(t.roster.map(id => (lg.players[id] || {}).name)), pool = (GAME_DATA.kboRosters[t.id] || []).map(s => s.split(' ')).filter(x => !on.has(x[0]) && lg.year - x[2] >= 18);
     for (const p of L) {
       const w = /^[LCR]F$/.test(p.pos) ? ['OF'] : p.pos === 'DH' ? ['DH', '1B', 'OF'] : [p.pos], j = w.map(k => pool.findIndex(x => x[1] === k)).find(i => i >= 0); if (j == null) continue;
-      const x = pool.splice(j, 1)[0]; p.name = x[0]; p.by = +x[2]; p.age = lg.year - p.by;
+      const x = pool.splice(j, 1)[0]; p.name = x[0]; p.by = +x[2]; p.age = lg.year - p.by; if (T.gradeOf(t.id, p.name, p.pos)) T.gradeOne(T.makeRng(T.hash(`grade|${lg.seed}|${t.id}|${p.name}`)), t.id, p);   // 2군에 있어도 실력 등급대로
     }
   }
   function frInit(st, lg, real) {   // 처음 한 번: 지금 보이던 퓨처스 선수를 그대로 진짜 선수로
@@ -3113,12 +3113,13 @@ const Life = (() => {
     for (const t of lg.teams) {
       if (t.fr) continue;
       const L = JSON.parse(JSON.stringify(M.futRoster(lg, t.id).slice())); for (const p of L) delete p.closer; if (real) frReal(lg, t, L);
-      t.fr = L.map(p => { const n = lg.frN = (lg.frN || 0) + 1, id = `Q:${t.id}:${n}`; delete p.fut; p.id = id; p.rookie = lg.year - Math.max(0, (p.age || 20) - 19); rkCap(p); lg.players[id] = frPot(st, p); return id; });
+      t.fr = L.map(p => { const n = lg.frN = (lg.frN || 0) + 1, id = `Q:${t.id}:${n}`; delete p.fut; p.id = id; p.rookie = lg.year - Math.max(0, (p.age || 20) - 19); const pt = p.pot; delete p.pot; if (pt == null) rkCap(p); lg.players[id] = frPot(st, p); if (pt != null) p.pot = Math.max(pt, M.dispOvr(p.r, p.pos)); return id; });
       t.roster.forEach((id, i) => {   // 예전 저장에 한 선수가 두 구단에 있던 오류: 뒤 구단 자리는 퓨처스에서 채운다
         if (id === 'ME' || !seen.has(id)) { seen.add(id); return; }
         const p = lg.players[id], up = p && frBest(lg, t, p.pos); if (!up) return; t.roster[i] = up; t.fr[t.fr.indexOf(up)] = frNew(st, lg, t, p.pos, lg.year); if (lg.cur) frLineup(st, lg, t);
       });
     }
+    if (real && !lg.rkUsed) { lg.rkUsed = {}; for (const t of lg.teams) for (const id of t.fr) { const p = lg.players[id]; if (p && p.rookie < lg.year && (p.rookie < lg.year - 4 || T.gradeOf(t.id, p.name, p.pos))) lg.rkUsed[id] = 1; } lg.rkPast = Object.keys(lg.rkUsed); }   // 첫해 신인왕 자격: 새 신인과 1군 경험이 거의 없는 5년 차까지
   }
   let frMemo = null;   // 한 주 계산 안에서만 쓰는 임시 값
   const frO = (lg, id) => { if (frMemo && frMemo.has(id)) return frMemo.get(id); const p = lg.players[id], v = p ? M.dispOvr(p.r, p.pos) : 0; if (frMemo) frMemo.set(id, v); return v; };
@@ -10030,6 +10031,7 @@ const Life = (() => {
     for (const id in P) if (P[id][P[id].length - 1][0] < y - PH.gone) delete P[id];
     const U = lg.rkUsed, N = lg.rkUsed = {};   // 신인왕: 입단 5년 안 · 앞선 시즌까지 60타석·30이닝 이하 (KBO 기준)
     for (const id in lg.players) { const p = lg.players[id]; if (!p.rookie || y - p.rookie > 5) continue; const c = (P[id] || []).reduce((a, r) => a + (r[2] ? r[10] / 1.5 : r[5]), 0); if (c > 60 || (!U && p.rookie < y)) N[id] = 1; }
+    if (cur.awards && cur.awards.roy) N[cur.awards.roy.id] = 1; if (U && U.ME) N.ME = 1; for (const id of lg.rkPast || []) if (lg.players[id]) N[id] = 1;   // 한 번 받으면 끝
     if (lg.rkMe) { const c = rkUse(st), s = cur.stats.ME; if (c[0] + (s ? s.b.PA : 0) > 60 || c[1] + (s ? s.p.outs : 0) > 90 || y - lg.rkMe >= 4) N.ME = 1; }
   }
   function rkUse(st) { return (st.hist || []).reduce((a, h) => h.k ? [a[0] + h.k.b.PA, a[1] + h.k.p.outs] : a, [0, 0]); }   // 앞선 시즌까지 내 1군 [타석, 아웃]
