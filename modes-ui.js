@@ -2461,7 +2461,7 @@ const ModesUI = (function () {
           <label class="tiny"><input type="checkbox" data-act="x-w-hl" ${w.hl ? "checked" : ""}> ${w.ctl ? (w.ctl.mode === 'all' ? '내 타석·내 투구 직접' : '하이라이트 직접 승부') : '하이라이트 + 작전 카드'}</label>
           <span class="tiny muted">${w.ctl ? (w.hl ? (w.ctl.mode === 'all' ? '내 차례마다 공 하나씩 고른다' : '자동으로 가다가 승부처에서 공 하나씩 고른다') : '끝까지 자동') : w.hl ? '교체·작전은 하이라이트에서 감독이' : '교체는 AI가 알아서'}</span></div>`}
         ${tacTxt ? `<div class="tiny x-warn" style="margin-top:4px">다음 타석 작전: ${tacTxt}</div>` : ''}${v.ctl.cmds.length ? `<div class="tiny muted">명령 ${v.ctl.cmds.length}개 — 다음 타석 전에 적용</div>` : ''}`;
-    if (w.ext) return extView(w, { sb, logs, done, off, def, my, tn, pp, pst, PL });   // 빌드 104 (사용자 요청): 커리어 직접 경기 화면은 인생모드 경기 화면과 같은 모양
+    if (w.ext || (w.ctl && !w.live && !w.replay)) return extView(w, { sb, logs, done, off, def, my, tn, pp, pst, PL });   // 빌드 104 (사용자 요청): 커리어 직접 경기 화면은 인생모드 경기 화면과 같은 모양
     const alertBox = w.paused && w.alertTxt ? `<div class="panel x-walert"><b>⚠ ${esc(w.alertTxt)}</b><div class="row" style="gap:6px;margin-top:6px"><button class="btn small" data-act="x-w-pause">계속</button></div></div>` : '';
     return `${w.ext ? `<div class="topbar"><button class="btn small" data-act="x-w-quit">✕ 그만하기</button><span class="title">${esc(w.g.title || '경기')}</span><span class="spacer"></span></div>${done ? '' : '<div class="tiny muted" style="margin:-4px 2px 6px">그만하면 이 경기는 원래 계산된 결과로 간다</div>'}` : topbar('경기 관전', MODE[X.mode].view)}${msgBox()}
       <div class="panel"><div class="tiny muted">${w.g.title ? esc(w.g.title) : M.dateTxt(lg.year, w.g.day)} · ${esc(tn(0))} @ ${esc(tn(1))}</div>${sb}</div>
@@ -2472,7 +2472,7 @@ const ModesUI = (function () {
   }
   // 빌드 104 (사용자 요청): 커리어 직접 경기 — 인생모드 경기 화면과 같은 배치·모양 (위 줄 · 점수판 · 남색 상황 띠 · 중계 그림 · 내 차례 카드 · 공 기록 · 넘기기 버튼 · 중계)
   function extView(w, o) {
-    const v = w.g.v, { sb, logs, done, off, def, my, tn, pp, pst, PL } = o, bs = v.base, ids = w.ctl ? w.ctl.ids : new Set();
+    const v = w.g.v, { sb, logs, done, off, def, my, tn, pp, pst, PL } = o, bs = v.base, ids = (w.ctl && w.ctl.ids) || new Set();
     const diff = v.score[my] - v.score[1 - my];
     const sit = done ? '경기 종료' : `${v.inn}회${off ? '말' : '초'} ${v.outs}사 ${bs.some(Boolean) ? [bs[0] && '1', bs[1] && '2', bs[2] && '3'].filter(Boolean).join('·') + '루' : '주자 없음'} · ${diff > 0 ? `${diff}점 앞섬` : diff < 0 ? `${-diff}점 뒤짐` : '동점'}`;
     const myId = [...ids][0], MB0 = v.bat[my].get(myId), MP0 = (v.pit[my] || []).find(x => x.p && ids.has(x.p.id));
@@ -2485,14 +2485,15 @@ const ModesUI = (function () {
     const npT = done || np == null ? '' : `${meP ? '내 투구 수' : `투수 ${esc(pp ? pp.name : '')}`} <b class="num">${np}</b>구 · 체력${stmT}<div class="l-myp">${esc(sit)}${cnt}</div>`;
     const line9 = myLine || npT ? `<div class="small muted l-myline">${myLine && !w.play ? `오늘 나: <b>${myLine}</b>${npT ? ' · ' : ''}` : ''}${npT}</div>` : '';
     // 내 차례 카드 / 공 기록
-    const ask = w.play ? playHTML(w) : '';
-    const P = w.play, Hp = P && P.H ? P.H.pit || [] : [], bp = (v.batter() || {}).p;
-    const info = P ? `<div class="l-pinfo"><div class="l-pz">${ppZone(Hp)}</div><div class="l-pl small"><div class="tiny muted">${P.off ? `내 타석 · 투수 ${esc(pp ? pp.name : '')}` : `내 등판 · 타자 ${esc(bp ? bp.name : '')}`}</div>${Hp.map((q, j) => `<div><b class="num">${j + 1}</b> ${esc(q.t || '')} <span class="num">${q.v || ''}</span> · ${PP_KO[q.k] || ''}</div>`).join('') || '<div class="tiny muted">아직 던진 공이 없다</div>'}</div></div>` : '';
+    const P = w.play, LX = window.Life && Life.pxCard ? { P, v, key: w.g.id, S: pxS(), tDef: tn(def), tOff: tn(off) } : null;   // 빌드 105: 인생모드 카드 그대로
+    const ask = P ? (LX ? `<div class="l-ctl l-tacw">${P.d && (P.d.lvl >= 2 || P.d.trouble) ? `<div class="x-sit-tag alarm">⚡ 승부처 · ${esc(P.d.sit)}</div>` : ''}${Life.pxCard(LX)}</div>` : playHTML(w)) : '';
+    const info = P && LX ? Life.pxInfo(LX) : '';
     // 아래 버튼 (인생모드: 끝났으면 결과, 진행 중이면 다음 내 차례까지 · 경기 스킵)
     const res = done && v.box ? (v.box.win == null ? '무승부' : v.box.win === v.sides[my].tid ? '승리' : '패배') : '';
-    const ctrl = done ? `<div class="l-end"><div class="l-end-r ${res === '승리' ? 'W' : res === '패배' ? 'L' : ''}">${res || '경기 종료'}</div><div class="num l-end-s">${v.score[0]} : ${v.score[1]}</div><div class="small">내 기록: ${esc(myLine || '출전 기록 없음')}</div><button class="btn go block" data-act="x-w-exit" style="margin-top:10px">결과 반영하고 돌아가기 ▶</button></div>`
-      : `${P ? '' : `<button class="btn block" data-act="x-w-skip" style="margin-bottom:6px">⏩ 다음 내 차례까지 바로 가기</button>`}<button class="btn block l-gskip" data-act="x-w-end">⏭ 경기 스킵 (바로 결과)</button><div class="tiny muted" style="margin-top:6px;text-align:center">스킵하거나 그만하면 남은 경기는 자동으로 진행된다</div>`;
-    return `<div class="l-wrap l-game"><div class="l-top"><button class="l-back" data-act="x-w-quit">‹ 그만하기</button><b class="l-brand">${esc(tn(0))} @ ${esc(tn(1))}</b><span class="spacer"></span><span class="tiny muted">${esc(w.g.title || '')}</span></div>
+    const ext = !!w.ext;   // 랭킹전: 자동으로 가다가 승부처에서 직접 (끝나면 박스스코어 · 진행으로)
+    const ctrl = done ? `<div class="l-end"><div class="l-end-r ${res === '승리' ? 'W' : res === '패배' ? 'L' : ''}">${res || '경기 종료'}</div><div class="num l-end-s">${v.score[0]} : ${v.score[1]}</div>${ext ? `<div class="small">내 기록: ${esc(myLine || '출전 기록 없음')}</div><button class="btn go block" data-act="x-w-exit" style="margin-top:10px">결과 반영하고 돌아가기 ▶</button>` : `<div class="row" style="gap:8px;margin-top:10px"><button class="btn" data-act="x-w-exit" data-v="box" style="flex:1">박스스코어</button><button class="btn go" data-act="x-w-exit" style="flex:1">진행으로 돌아가기</button></div>`}</div>`
+      : `${P ? '' : `<button class="btn block" data-act="x-w-skip" style="margin-bottom:6px">${ext ? '⏩ 다음 내 차례까지 바로 가기' : '⏩ 다음 승부처까지 바로 가기'}</button>`}<button class="btn block l-gskip" data-act="x-w-end">⏭ 경기 스킵 (바로 결과)</button><div class="tiny muted" style="margin-top:6px;text-align:center">${ext ? '스킵하거나 그만하면 남은 경기는 자동으로 진행된다' : '평소에는 자동으로 가다가 승부처에서 내 타자·내 투수로 직접 고른다'}</div>`;
+    return `<div class="l-wrap l-game"><div class="l-top"><button class="l-back" data-act="${ext ? 'x-w-quit' : 'x-w-exit'}">‹ ${ext ? '그만하기' : '나가기'}</button><b class="l-brand">${esc(tn(0))} @ ${esc(tn(1))}</b><span class="spacer"></span><span class="tiny muted">${esc(w.g.title || '')}</span></div>
       <div class="panel l-sbp">${sb}</div>
       <div class="l-sit">${esc(sit)}</div>
       <div class="panel l-pfw"><canvas id="x-pcv" width="720" height="612"></canvas>${line9}${ask}${info}</div>
@@ -2560,7 +2561,7 @@ const ModesUI = (function () {
   }
   function playStart(w, d) {
     const v = w.g.v, my = v.mine;
-    w.play = { d, off: d.off, pp: { me: d.off ? 'b' : 'p', seed: null, seq: [], wait: true, until: null, shown: 0 }, lt: '', lz: '', pit: '', crs: '', H: null, last: null };
+    w.play = { d, off: d.off, stage: window.Life && Life.pxCard ? 'plan' : 'pitch', look: '', foc: '', pcrs: '', opp: false, pp: { me: d.off ? 'b' : 'p', seed: null, seq: [], wait: true, until: null, shown: 0 }, lt: '', lz: '', pit: '', crs: '', H: null, last: null };   // 빌드 105: 인생모드처럼 먼저 '어떻게 승부할까? / 어떻게 던질까?' (stage plan) → 공마다
     w.card = null; w.paused = true;
   }
   function playOff(w) { if (!w) return; w.ppA = null; if (w.play) { w.play = null; } if (window.Life && Life.pjExt) Life.pjExt(null); if (w.g && w.g.v) w.g.v.ctlPA = null; }
@@ -2587,10 +2588,39 @@ const ModesUI = (function () {
     if (k === 'time') { if (P.pp.seq.length) return; const d = P.d; playOff(w); w.cardBack = { play: d }; watchTime(); return; }
     if (k === 'inn') { w.ctl.skip = `${w.g.v.inn}|${w.g.v.half}`; k = 'auto'; }
     if (k === 'game') { w.ctl.off = true; k = 'auto'; }
-    if (k === 'auto') { P.pp.wait = false; if (P.pp.me === 'p') P.pp.seq.push({ auto: 1 }); else if (!P.pp.seq.length) P.pp.seq.push({ t: '', lk: '' }); playStep(w); return; }
+    if (k === 'auto') { P.stage = 'pitch'; P.pp.wait = false; P.pp.until = null; if (P.pp.me === 'p') P.pp.seq.push(P.pp.seq.length ? { auto: 1 } : { pit: P.foc || '', crs: P.pcrs || '', zs: '', foc: 1 }); else if (!P.pp.seq.length) P.pp.seq.push({ t: '', lk: P.look || '' }); playStep(w); return; }
+    // 빌드 105: 첫 카드 (인생모드 livePick과 같은 규칙) — 카운트 자동: 공마다 고르기 켜면 첫 공부터 공마다 · 끄면 끝까지 / 2S·3B 전까지: 그때 처음 멈춘다
+    if (k === 'plan') {
+      const S = pxS(), M = P.off ? S.ppMode : S.ppModeP, offS = P.off ? S.ppOff : S.ppOffP;
+      if (P.off) { P.pp.seq = [{ t: val || '', lk: P.look || '' }]; const q = String(P.look || '').split('|'); P.lt = q.find(x => x === 'F' || x === 'B') || ''; P.lz = q.find(x => x && x !== 'F' && x !== 'B') || ''; }
+      else { const zs = val === 'first' ? 'S' : val === 'edge' ? 'B' : ''; P.pp.seq = [M || offS ? { pit: P.foc || '', crs: P.pcrs || '', zs, foc: 1 } : { pit: P.foc || '', crs: P.pcrs || '', zs }]; }
+      P.pp.wait = !M && !offS; P.pp.until = M || null; P.stage = 'pitch'; P.opp = false;
+      playStep(w); return;
+    }
+    // 2S·3B에서 멈춘 공: 그 앞 공 자리를 채우고, 공마다 고르기가 켜져 있으면 그 뒤로 공마다 (인생모드 ppPick)
+    { const S0 = P.pp.seq, H = w.g.v.pendPA; if (P.pp.until && H) while (S0.length < H.n) S0.push(P.pp.me === 'p' ? { auto: 1 } : Object.assign({}, S0[S0.length - 1])); if (P.pp.until && !(P.off ? pxS().ppOff : pxS().ppOffP)) P.pp.wait = true; }
     if (P.pp.me === 'p') P.pp.seq.push({ pit: P.pit, crs: P.crs, zs: val || '' });
     else P.pp.seq.push({ t: val || '', lk: [P.lt, P.lz].filter(Boolean).join('|') });
     playStep(w);
+  }
+  // 빌드 105: 공마다 고르기·카운트 설정 (인생모드처럼 경기 사이에도 유지)
+  function pxS() { return X.pxs || (X.pxs = { ppOff: false, ppOffP: false, ppMode: '', ppModeP: '' }); }
+  function pxAct(act, v) {
+    const w = X.watch, P = w && w.play; if (!P) return;
+    const S = pxS();
+    if (act === 'x-px-opp') P.opp = !P.opp;
+    else if (act === 'x-px-look') { const [a, b] = String(v).split(':'), q = String(P.look || '').split('|').filter(Boolean), t = a === 'T' ? b : q.find(x => x === 'F' || x === 'B') || '', z = a === 'Z' ? b : q.find(x => x !== 'F' && x !== 'B') || ''; P.look = [t, z].filter(Boolean).join('|'); }
+    else if (act === 'x-px-ppm') S.ppMode = v || '';
+    else if (act === 'x-px-ppmp') S.ppModeP = v || '';
+    else if (act === 'x-px-foc') P.foc = v || '';
+    else if (act === 'x-px-pcrs') P.pcrs = v || '';
+    else if (act === 'x-px-pick' || act === 'x-px-pit') return playGo(w, 'plan', v || '');
+    else if (act === 'x-px-psug') { const sp = P.sp; if (sp) { P.foc = sp.pit || ''; P.pcrs = sp.crs || ''; } return playGo(w, 'plan', (sp && sp.tac) || ''); }
+    else if (act === 'x-px-sw' || act === 'x-px-swp') {   // 공 카드에서 끄면 이 타석(타자)은 남은 공을 지금 흐름대로 끝까지
+      const k = act === 'x-px-sw' ? 'ppOff' : 'ppOffP'; S[k] = !S[k];
+      if (S[k] && P.stage === 'pitch' && (P.pp.me === 'p') === (k === 'ppOffP')) return playGo(w, 'auto');
+    }
+    G().render();
   }
   // 공 자리 그림 (포수 시점): 3×3 존과 지금까지 던진 공
   function ppZone(pit) {
@@ -3302,6 +3332,7 @@ const ModesUI = (function () {
       case 'x-pp-pit': playGo(X.watch, 'pit', v); break;
       case 'x-pp-crs': playGo(X.watch, 'crs', v); break;
       case 'x-pp-go': playGo(X.watch, 'go', v); break;
+      case 'x-px-opp': case 'x-px-look': case 'x-px-ppm': case 'x-px-ppmp': case 'x-px-foc': case 'x-px-pcrs': case 'x-px-pick': case 'x-px-pit': case 'x-px-psug': case 'x-px-sw': case 'x-px-swp': pxAct(act, v); break;
       case 'x-w-hl': X.watch.hl = el.checked; X.watch.g.v.ctl.auto = X.watch.ctl ? true : !el.checked; G().render(); break;   // 하이라이트를 끄면 교체는 AI가
       case 'x-w-auto': X.watch.g.v.ctl.cmds.push({ type: 'auto', v: el.checked }); X.watch.g.v.ctl.auto = el.checked; break;
       case 'x-tab': X[el.dataset.k] = v; X.lsub = null; X.lsel = []; G().render(); break;

@@ -1647,12 +1647,13 @@ select.l-fmi { text-align: left; max-width: 200px; }
 .cr-alloc .trk .fill { display: block; height: 100%; background: var(--accent, #c4372c); }
 /* 2026-12-22: 커리어 홈 카드를 줄인다 — 카드 높이와 얼굴(팀 색) 영역을 낮춤. 이도류(능력치 12줄)는 조금 더 길게 */
 .card-wrap { max-width: 440px; margin-left: auto; margin-right: auto; }
-.bcard { aspect-ratio: 5 / 5.9; }
-.bcard:not(.has-troph):not(.is-tw) { aspect-ratio: 5 / 4.8; }
-.bcard.is-tw { aspect-ratio: 5 / 7; }
-.card-top { height: 31%; }
+.bcard { aspect-ratio: 5 / 6; }
+.bcard:not(.has-troph):not(.is-tw) { aspect-ratio: 5 / 5.3; }
+.bcard.is-tw { aspect-ratio: 5 / 7.2; }
+.card-top { height: 38%; }   /* 빌드 105 (사용자 요청): 얼굴 조금 더 크게 · 트로피 진열장은 조금 더 작게 */
 .card-top canvas { width: auto; height: 100%; }
-.has-troph .card-top { height: 24%; }
+.has-troph .card-top { height: 32%; }
+.card-wrap:not(.x-cardwrap) .card-troph { width: 72%; margin: 0 auto 3px; }
 .card-ovr b { font-size: 28px; }
 /* 보관함·랭킹전 카드(x-cardwrap)는 예전 모양 그대로 */
 .card-wrap.x-cardwrap { max-width: 300px; }
@@ -1664,3 +1665,10 @@ select.l-fmi { text-align: left; max-width: 200px; }
 @media (orientation: landscape) and (max-height: 560px) and (min-width: 640px) {
   .l-game .l-pfw > #x-pcv { grid-column: 1; grid-row: 1 / span 6; position: sticky; top: 6px; width: auto; height: auto; max-width: 100%; max-height: calc(100vh - 16px); justify-self: center; }
 }
+/* 빌드 105: 뱃지 누르면 설명 창 */
+.badge[data-act] { cursor: pointer; }
+.badge-pop { text-align: center; }
+.badge-pop .badge-pix.big { width: 72px; height: 72px; image-rendering: pixelated; display: block; margin: 4px auto 6px; }
+.badge-pop h3 { margin: 4px 0 6px; }
+.badge-pop-desc { font-size: 15px; line-height: 1.5; word-break: keep-all; margin: 0 0 8px; }
+.badge-pop-got { color: var(--gold); font-weight: 700; }

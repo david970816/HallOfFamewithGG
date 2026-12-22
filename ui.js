@@ -620,12 +620,25 @@
     const waitL = store.get(KEY_BADGE_WAIT, []), waiting = id => Array.isArray(waitL) && waitL.some(w => w.id === id);
     const day = t => { const d = new Date(t); return `${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}`; };
     return `<div class="panel badge-panel"><h3>내 뱃지 <span class="tiny muted">${got} / ${BADGES.length} · 기기 기준으로 기록됩니다 · 옆으로 밀어서 보기</span></h3>
-      <div class="badge-grid">${BADGES.filter(x => mine[x.id]).sort((a, b) => mine[b.id].at - mine[a.id].at).concat(BADGES.filter(x => !mine[x.id])).map(x => {   /* 획득한 것(최근 순) → 미획득 순서 */ const m = mine[x.id]; return `<div class="badge ${m ? 'on' : 'off'} tone-${x.tone}">
+      <div class="badge-grid">${BADGES.filter(x => mine[x.id]).sort((a, b) => mine[b.id].at - mine[a.id].at).concat(BADGES.filter(x => !mine[x.id])).map(x => {   /* 획득한 것(최근 순) → 미획득 순서 */ const m = mine[x.id]; return `<div class="badge ${m ? 'on' : 'off'} tone-${x.tone}" data-act="badge-info" data-v="${x.id}" role="button" tabindex="0">
         <canvas class="badge-pix" data-badge="${x.id}" data-on="${m ? 1 : 0}" width="16" height="16"></canvas>
         <b class="badge-name">${esc(x.name)}</b>
         <span class="badge-desc tiny">${esc(x.desc)}</span>
         ${m ? `<span class="badge-when tiny" title="${m.who ? esc(m.who) : ''}">${day(m.at)}${m.rank ? ` · ${m.rank}위` : m.who ? ` · ${esc(m.who)}` : ''}</span>` : waiting(x.id) ? '<span class="badge-when tiny">판정 대기 중</span>' : '<span class="badge-when tiny muted">미획득</span>'}
       </div>`; }).join('')}</div></div>`;
+  }
+  // 빌드 105 (사용자 요청): 뱃지를 누르면 설명 전체를 창으로
+  function badgeModal(id) {
+    const x = BADGES.find(b => b.id === id); if (!x) return;
+    const m = myBadges()[id], waitL = store.get(KEY_BADGE_WAIT, []), wt = Array.isArray(waitL) && waitL.some(w => w.id === id), d = m && new Date(m.at);
+    $modal.innerHTML = `<div class="notice-overlay" data-act="badge-close" role="dialog" aria-modal="true" aria-labelledby="badge-pop-title"><div class="notice-pop badge-pop tone-${x.tone}">
+      <canvas class="badge-pix big" width="16" height="16"></canvas>
+      <h3 id="badge-pop-title">${esc(x.name)}</h3>
+      <p class="badge-pop-desc">${esc(x.desc)}</p>
+      <div class="small ${m ? 'badge-pop-got' : 'muted'}">${m ? `🏅 ${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()} 획득${m.rank ? ` · ${m.rank}위` : ''}${m.who ? ` · ${esc(m.who)}` : ''}` : wt ? '판정 대기 중' : '아직 못 받은 뱃지입니다'}</div>
+      <button class="btn go block" data-act="badge-close" style="margin-top:12px">확인</button>
+    </div></div>`;
+    const cv = $modal.querySelector('canvas.badge-pix'); if (cv) drawBadge(cv, x, !!m);
   }
   const recKey = (r, i) => r.online ? 'o' + r.id : String(r.date || 'r' + i);
   function rankPanel(recs, o) {
@@ -745,7 +758,8 @@
     let down = false, x0 = 0, s0 = 0, moved = false;
     el.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') return; down = true; moved = false; x0 = e.clientX; s0 = el.scrollLeft; });
     window.addEventListener('pointermove', e => { if (!down) return; const dx = e.clientX - x0; if (Math.abs(dx) > 4) { moved = true; el.classList.add('dragging'); } el.scrollLeft = s0 - dx; });
-    window.addEventListener('pointerup', () => { if (!down) return; down = false; el.classList.remove('dragging');
+    el.addEventListener('click', e => { if (el._dragMoved) { el._dragMoved = false; e.stopPropagation(); e.preventDefault(); } }, true);   // 끌어서 밀었을 때는 뱃지 창을 열지 않는다
+    window.addEventListener('pointerup', () => { if (!down) return; down = false; el.classList.remove('dragging'); el._dragMoved = moved;
       if (moved) { const w = el.firstElementChild ? el.firstElementChild.offsetWidth + 8 : 1; el.scrollTo({ left: Math.round(el.scrollLeft / w) * w, behavior: 'smooth' }); } });
     el.addEventListener('wheel', e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && el.scrollWidth > el.clientWidth) { const max = el.scrollWidth - el.clientWidth; if ((e.deltaY > 0 && el.scrollLeft < max) || (e.deltaY < 0 && el.scrollLeft > 0)) { e.preventDefault(); el.scrollLeft += e.deltaY; } } }, { passive: false });
   }
@@ -2788,6 +2802,8 @@
       case 'reccard': showRecCard(v); break;
       case 'notice-close': if (el.classList.contains('notice-overlay') && e.target.closest('.notice-pop')) break; App.noticePop = false; markSeen('notice'); $modal.innerHTML = ''; render(); break;
       case 'ask-open': askModal(); break;
+      case 'badge-info': badgeModal(el.dataset.v); break;
+      case 'badge-close': if (el.classList.contains('notice-overlay') && e.target.closest('.notice-pop')) break; $modal.innerHTML = ''; break;
       case 'ask-close': if (el.classList.contains('notice-overlay') && e.target.closest('.notice-pop')) break; $modal.innerHTML = ''; break;
       case 'ask-send': askSend(); break;
 

@@ -8355,8 +8355,8 @@ const Life = (() => {
       let lookX = own ? sq.lk : look;
       if (PPp && n >= 2 && out[n - 1].t && out[n - 2].t && PITCH[out[n - 1].t] === PITCH[out[n - 2].t] && R() < PJ.rdP * Math.max(0.5, 1 - CT.rd * cL)) lookX = PITCH[out[n - 1].t];   // 같은 계열 두 번 → 타자가 노린다
       const ahead = sc > bc, behind = bc > sc + 1; let fbP = (behind ? 0.72 : ahead ? 0.42 : 0.56) + (tnd ? tnd.f * Math.max(0.4, 1 - CT.tend * cL) : 0); if (ars.length === 1) fbP = 1;
-      const t = sp0 && sp0.pit && ars.indexOf(sp0.pit) >= 0 ? sp0.pit : !sp0 && pf && pf.pit && R() < PJ.foc ? pf.pit : R() < fbP ? ars[0] : ars[1 + Math.floor(Math.pow(R(), 1.4) * (ars.length - 1))] || ars[0];
-      const inZ = R() < sig(lgt(PJ.zone(bc, sc)) + Fx.az + (sp0 ? (sp0.zs === 'S' ? PJ.ppZ : sp0.zs === 'B' ? -PJ.ppZ : 0) : pf ? pf.zs : 0)), pc = sp0 ? sp0.crs || '' : pf && pf.crs, cW = sp0 ? PJ.ppW : PJ.crsW;
+      const t = sp0 && sp0.pit && ars.indexOf(sp0.pit) >= 0 && (!sp0.foc || R() < PJ.foc) ? sp0.pit : !sp0 && pf && pf.pit && R() < PJ.foc ? pf.pit : R() < fbP ? ars[0] : ars[1 + Math.floor(Math.pow(R(), 1.4) * (ars.length - 1))] || ars[0];
+      const inZ = R() < sig(lgt(PJ.zone(bc, sc)) + Fx.az + (sp0 ? (sp0.zs === 'S' ? PJ.ppZ : sp0.zs === 'B' ? -PJ.ppZ : 0) : pf ? pf.zs : 0)), pc = sp0 ? sp0.crs || '' : pf && pf.crs, cW = sp0 && !sp0.foc ? PJ.ppW : PJ.crsW;   // 빌드 105: foc = 랭킹전·커리어 배합 계획 (주력 구종은 공의 절반 · 코스는 쏠림만)
       let cc = inZ ? pvPick(R, PV_CELLS.slice(0, 9), PJ.W.map((x, i) => x * (hot && hot.has(i + 1) ? Math.max(0.5, Math.min(0.95, 0.75 - CT.hot * cL)) : 1) * (tnd && tnd.z && !meP && zoneIs(tnd.z, i + 1) ? 1 + (PJ.tend.z - 1) * Math.max(0.4, 1 - CT.tend * cL) : 1) * (pc && zoneIs(pc, i + 1) ? cW : 1)))
         : pc ? pvPick(R, PV_CELLS.slice(9), PV_CELLS.slice(9).map(x => zoneIs(pc, x) ? cW : 1)) : PV_CELLS[9 + Math.floor(R() * 4)];
       const ctlMiss = ctlMiss0 * (1 + PJ.fat[2] * fatOf(n));
@@ -8438,6 +8438,109 @@ const Life = (() => {
   const pjExt = o => { PJ_X = o ? { pp: o.pp, st: o.st || pjStub(o.key || 'x') } : null; };
   const pjZhB = (p, key) => { try { return znHeatB(pjStub(key || 'x'), { g: { v: { order: [[{ p }], []], cur: [] } } }, p.id); } catch (e) { return {}; } };   // 직접 플레이 중계 화면: 상대 타자 핫/콜드존
   const pjArs = (p, key) => pvArs(pjStub(key || 'x'), p, p && p.id).filter(n => PV[n]);
+  // 빌드 105 (사용자 요청): 랭킹전·커리어 직접 승부 카드 — 인생모드 '어떻게 승부할까? · 어떻게 던질까? · 다음 공은?' 카드를 그대로 (버튼만 관전 화면 쪽 x-…)
+  //   o: { P (직접 승부 상태: stage 'plan'|'pitch', off, pp, look, foc, pcrs, lt, lz, pit, crs, opp), v (엔진 경기), key (경기 id), S (공마다 고르기·카운트 설정), tDef, tOff }
+  const PX_KO = { in: '몸쪽', out: '바깥쪽', high: '높게', low: '낮게' };
+  function pxWho(o) {
+    const v = o.v, off = v.half, def = 1 - off, H = v.pendPA, bx = H && H.bid ? (v.order[off] || []).find(x => x.p && x.p.id === H.bid) : v.batter(), bp = bx && bx.p, pst = v.cur[def], pp = pst && pst.p;
+    return { off, def, H, bp, pp, BL: bp && v.bat[off].get(bp.id), cat: ((v.order[def] || []).find(x => x.slot === 'C') || {}).p };
+  }
+  function pxPSug(st, b, ars, cp, key) {   // 포수 리드 (인생모드 pjSug와 같은 셈법, 내 구종 목록만 직접 받는다)
+    const acc = cp && cp.r ? Math.max(0.35, Math.min(0.95, 0.5 + (S.disp(cp.r.def || 50) - 60) / 60)) : 0.6, R = rng(st, 'csug|' + key + '|' + (cp ? cp.id : '') + '|' + b.id), B = pjBat(st, b);
+    let o = pjSmart(st, b, ars), why;
+    if (R() >= acc) { o = { pit: '', crs: ['in', 'out', 'high', 'low'][Math.floor(R() * 4)], tac: '' }; why = '감으로 가 보자'; }
+    else why = [o.pit ? (B.tb > 0 ? '직구에 강하다' : '변화구에 강하다') : '', o.crs ? `${CRS_KO[o.crs]}에 약하다` : '', o.tac === 'edge' ? '유인구에 잘 속는다' : o.tac === 'first' ? '볼을 잘 골라낸다' : ''].filter(Boolean).join(', ') || '뚜렷한 약점이 없다';
+    const txt = [o.pit ? `${o.pit} 위주` : '', o.crs ? PX_KO[o.crs] : '', o.tac ? TAC_KO[o.tac] : ''].filter(Boolean).join(' · ') || '평소대로';
+    return Object.assign(o, { txt, why });
+  }
+  function pxSig(st, H, bp, ars, cp, key, nlog) {   // 공마다 포수 사인 (인생모드 ppSig와 같은 셈법)
+    if (!ars.length) return null;
+    const P = H.pit || [], last = P.slice(-2).map(x => PITCH[x.t]), bc = H.bc, sc = H.sc, B = bp ? pjBat(st, bp) : { tb: 0 }, sm = bp ? pjSmart(st, bp, ars) : {};
+    const acc = cp && cp.r ? Math.max(0.35, Math.min(0.95, 0.5 + (S.disp(cp.r.def || 50) - 60) / 60)) : 0.6, R = rng(st, 'pps|' + key + '|' + nlog + '|' + P.length);
+    let cls = bc >= 3 || bc > sc + 1 ? 'F' : sc === 2 && bc < 3 ? (B.tb < 0 ? 'F' : 'B') : last.length === 2 && last[0] === last[1] ? (last[0] === 'F' ? 'B' : 'F') : B.tb > 0 ? 'B' : 'F';
+    let crs = sm.crs || (cls === 'B' ? 'low' : 'out'), zs = bc >= 3 || bc > sc + 1 ? 'S' : sc === 2 && bc < 2 ? 'B' : '', why = bc >= 3 || bc > sc + 1 ? '볼이 많다, 존 안으로' : sc === 2 && bc < 2 ? '유리할 때 유인구' : last.length === 2 && last[0] === last[1] ? '같은 공 두 번 — 바꾸자' : sm.crs ? CRS_KO[sm.crs] + '에 약하다' : '평범하게';
+    if (R() >= acc) { cls = R() < 0.5 ? 'F' : 'B'; crs = ['in', 'out', 'high', 'low'][Math.floor(R() * 4)]; zs = ''; why = '감으로'; }
+    const Fs = ars.filter(n => PITCH[n] === 'F'), Bs = ars.filter(n => PITCH[n] !== 'F'), L0 = cls === 'F' ? Fs : Bs, pit = (L0.length ? L0 : ars)[Math.floor(R() * (L0.length || ars.length))];
+    return { pit, crs, zs, why, cname: cp ? cp.name : '' };
+  }
+  function pxOpp(st, o, W) {   // 상대 분석 (인생모드와 같은 모양 · 올해 기록 대신 오늘 기록)
+    const P = o.P, hand = (p, t) => pvHand(p, t) === 'L' ? '좌' : '우', head = (p, team, sub) => `<div class="row"><b>📋 상대 분석</b><span class="spacer"></span><button class="l-link" data-act="x-px-opp">닫기 ✕</button></div><div class="l-opp-h"><b>${esc(p.name)}</b> <span class="tiny muted">${esc(team || '')} · ${sub}</span></div>`;
+    try {
+      if (P.off) {
+        const p = W.pp; if (!p) return '';
+        const ars = pvArs(st, p, p.id), td = pjTend(st, p.id), k = ars.length - 1, fb = k ? clamp(0.56 + td.f, 0, 1) : 1, velo = p.r && S.velo ? Math.round(((pvVel(p) || 140) - 2.5) * 10) / 10 : null, pst = o.v.cur[W.def], PL = pst && pst.line;
+        return `<div class="l-opp">${head(p, o.tDef, `${hand(p, true)}투${hand(p, false)}타${velo ? ` · 평균 ${velo}km/h` : ''}`)}
+          <div class="small">오늘: ${PL && PL.outs != null ? `${ipTxt(PL.outs)}이닝 ${PL.K || 0}삼진 · ${PL.NP || 0}구` : '-'}</div>
+          ${(Z => `<div class="l-oppzn"><div class="l-pz">${znSvg(st, "p", "y1", "avg", [], Z.S0, Z.base)}</div><div class="tiny muted"><b>상대 투수 피안타율</b> (포수 시점)<br><span style="color:#dc2626">■</span>잘 맞는 곳 <span style="color:#2563eb">■</span>안 맞는 곳<br>리그 평균 타자 800타석 예상</div></div>`)(pitZone(st, p))}
+          <div class="small">${fb >= 0.62 ? '💡 직구가 많다 — 직구를 노리자' : fb <= 0.5 ? '💡 변화구가 많다 — 변화구를 노리자' : ''}${td.z ? ` ${TEND_KO[td.z]}` : ''}</div></div>`;
+      }
+      const b = W.bp; if (!b) return '';
+      const BL = W.BL;
+      return `<div class="l-opp">${head(b, o.tOff, `${hand(b, true)}투${hand(b, false)}타`)}
+        <div class="small">오늘: ${BL && BL.PA ? `${BL.AB}타수 ${BL.H}안타${BL.HR ? ` ${BL.HR}홈런` : ''}` : '첫 타석'}</div>
+        <div class="small">성향: <b>${esc(pjBatTxt(st, b))}</b></div>
+        ${(Z => `<div class="l-oppzn"><div class="l-pz">${znSvg(st, "b", "y1", "avg", [], Z.S0, Z.base)}</div><div class="tiny muted"><b>상대 타자 핫/콜드존</b> (포수 시점)<br><span style="color:#dc2626">■</span>잘 치는 곳 <span style="color:#2563eb">■</span>못 치는 곳<br>리그 평균 투수 800타석 예상</div></div>`)(pitZone(st, b, true))}
+        <div class="l-opp-tip">💡 ${P.sp ? `포수 생각: ${esc(P.sp.txt)} — ${esc(P.sp.why || '')}` : '성향을 보고 피해 갈 코스를 고르자'}</div></div>`;
+    } catch (e) { return ''; }
+  }
+  function pxCard(o) {
+    const P = o.P, v = o.v, key = o.key, SS = o.S, st = pjStub(key), W = pxWho(o), { H, bp, pp, BL } = W, h = H || { n: 0, bc: 0, sc: 0, pit: [] };
+    const btn = (act, val, on, t) => `<button class="btn small ${on ? 'go' : 'ghost'}" data-act="${act}" data-v="${val}">${t}</button>`;
+    const myBH = `내 타석 <b>${esc(bp ? bp.name : '')}</b> <span class="muted">(${BL && BL.PA ? `${BL.AB}타수 ${BL.H}안타 ${BL.HR || 0}홈런` : '0타수 0안타 0홈런'})</span>`;
+    const oppX = P.stage === 'plan' ? (P.opp ? pxOpp(st, o, W) : '<button class="l-link l-opp-l" data-act="x-px-opp">📋 상대 분석 ›</button>') : '';
+    const mTxt = p => ({ S2: "2스트라이크", B3: "3볼" }[(p ? SS.ppModeP : SS.ppMode) || PPM0] || "");
+    const swPlan = p => { const off = p ? SS.ppOffP : SS.ppOff, m = mTxt(p); return `<button class="l-ppsw ${off ? 'off' : 'on'}" data-act="${p ? 'x-px-swp' : 'x-px-sw'}" aria-pressed="${off ? 'false' : 'true'}"><span class="l-ppsw-t"><b>⚾ 공마다 고르기</b><span class="tiny">${p ? (off ? (m ? `꺼짐 — ${m}까지 맡기고, 그때 한 번 고른 뒤 다시 맡긴다` : "꺼짐 — 이 타자는 지금 배합대로 끝까지") : (m ? `켜짐 — ${m}까지 맡기고, 그 뒤 공마다 구종·코스를 고른다` : "켜짐 — 공 하나 던질 때마다 구종·코스를 고른다")) : (off ? (m ? `꺼짐 — ${m}까지 자동, 그때 한 번 고르고 끝까지` : "꺼짐 — 이 타석은 지금 선택대로 끝까지") : (m ? `켜짐 — ${m}까지 자동, 그 뒤 공마다 고른다` : "켜짐 — 공 하나 던질 때마다 다시 고른다"))}</span></span><span class="l-ppsw-k"><i>${off ? 'OFF' : 'ON'}</i></span></button>`; };
+    const swPitch = p => { const off = p ? SS.ppOffP : SS.ppOff; return `<button class="l-ppsw ${off ? "off" : "on"}" data-act="${p ? 'x-px-swp' : 'x-px-sw'}" aria-pressed="${off ? "false" : "true"}"><span class="l-ppsw-t"><b>⚾ 공마다 고르기</b><span class="tiny">${off ? "꺼짐 — 이 타자는 지금 배합대로 끝까지" : p ? "켜짐 — 공 하나 던질 때마다 구종·코스를 고른다" : "켜짐 — 공 하나 던질 때마다 다시 고른다"}</span></span><span class="l-ppsw-k"><i>${off ? "OFF" : "ON"}</i></span></button>`; };
+    const skipB = `<div class="row l-skiprow"><button class="btn l-navy" data-act="x-pp" data-v="auto">⏭ 이번 타석 넘기기</button></div>`;
+    const skipP = `<div class="row l-skiprow"><button class="btn l-navy" data-act="x-pp" data-v="auto">⏭ 이번 타자 넘기기</button><button class="btn l-navy" data-act="x-pp" data-v="inn">⏭ 이번 이닝 넘기기</button></div>`;
+    if (P.off && P.stage === 'plan') {
+      const s = (() => { try { return batSug(st, { g: { v } }, pp); } catch (e) { return null; } })(); P.bs = s;
+      const q = lkP(P.look || '');
+      return `<div class="l-ask"><div class="small">${myBH}</div><div class="l-q-big">어떻게 승부할까?</div>${pp ? oppMini(st, pp) : ''}${oppX}${s ? `<div class="l-bsug small">🧢 추천: <b>${esc(s.txt)}</b> <span class="tiny muted">— ${esc(s.why)}</span></div>` : ''}
+        <div class="l-acts">${BAT_ACT.map(([k, t, c]) => `<button class="btn ${c === 'red' ? 'go' : c === 'navy' ? 'l-navy' : ''}" data-act="x-px-pick" data-v="${k}">${t}</button>`).join('')}<button class="btn" data-act="x-px-pick" data-v="">평소대로</button></div>
+        <div class="l-look small l-1line"><span class="muted">카운트</span> ${PPM.map(([k, t]) => btn('x-px-ppm', k, (SS.ppMode || PPM0) === k, t)).join('')}</div>
+        <div class="l-look small"><span class="muted">노림 구종</span> ${LOOK_T.map(([k, t]) => btn('x-px-look', 'T:' + k, q.t === k, t)).join('')}</div><div class="l-look small"><span class="muted">노림 코스</span> ${LOOK_Z.map(([k, t]) => btn('x-px-look', 'Z:' + k, q.z === k, t)).join('')}</div>
+        ${swPlan(false)}${skipB}</div>`;
+    }
+    if (P.off) {
+      const S0 = P.pp.seq, lt = S0.length ? S0[S0.length - 1].t || '' : '';
+      return `<div class="l-ask"><div class="small">${myBH} · <b>${h.n + 1}구째</b> · 카운트 <b class="num">${h.bc}-${h.sc}</b></div><div class="l-q-big">다음 공은?</div>
+        <div class="l-look small"><span class="muted">노림 구종</span> ${LOOK_T.map(([k, t]) => btn('x-pp-lk', 'T:' + k, (P.lt || '') === k, t)).join('')}</div>
+        <div class="l-look small"><span class="muted">노림 코스</span> ${LOOK_Z.map(([k, t]) => btn('x-pp-lk', 'Z:' + k, (P.lz || '') === k, t)).join('')}</div>
+        <div class="l-acts">${BAT_ACT.map(([k, t, c]) => `<button class="btn ${c === 'red' ? 'go' : c === 'navy' ? 'l-navy' : ''}" data-act="x-pp-go" data-v="${k}">${t}${lt === k ? ' ✓' : ''}</button>`).join('')}<button class="btn" data-act="x-pp-go" data-v="">평소대로${lt === '' ? ' ✓' : ''}</button></div>
+        ${P.pp.until ? `<div class="small"><b>${P.pp.until === "S2" ? "2스트라이크" : "3볼"}</b> — 노림·작전을 다시 고르면 이 타석 끝까지 그대로 간다</div>` : `<div class="tiny muted">노림수를 고르고 작전 버튼을 누르면 다음 공이 온다. ✓ = 바로 앞 공 작전</div>`}
+        ${swPitch(false)}${skipB}</div>`;
+    }
+    const ars = pp ? pjArs(pp, key) : [];
+    if (P.stage === 'plan') {
+      const sp = P.sp || (bp ? (P.sp = pxPSug(st, bp, ars, W.cat, key)) : null), fo = P.foc || '', cr = P.pcrs || '';
+      const tg = (act, cur, list) => list.map(([k, t]) => btn(act, k, cur === k, t)).join('');
+      return `<div class="l-ask"><div class="small">등판 중 <b>${esc(pp ? pp.name : '')}</b> / 상대 타자 <b>${esc(bp ? bp.name : '')}</b>${BL ? ` (오늘 ${BL.AB}타수 ${BL.H}안타)` : ''}</div>${bp ? `<div class="tiny">타자 성향: <b>${esc(pjBatTxt(st, bp))}</b></div>` : ''}<div class="l-q-big">어떻게 던질까?</div>${oppX}${sp ? `<div class="tiny">포수 ${esc(W.cat ? W.cat.name : '')} 리드: <b>${esc(sp.txt)}</b> — ${esc(sp.why)}</div>` : ''}
+        <div class="l-look small l-1line"><span class="muted">카운트</span> ${PPM.map(([k, t]) => btn('x-px-ppmp', k, (SS.ppModeP || PPM0) === k, t)).join('')}</div>
+        <div class="l-look small"><span class="muted">주력 구종</span> ${tg('x-px-foc', fo, [['', '자동']].concat(ars.map(n => [n, n])))}</div>
+        <div class="l-look small"><span class="muted">코스</span> ${tg('x-px-pcrs', cr, [['', '자동'], ['in', '몸쪽'], ['out', '바깥쪽'], ['high', '높게'], ['low', '낮게']])}</div>
+        <div class="l-acts">${sp ? `<button class="btn go" data-act="x-px-psug">포수 리드</button>` : ''}<button class="btn ${sp ? '' : 'go'}" data-act="x-px-pit" data-v="">평소대로</button><button class="btn" data-act="x-px-pit" data-v="first">존 안 승부</button><button class="btn" data-act="x-px-pit" data-v="edge">유인구 활용</button></div>
+        <div class="tiny l-pexp">${sp ? '<b>포수 리드</b> 포수 제안(구종·코스·운영)대로 · ' : ''}<b>평소대로</b> 존 안팎을 섞는다 · <b>존 안 승부</b> 볼넷↓ 대신 맞으면 타구가 세다 · <b>유인구 활용</b> 헛스윙↑ 대신 볼넷 위험</div>
+        <div class="tiny muted">${SS.ppOffP ? '공마다 고르기가 꺼져 있어서, 고른 방식으로 이 타자를 끝까지 상대한다.' : '고른 뒤 공 하나마다 구종·코스를 고른다.'} 주력 구종은 공의 절반, 코스는 그쪽으로 몰린다. 같은 계열을 연달아 던지면 타자가 노린다 (👀)</div>
+        ${swPlan(true)}${skipP}</div>`;
+    }
+    const nlog = v.log.length, sgK = nlog + '|' + (h.pit || []).length;
+    if (P.sgK !== sgK) { P.sgK = sgK; P.sg = pxSig(st, h, bp, ars, W.cat, key, nlog); if (P.sg) { P.pit = P.sg.pit; P.crs = P.sg.crs; } }
+    const sg = P.sg, Pp = h.pit || [], lastT = Pp.length ? Pp[Pp.length - 1] : null;
+    return `<div class="l-ask"><div class="small">내 등판 · 타자 <b>${esc(bp ? bp.name : '')}</b> · <b>${h.n + 1}구째</b> · 카운트 <b class="num">${h.bc}-${h.sc}</b>${lastT ? ` <span class="tiny muted">(앞 공: ${esc(lastT.t)} ${lastT.v || ''}km)</span>` : ''}</div><div class="l-q-big">다음 공은?</div>
+      ${sg ? `<div class="tiny">포수${sg.cname ? ' ' + esc(sg.cname) : ''} 사인: <b>${esc(sg.pit)} · ${PX_KO[sg.crs] || '코스 자유'}${sg.zs === 'S' ? ' · 존 안으로' : sg.zs === 'B' ? ' · 유인구' : ''}</b> <span class="muted">— ${esc(sg.why)}</span></div>` : ''}
+      <div class="l-look small"><span class="muted">구종</span> ${[['', '자동']].concat(ars.map(n => [n, n])).map(([k, t]) => btn('x-pp-pit', k, (P.pit || '') === k, t)).join('')}</div>
+      <div class="l-look small"><span class="muted">코스</span> ${[['', '자유'], ['in', '몸쪽'], ['out', '바깥쪽'], ['high', '높게'], ['low', '낮게']].map(([k, t]) => btn('x-pp-crs', k, (P.crs || '') === k, t)).join('')}</div>
+      <div class="l-acts"><button class="btn go" data-act="x-pp-go" data-v="S">존 안으로 던지기</button><button class="btn l-navy" data-act="x-pp-go" data-v="B">유인구 던지기</button><button class="btn" data-act="x-pp-go" data-v="">맡기고 던지기</button></div>
+      ${P.pp.until && (P.pp.until === "S2" ? h.sc >= 2 : h.bc >= 3) ? `<div class="small"><b>${P.pp.until === "S2" ? "2스트라이크" : "3볼"}</b> — 여기서부터 직접 고른다${SS.ppOffP ? " (이 공만 고르고 다시 맡긴다)" : ""}</div>` : ""}<div class="tiny muted">같은 계열(직구·변화구)을 연달아 던지면 타자가 노린다. 제구가 낮으면 노린 칸에서 빗나간다</div>
+      ${swPitch(true)}${skipP}</div>`;
+  }
+  function pxInfo(o) {   // 카드 아래 존 + 이번 타석 공 (인생모드 lvInfo 모양)
+    const P = o.P, st = pjStub(o.key), W = pxWho(o), role = P.off ? 'b' : 'p', Pp = (W.H && W.H.pit) || [];
+    let zn = ''; try { zn = znSvg(st, role, 'y1', 'avg', Pp.map(q => ({ x: q.x, z: q.z, k: q.k === 'B' ? 'B' : 'S', lab: 1, cur: true }))); } catch (e) { zn = ''; }
+    const rows = Pp.map((q, j) => `<div><b class="num">${j + 1}</b> ${esc(q.t)} <span class="num">${q.v}</span> · ${PV_KO[q.k] || ''}</div>`).join('');
+    return `<div class="l-pinfo"><div class="l-pz${role === 'p' ? ' big' : ''}">${zn}${role === 'p' ? ZP_CAP : ''}</div><div class="l-pl ${rows ? 'small' : 'tiny muted'}">${rows ? `<div class="tiny muted">${role === 'b' ? `내 타석 · 투수 ${esc(W.pp ? W.pp.name : '')}` : `내 등판 · 타자 ${esc(W.bp ? W.bp.name : '')}`}</div>${rows}` : `${role === 'b' ? '내 존' : '내 피안타 존'} · 최근 1년 타율<br>빨강 = 리그 평균보다 높다 · 파랑 = 낮다<br>내 타석·등판은 공 하나하나 보여 준다`}</div></div>`;
+  }
   pjPA.noTM = PJ.noTM;
   // 투수 성향 (31-4 상대 분석 · 31-6 노림수의 근거): id마다 고정. 직구 비율 ±15%p, 넷 중 하나는 즐겨 던지는 코스가 없다
   function pjTend(st, pid) { const R = rng(st, 'pvM|' + pid), f = Math.round((R() - 0.5) * 2 * PJ.tend.f * 100) / 100, z = ['low', 'high', 'in', 'out', 'low', null, null, null][Math.floor(R() * 8)]; return { f, z }; }
@@ -10225,7 +10328,7 @@ const Life = (() => {
     const st = [PA_ST, S0].find(s => s && (s.lg === lg || s.plg === lg)); if (!st) return;
     try { Fans.onBox(st, lg, box, gdYmd(lg, lg.year, n ? lg.cur.sched.length + 1 + lg.cur.post.rounds.reduce((a, r) => a + r.games.length, 0) : d), n); } catch (e) { console.error('커뮤니티 글감', e); }
   });
-  return { view, after, load, _st: () => S0, _new: newLife, _adv: advance, _step: stepDay, _ans: answer, _set(st) { S0 = st; }, _run: runProgress, _live: () => UI.live, _ui: UI, B, px: pxImg, pjExt, pjArs, pjZhB, pjTxt: (p, key) => pjBatTxt(pjStub(key || "x"), p), _imp: importSave, _t: { mig: migrateAll, s36: () => ({ PJ, pjDP, pjFit, pjPA, pjCheck, pjTend, pjBat, pjSmart, pjBatTxt }), s35: () => ({ PV, pvPA, pvGame, pvSum, pvArs, pvPref, pvLgAvg, pvHotSet }), s34: () => ({ GMX, gmMul, gmW, gmWhy }), s33: () => ({ mtWeek, mtRetire, mtScore }), s32: () => ({ opMake, opMove, opRetire, opFarewell, fcOf }), s31: () => ({ AIT, aitWeek, aitDo, aitVals }), s30: () => ({ pcAward, pcMove }), s29: () => ({ HSC, hscSave, hscYear, hscCand, hscHired, farewellMates, farewellSend, mgHire }), s28: () => ({ BP, bpMail, bpSeason, bpAnswer }), s27: () => ({ MB, faSignNow, mbScout, mbWeek, mbStart }),
+  return { view, after, load, _st: () => S0, _new: newLife, _adv: advance, _step: stepDay, _ans: answer, _set(st) { S0 = st; }, _run: runProgress, _live: () => UI.live, _ui: UI, B, px: pxImg, pjExt, pjArs, pjZhB, pxCard, pxInfo, pjTxt: (p, key) => pjBatTxt(pjStub(key || "x"), p), _imp: importSave, _t: { mig: migrateAll, s36: () => ({ PJ, pjDP, pjFit, pjPA, pjCheck, pjTend, pjBat, pjSmart, pjBatTxt }), s35: () => ({ PV, pvPA, pvGame, pvSum, pvArs, pvPref, pvLgAvg, pvHotSet }), s34: () => ({ GMX, gmMul, gmW, gmWhy }), s33: () => ({ mtWeek, mtRetire, mtScore }), s32: () => ({ opMake, opMove, opRetire, opFarewell, fcOf }), s31: () => ({ AIT, aitWeek, aitDo, aitVals }), s30: () => ({ pcAward, pcMove }), s29: () => ({ HSC, hscSave, hscYear, hscCand, hscHired, farewellMates, farewellSend, mgHire }), s28: () => ({ BP, bpMail, bpSeason, bpAnswer }), s27: () => ({ MB, faSignNow, mbScout, mbWeek, mbStart }),
  s26: () => ({ LC, retire, lcOf, lcCheck, lcYear, lcRetire, lcPanel, lcMenCar }),
  s25: () => ({ PC, repAnswer, pcOf, pcPick, pcAsk, pcAnswer, pcYear, pcPanel, pcTarget, pcStatKey }),
  s24: () => ({ CP, cpOf, cpInit, cpNext, cpYear, cpCoreAge, cpMine }),
