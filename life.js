@@ -1994,10 +1994,26 @@ const Life = (() => {
 
   // ---------- 16-5 트레이드 요청 ----------
   const TRQ = { every: 14, p: { 낮음: 0.08, 보통: 0.2, 높음: 0.35 }, dl: [7, 31] };   // 2주마다 성사 판정 [기본값] · 트레이드 마감 7/31 [기본값, kbo_rules 없음]
+  // 트레이드 기간 (2026-12-23 사용자 요청: 실제 KBO처럼): 포스트시즌이 끝난 다음 날 ~ 이듬해 7월 31일. '' = 지금 할 수 있다
+  function trdShut(st) {
+    const lg = st.lg, ph = lg.cur.phase, y = lg.year;
+    if (ph === 'reg') return st.date > ymd(y, TRQ.dl[0], TRQ.dl[1]) ? '트레이드 마감(7월 31일)이 지났다. 포스트시즌이 끝나면 다시 열린다' : '';
+    if (ph !== 'off') return '포스트시즌이 끝나야 트레이드 시장이 다시 열린다';
+    if (st.moveTo || (st.fa && (!st.fa.done || st.fa.y === y))) return 'FA로 팀을 정하는 겨울이라 트레이드는 할 수 없다';
+    if (st.neg) return '구단과 협상이 끝난 뒤에 말하자';
+    return salOf(st, y + 1) == null ? '내년 계약이 정해진 뒤에 말하자' : '';
+  }
+  const lfaIds = st => new Set(st.lfa && st.lfa.y === String(st.lg.year) ? (st.lfa.q || []).map(e => e.id) : []);   // 아직 계약하지 않은 FA 선수
+  function trqWinter(st) {   // 비시즌에도 2주마다 답이 온다 (리그 FA 계약 발표와 날짜 순서대로)
+    const lg = st.lg, q = st.trq, A = st.lfa; if (!q || st.phase !== 'pro' || inSvc(st) || trdShut(st) || q.next > ymd(lg.year, 12, 31)) return false;
+    const nd = A && A.y === String(lg.year) && A.q && A.q.length ? A.q[0].d : null; if (nd && nd < q.next) return false;
+    if (q.next > st.date) { const r = natCatchUp(st, q.next, null); if (r) return r; if (q.next > st.date) { st.date = q.next; st.wk = weekKey(st.date); } }
+    tradeTick(st); return st.trq ? true : 'stop';
+  }
   function tradeAsk(st) {
     const lg = st.lg, y = lg.year, me = st.me, c = compare(st, slotOf(me.pos));
     if (st.trq) return '이미 요청해 두었다';
-    if (lg.cur.phase !== 'reg' || st.date > ymd(y, TRQ.dl[0], TRQ.dl[1])) return '트레이드 마감 뒤라 시즌이 끝나고 다시 말하자';
+    { const e = trdShut(st); if (e) return e; }
     const { p, why } = tvAskP(st);   // 32-6 구단 내부 등급과 실제 관심 구단
     st.trq = { from: st.date, p, next: addDays(st.date, TRQ.every) };
     mail(st, { cat: '중요', from: `에이전트 (${AGT[agentOf(st).t].n})`, title: '트레이드 요청을 전했다', body: `구단이 너를 교환 후보로 올렸다.\n· 성사 가능성: ${p}\n· 근거: ${why}\n· 다음 확인: ${mdTxt(st.trq.next)}\n실제 이동은 구단끼리 합의해야 이뤄진다.` }, true);
@@ -2005,8 +2021,9 @@ const Life = (() => {
     return '';
   }
   function tradeTick(st) {
-    const q = st.trq, lg = st.lg; if (!q || st.date < q.next) return;
-    if (st.date > ymd(lg.year, TRQ.dl[0], TRQ.dl[1]) || lg.cur.phase !== 'reg') { st.trq = null; mail(st, { cat: '중요', from: '에이전트', title: '트레이드 마감', body: '이번 시즌엔 성사되지 않았다. 시즌이 끝나면 다시 이야기하자.' }, true); return; }
+    const q = st.trq, lg = st.lg; if (!q) return;
+    if (trdShut(st)) { st.trq = null; mail(st, { cat: '중요', from: '에이전트', title: '트레이드 마감', body: '7월 31일까지 성사되지 않았다. 포스트시즌이 끝나면 시장이 다시 열리니 그때 이야기하자.' }, true); return; }
+    if (st.date < q.next) return;
     if (rng(st, 'trq|' + st.date)() < TRQ.p[q.p]) return tradeMe(st, tvInt(st));
     q.next = addDays(st.date, TRQ.every);
     cand(st, 'me', 8, { cat: '구단', from: '에이전트', title: '트레이드 — 아직 합의 없음', body: `몇 구단과 이야기했지만 맞바꿀 선수가 안 맞는다. 다음 확인 ${mdTxt(q.next)}.` });
@@ -2015,13 +2032,13 @@ const Life = (() => {
     const lg = st.lg, y = lg.year, me = st.me, g = grpOf(me.pos), old = lg.my;
     const R = rng(st, 'trd|' + st.date), cands = lg.teams.filter(t => t.id !== old).map(t => ({ t, n: drNeed(st, t.id, y)[g] + R() * 30 + (pref && pref.indexOf(t.id) >= 0 ? 200 : 0) })).sort((a, b) => b.n - a.n);
     const to = cands[0].t, mine = ovrD(me);
-    const back = to.roster.map(id => lg.players[id]).filter(p => p && !p.foreign && grpOf(p.pos) === g).sort((a, b) => Math.abs(M.dispOvr(a.r, a.pos) - mine) - Math.abs(M.dispOvr(b.r, b.pos) - mine))[0];
+    const off = lg.cur.phase === 'off', fo = lfaIds(st), back = to.roster.map(id => lg.players[id]).filter(p => p && !p.foreign && !fo.has(p.id) && grpOf(p.pos) === g).sort((a, b) => Math.abs(M.dispOvr(a.r, a.pos) - mine) - Math.abs(M.dispOvr(b.r, b.pos) - mine))[0];
     if (back) { to.roster = to.roster.filter(id => id !== back.id); lg.teams.find(t => t.id === old).roster.push(back.id); }
     lg.lineups[old] = M.autoLineup(lg.teams.find(t => t.id === old).roster.map(id => lg.players[id]).filter(Boolean));
     lg.my = to.id; lg.club = { name: to.name, emblem: '⚾', color: to.color, from: to.name };
     st.team = to.id; contractOf(st).team = to.id; st.trq = null; st.grant = null; st.trial = null; st.mgr = null; st.lastCheck = null;
-    rosterCheck(st, true);
-    mail(st, { cat: '중요', from: `${to.name} 단장`, title: `🔁 트레이드: ${tName(st, old)} → ${to.name}`, body: `${jo(tName(st, old), '과', '와')} ${jo(to.name, '이', '가')} 합의했다.${back ? ` 맞바꾼 선수: ${back.name}(${POS_KO[back.pos] || back.pos}).` : ''}\n계약은 그대로 이어진다. 새 감독이 처음부터 다시 평가한다.\n지금 배치: ${st.lvl === 'kbo' ? '1군' : '퓨처스'}.` }, true);
+    if (!off) rosterCheck(st, true);
+    mail(st, { cat: '중요', from: `${to.name} 단장`, title: `🔁 트레이드: ${tName(st, old)} → ${to.name}`, body: `${jo(tName(st, old), '과', '와')} ${jo(to.name, '이', '가')} 합의했다.${back ? ` 맞바꾼 선수: ${back.name}(${POS_KO[back.pos] || back.pos}).` : ''}\n계약은 그대로 이어진다. 새 감독이 처음부터 다시 평가한다.\n${off ? '다음 시즌부터 새 팀에서 뛴다.' : `지금 배치: ${st.lvl === 'kbo' ? '1군' : '퓨처스'}.`}` }, true);
     nwPop(st, { ic: '🔁', k: 'TRADE', t: `${to.name} 이적`, m: `${tName(st, old)} → ${to.name}` });
     Fans.ev(st, 'me', { e: 'move', from: old, t: to.id, x: `${tName(st, old)}에서 ${to.name}, 트레이드` });
     log(st, `트레이드 → ${to.name}`); pcMove(st, old, to.id, '트레이드'); opMove(st, old, to.id);
@@ -2037,11 +2054,11 @@ const Life = (() => {
     if (n) lines.push(`협상 진행 중 — ${n.stage === 'wait' ? `구단 답 ${mdTxt(n.reply)}` : `기한 ${mdTxt(n.due)}`}.`);
     lines.push(c.diff >= 0 ? `감독은 너를 ${POS_KO[slotOf(me.pos)]} 첫 번째로 본다.` : `${c.riv ? c.riv.name : '경쟁자'}에게 ${ivGap(c.diff)}. 이유는 ${whyLow(c) || '종합'}.`);
     { const tl = st.phase === 'pro' && tvLine(st); if (tl) lines.push(tl); }   // 32-6
-    const canT = lg.cur.phase === 'reg' && !st.trq && st.date <= ymd(lg.year, TRQ.dl[0], TRQ.dl[1]);
+    const shut = trdShut(st), canT = !shut && !st.trq;
     return `<div class="panel"><div class="l-bub">${lines.map(esc).join('<br>')}</div><div class="small muted" style="margin-top:6px">${A.n} 에이전트 · 수수료 ${A.fee}% · ${A.d}</div>
       ${st.trq ? `<div class="small" style="margin-top:8px">🔁 트레이드 요청 중 · 가능성 ${st.trq.p} · 다음 확인 ${mdTxt(st.trq.next)}</div>` : ''}
       <div class="row" style="margin-top:8px;gap:6px"><button class="btn small" data-act="l-trq" ${canT ? '' : 'disabled'}>트레이드 요청</button></div>
-      <div class="tiny muted" style="margin-top:4px">출전 기회나 역할이 불만일 때. 감독에게 출전을 요청하는 것(감독실)과는 다른 일이다. 마감 ${TRQ.dl[0]}/${TRQ.dl[1]}.</div></div>`;
+      <div class="tiny muted" style="margin-top:4px">출전 기회나 역할이 불만일 때. 감독에게 출전을 요청하는 것(감독실)과는 다른 일이다. 트레이드 기간은 포스트시즌이 끝난 다음 날부터 이듬해 7월 31일까지다.${shut && !st.trq ? `<br>🔒 ${esc(shut)}` : ''}</div></div>`;
   }
   function contractPanel(st) {
     const C = contractOf(st), y = st.lg.year, fn = faSeasons(st), need = faNeed(st);
@@ -3179,8 +3196,9 @@ const Life = (() => {
       const need = {}; for (const pos of FR.pos) need[pos] = (need[pos] || 0) + 1;
       const val = id => { const p = P[id], a = p.age || 22; return frO(lg, id) + Math.max(0, 25 - a) * 1.5 - Math.max(0, a - 27) * 2 + (keep.has(id) && a <= 24 ? 10 : 0) + (p.rookie === y + 1 ? 30 : p.rookie === y ? 6 : 0); }, next = [];   // 갓 뽑은 신인은 첫해에 내보내지 않는다
       for (const pos in need) {
-        const L = t.fr.filter(id => P[id] && P[id].pos === pos).sort((a, b) => val(b) - val(a) || (a < b ? -1 : 1)); next.push(...L.slice(0, need[pos]));
-        for (const id of L.slice(need[pos])) { const p = P[id]; if (t.id === lg.my) lg.frCut.push(`${p.name}(${POS_KO[p.pos] || p.pos}, ${kAge(p.age)}세)`); if (held(id)) { p.ret = y; p.cut = 1; } else delete P[id]; }
+        const L = t.fr.filter(id => P[id] && P[id].pos === pos).sort((a, b) => val(b) - val(a) || (a < b ? -1 : 1)); const nk = Math.max(need[pos], L.filter(id => P[id].rookie === y + 1).length); if (nk > need[pos]) L.sort((a, b) => (P[b].rookie === y + 1) - (P[a].rookie === y + 1));   // 올해 뽑은 신인은 자리보다 많아도 모두 입단한다
+        next.push(...L.slice(0, nk));
+        for (const id of L.slice(nk)) { const p = P[id]; if (t.id === lg.my) lg.frCut.push(`${p.name}(${POS_KO[p.pos] || p.pos}, ${kAge(p.age)}세)`); if (held(id)) { p.ret = y; p.cut = 1; } else delete P[id]; }
         for (let n = L.length; n < need[pos]; n++) next.push(frNew(st, lg, t, pos, y + 1));
       }
       for (const id of t.fr) if (P[id] && next.indexOf(id) < 0 && !P[id].cut) { if (held(id)) { P[id].ret = y; P[id].cut = 1; } else delete P[id]; }
@@ -4897,6 +4915,7 @@ const Life = (() => {
       if (!(st.lfa && st.lfa.y === String(lg.year))) { const r = lfaRun(st); if (r) return r; }
       else if (st.lfa.q && st.lfa.q.length) { lfaRm(st, lg); const rn9 = lfaRmNow(st), d = rn9 ? st.lfa.rm[0].d : st.lfa.q[0].d, r = natCatchUp(st, d, null); if (r) return r; if (d > st.date) { st.date = d; st.wk = weekKey(d); } if (rn9) { lfaRumor(st, lg); return true; } const n = lfaNext(st, lg); if (n) mail(st, { stop: n.big ? 1 : undefined, cat: n.mine ? '중요' : '리그', from: 'KBO', title: n.title, body: n.body, act: 'l-lfa', dy: String(lg.year) }, true); return true; }
     }   // 리그 FA 시장 (내가 FA가 아닌 해)
+    { const r = trqWinter(st); if (r) return r; }
     { const r = negDaily(st); if (r) return r; }
     { const mm = st.mail.find(m => m.need && /^(mil|mil2)$/.test(m.need.kind) && !m.done); if (mm) { const due = mm.due || addDays(mm.date || st.date, 14); if (st.date < due) { st.date = due; return 'stop'; } mm.done = 'auto'; milAnswer(st, mm.need.kind, mm.need.opts.some(x => x[0] === 'later') ? 'later' : mm.need.kind === 'mil' ? 'sangmu' : 'active'); return 'stop'; } }
     // off → 다음 시즌 (그해 남은 국제대회 — 11월 프리미어12·APBC 등 — 를 먼저 치른다)
@@ -7779,7 +7798,7 @@ const Life = (() => {
   //   같은 포지션 과잉 충원 묶음 제외, 두 팀 모두 받는 가치 ≥ 내주는 가치 95%. 소문은 실제 관심 팀이 있을 때만, 친정팀과 첫 경기 날짜 연결.
   //   AI 선수는 연봉·잠재력 값이 없어서: 미래 = 능력 + (27 − 나이)×2.5, 비용 = 100 − (능력 + 24세 이후 해마다 1.5) 백분위.
   //   주 1회 판정 확률·시즌 상한·창 기간·여유 인원 기준은 [기본값 M9]. 외국인·부상·나(ME)는 제외. 같은 인원끼리만 바꿔 로스터 수는 그대로
-  const AIT = { open: '04-15', dead: '07-31', p: 0.5, max: 6, win: 3, one: 2, gap: 1.5, up: 1.5, W: { 도전: [0.65, 0.2, 0.15], 경쟁: [0.5, 0.35, 0.15], 재건: [0.3, 0.55, 0.15] }, need: { C: 1, '1B': 1, '2B': 1, '3B': 1, SS: 1, LF: 1, CF: 1, RF: 1, DH: 1, SP: 5, RP: 4 }, accept: 0.95 };   // win: 겨울 최대 건수 · one: 한 구단이 한 해에 하는 트레이드 수 · gap: 리그 평균보다 이만큼 약하면 나선다 · up: 전력이 이만큼은 올라야 한다
+  const AIT = { open: '03-01', dead: '07-31', p: 0.5, max: 6, win: 3, one: 2, gap: 1.5, up: 1.5, W: { 도전: [0.65, 0.2, 0.15], 경쟁: [0.5, 0.35, 0.15], 재건: [0.3, 0.55, 0.15] }, need: { C: 1, '1B': 1, '2B': 1, '3B': 1, SS: 1, LF: 1, CF: 1, RF: 1, DH: 1, SP: 5, RP: 4 }, accept: 0.95 };   // win: 겨울 최대 건수 · one: 한 구단이 한 해에 하는 트레이드 수 · gap: 리그 평균보다 이만큼 약하면 나선다 · up: 전력이 이만큼은 올라야 한다
   const aitKey = p => isP(p.pos) ? (p.pos === 'SP' ? 'SP' : 'RP') : grpOf(p.pos);
   function aitVals(st) {   // 포지션별 백분위 표
     const lg = st.lg, by = {}, ov = p => M.dispOvr(p.r, p.pos);
