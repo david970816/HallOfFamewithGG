@@ -884,7 +884,7 @@
       ${statsPanel()}
       ${badgePanel()}
       ${homeBoard(recs)}
-      <p class="tiny muted" style="text-align:center;margin-top:18px">리그 선수는 2025 시즌 실제 명단 기준(능력치는 가상) · 진행 중인 게임은 이 브라우저에 저장된다</p>
+      <p class="tiny muted" style="text-align:center;margin-top:18px">리그 선수는 2027 시즌 실제 명단 기준(능력치는 가상) · 진행 중인 게임은 이 브라우저에 저장된다</p>
       <p class="tiny muted legal" style="text-align:center;margin-top:8px;line-height:1.5">이 게임은 KBO·NPB·MLB 및 각 구단·선수와 공식 관계가 없는 비영리 팬 게임입니다.<br>게임에 나오는 실제 리그·구단 명칭과 선수 이름에 대한 상표권·초상권·퍼블리시티권 등 모든 권리는 각 권리자에게 있습니다.<br>선수 능력치와 경기 결과는 모두 가상입니다. 권리자의 요청이 있으면 해당 내용을 바로 수정·삭제합니다.<br>© 2026 골글 들고 명전으로</p>`;
   }
 
@@ -2606,6 +2606,7 @@
     else { App.view = 'home'; html = viewHome(); }
     $app.innerHTML = html;
     if (/^x-/.test(App.view) && window.ModesUI) ModesUI.after();
+    if (App.view === 'x-league' && window.Mgr) Mgr.after();   // 감독 모드: 선수 이름 누르기
     if (App.view === 'create') afterCreate();
     if (App.view === 'home') { startHero(); drawPodium(); }
     if (App.view === 'lineup') drawPodium();

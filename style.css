@@ -1696,3 +1696,9 @@ select.l-fmi { text-align: left; max-width: 200px; }
 .m-card span { grid-row: span 2; font-size: 19px; }
 .m-card i { font-style: normal; font-size: 11px; color: var(--mute); }
 .m-cell { background: var(--paper2) !important; border-radius: 8px; padding: 6px 4px; text-align: center; }
+.m-load { text-align: center; padding: 16px 20px; }
+.m-load .l-load-bar { max-width: 240px; margin: 0 auto; }
+#m-hall .l-drhall { margin-top: 10px; }
+.m-ct { font-size: 12px; font-weight: 700; color: var(--ink2); margin: 10px 0 5px; }
+.m-each { margin: 8px 0; }
+.m-card.on { box-shadow: inset 0 0 0 2px var(--red); }

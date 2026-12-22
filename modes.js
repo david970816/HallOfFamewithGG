@@ -708,46 +708,54 @@ const Modes = (function () {
     return { id, name, pos, role, r, foreign: !!o.foreign, num: R.int(1, 99), bats, throws };
   }
   // 178·179차: 모든 모드 — 첫 로스터의 이름만 KBO 실제 선수로 (능력치·자리는 그대로). 첫 로스터 id = '구단:번호', 나중에 들어온 신인은 건드리지 않는다
-  function kboNames(players) {
+  // old25: 하던 저장을 바꿀 때만 — 2025 시즌 명단 (data.js kbo25)
+  const kboSet = old25 => old25 ? DATA.kbo25 : { rosters: DATA.kboRosters, more: {}, foreign: DATA.kboForeign, born: DATA.kboBorn };
+  function kboNames(players, old25) {
+    const K = kboSet(old25);
     for (const td of DATA.teams) {
-      const pool = (DATA.kboRosters[td.id] || []).concat(DATA.kboMore[td.id] || []).map(s => s.split(' ')), F = DATA.kboForeign[td.id]; let fp = 1;
+      const pool = (K.rosters[td.id] || []).concat(K.more[td.id] || []).map(s => s.split(' ')), F = K.foreign[td.id]; let fp = 1, hN = 0;
       ROSTER.forEach(([pos], i) => {
         const p = players[td.id + ':' + i]; if (!p) return;
-        const born = DATA.kboBorn[td.id] || {};   // 2026-12-19: 실제 출생연도 (p.by) → 나이 = 리그 연도 − 출생연도
-        if (p.foreign) { const f = isPitcher(p) ? F[fp++] : F[0]; if (f) { p.name = f; if (born[f]) p.by = born[f]; } return; }
+        const born = K.born[td.id] || {};   // 2026-12-19: 실제 출생연도 (p.by) → 나이 = 리그 연도 − 출생연도
+        if (p.aq) { const a = DATA.kboAsia[td.id]; p.name = a[0]; p.by = a[2]; p.na = a[3]; return; }   // 아시아쿼터
+        if (p.foreign) { const f = isPitcher(p) ? F[fp++] : F[0] === undefined || !hN++ ? F[0] : F[4]; if (f) { p.name = f; if (born[f]) p.by = born[f]; } else if (!old25) p.by = 1997; return; }
         for (const w of pos === 'DH' ? ['DH', '1B', 'OF'] : [simPos(pos)]) { const j = pool.findIndex(x => x[1] === w); if (j >= 0) { const x = pool.splice(j, 1)[0], y = +x[2] || born[x[0]]; p.name = x[0]; if (y) p.by = y; return; } }
       });
     }
     return players;
   }
-  function makeRosters(seed, old, cap) {   // old: 179차 전 가상 이름 그대로 (하던 인생모드 저장을 바꿀 때만 쓴다) · cap: 최고 OVR 80 안팎 (온라인 랭킹전만)
+  function makeRosters(seed, old, cap) {   // old: true = 179차 전 가상 이름, '25' = 2025 시즌 명단 (둘 다 하던 인생모드 저장을 바꿀 때만 쓴다) · cap: 최고 OVR 80 안팎 (온라인 랭킹전만)
     const top = cap ? capTop : p => p;
     const R = makeRng(hash('rosters|' + seed));
     const BAL = S.BAL, players = {}, teams = [];
     const usedF = new Set();   // 외국인 이름 (리그 안에서 한 번씩)
     for (const td of DATA.teams) {
       const sB = (td.bat - 100) * 0.8, sP = (td.pit - 100) * 0.5;
-      const real = (DATA.realRosters && DATA.realRosters[td.id] || []).map(s => { const [name, pos, , star] = s.split(' '); return { name, pos, star: star === 'S' }; });
+      const real = ((old ? DATA.realRosters : DATA.kboRosters)[td.id] || []).map(s => { const [name, pos, , star] = s.split(' '); return { name, pos, star: star === 'S' }; });
       const take = pos => { const want = simPos(pos), acc = pos === 'DH' ? ['DH', '1B', 'OF'] : [want]; for (const w of acc) { const i = real.findIndex(x => x.pos === w); if (i >= 0) return real.splice(i, 1)[0]; } return null; };
-      const fHit = R.pick([1, 3, 5, 6, 8]);
+      let fHit = R.pick([1, 3, 5, 6, 8]); if (!old) fHit = { '1B': 1, '3B': 3, LF: 5, CF: 6, RF: 7, DH: 8 }[DATA.kboForeign[td.id][3]] || fHit;   // 외국인 타자는 실제 포지션 자리로
       let spN = 0;
+      // 아시아쿼터 자리 (구단당 1명): 선발이면 세 번째 선발, 불펜이면 마지막 불펜 자리 · 외국인 타자가 둘인 구단은 외국인 투수가 한 명
+      const KF = old ? [] : DATA.kboForeign[td.id], AQ = old ? null : DATA.kboAsia[td.id], aqI = AQ ? AQ[1] === 'SP' ? 15 : 20 : -1, fH2 = KF[4] ? { LF: 5, CF: 6, RF: 7, DH: 8 }[KF[5]] : -1, spF = KF[4] ? 1 : 2;
       const t = { id: td.id, name: td.name, color: td.color, roster: [] };
       ROSTER.forEach(([pos, kind], i) => {
-        let base, foreign = false;
-        if (kind === 's') { base = BAL.starterBase + sB; if (i === fHit) { foreign = true; base += 6; } }
+        let base, foreign = false; const aq = i === aqI;
+        if (kind === 's') { base = BAL.starterBase + sB; if (i === fHit || i === fH2) { foreign = true; base += 6; } }
         else if (kind === 'b') base = BAL.benchBase + sB;
         else if (kind === 'x') base = BAL.spCandBase + sP;
         else if (kind === 'r') base = BAL.rpExtraBase + sP;
-        else if (pos === 'SP') { spN++; base = 47.5 + sP; if (spN <= 2) { foreign = true; base += 8; } }
+        else if (pos === 'SP') { spN++; base = 47.5 + sP; if (spN <= spF) { foreign = true; base += 8; } }
         else base = 50 + sP;
+        if (aq) { foreign = true; base += 4; }
         const rp = foreign ? null : take(pos);
         const id = td.id + ':' + i;
         players[id] = top(aiKeyBoost(genPlayer(R, id, pos, base + MB.ai.boost, { foreign, name: rp && rp.name, star: rp ? rp.star : undefined, used: usedF })));   // 컴퓨터 구단 능력치 올림
+        if (aq) players[id].aq = 1;
         t.roster.push(id);
       });
       teams.push(t);
     }
-    if (!old) kboNames(players);
+    if (old !== true) kboNames(players, old === '25');
     return { teams, players };
   }
 
@@ -762,8 +770,9 @@ const Modes = (function () {
     for (const slot of ['C', 'SS', '2B', 'CF', '3B', 'RF', 'LF', '1B']) {
       const cand = bats.filter(p => !taken.has(p.id));
       if (!cand.length) break;
-      // 제 포지션 선수를 우선 (다른 포지션은 한참 더 잘 칠 때만)
-      const score = p => S.ovrAt(effR(p, slot), simPos(slot)) + (natural(p, slot) ? 0 : -10) + (simPos(p.pos) === 'DH' && slot !== '1B' ? -10 : 0);
+      // 제 포지션 선수를 우선 (다른 포지션은 한참 더 잘 칠 때만 · 내야 ↔ 외야는 뛸 선수가 없을 때만)
+      const ofS = /^[LCR]F$/.test(slot), far = p => p.role !== 'TW' && simPos(p.pos) !== 'DH' && (simPos(p.pos) === 'OF') !== ofS && slot !== '1B';
+      const score = p => S.ovrAt(effR(p, slot), simPos(slot)) + (natural(p, slot) ? 0 : far(p) ? -40 : -10) + (simPos(p.pos) === 'DH' && slot !== '1B' ? -10 : 0);
       cand.sort((a, b) => score(b) - score(a));
       field[slot] = cand[0].id; taken.add(cand[0].id);
     }
@@ -1267,7 +1276,7 @@ const Modes = (function () {
     const C = lg.clubRec && lg.clubRec.car[p.id], s = lg.cur.stats && lg.cur.stats[p.id];
     const e = { id: p.id, own: true, name: p.name, num: p.num, pos: p.pos, age: p.age, year: manual ? lg.cur.year : lg.year - 1, from: C ? C.from : (s ? lg.cur.year : null), manual: manual || undefined };
     const R = lg.retired || (lg.retired = []); R.push(e); if (R.length > 40) R.splice(0, R.length - 40);
-    if (manual) (lg.cur.news || (lg.cur.news = [])).push({ d: Math.max(0, lg.cur.day - 1), k: 'retire', txt: `[${lg.club.name}] ${p.name} ${p.age}세로 현역 은퇴 선언`, t: lg.my, pid: p.id });
+    if (manual) (lg.cur.news || (lg.cur.news = [])).push({ d: Math.max(0, lg.cur.day - 1), k: 'retire', txt: `[${lg.club.name}] ${p.name} ${p.age + 1}세로 현역 은퇴 선언`, t: lg.my, pid: p.id });
     return e;
   }
   function retireOwn(lg, id) {
@@ -1998,7 +2007,7 @@ const Modes = (function () {
     lg.season++; lg.year++;
     startLeagueSeason(lg); mgrGoal(lg);
     const N = lg.cur.news = [], tn = t => (lg.teams.find(x => x.id === t) || {}).name;
-    for (const g of aiGone) if (g.ovr >= 72 || g.own) N.push({ d: -1, k: 'retire', txt: `[${tn(g.t)}] ${g.name} ${g.age}세로 은퇴 (OVR ${g.ovr})${g.rookie ? ` — 신인 ${g.rookie} 합류` : ""}`, t: g.t });   // 이름난 선수 은퇴만 소식으로
+    for (const g of aiGone) if (g.ovr >= 72 || g.own) N.push({ d: -1, k: 'retire', txt: `[${tn(g.t)}] ${g.name} ${g.age + 1}세로 은퇴 (OVR ${g.ovr})${g.rookie ? ` — 신인 ${g.rookie} 합류` : ""}`, t: g.t });   // 이름난 선수 은퇴만 소식으로
     return true;
   }
 

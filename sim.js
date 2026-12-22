@@ -512,12 +512,14 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
       const t = { id: td.id, name: td.name, color: td.color, act: [], adj: 0, win2026: td.win };
       const sB = (td.bat - 100) * 0.8 * BAL.rosterSpread, sP = (td.pit - 100) * 0.5 * BAL.rosterSpread;   // 76차: 구단 간 선수단 차이를 줄여 후반 쏠림 완화
       // 실제 선수 명단: 슬롯 포지션에 맞는 선수를 순서대로 배치 (명단 앞쪽 = 주전 슬롯 우선)
-      const real = (DATA.kboRosters[td.id] || []).concat(DATA.kboMore[td.id] || []).map(s => { const [name, pos, by, star] = s.split(" "); return { name, pos, age: by ? st.year - +by : null, star: star === "S" }; }).filter(x => x.age == null || x.age <= 44), fNames = (DATA.kboForeign[td.id] || []).slice();   // 179차: KBO 실제 이름
+      const real = (DATA.kboRosters[td.id] || []).map(s => { const [name, pos, by, star] = s.split(" "); return { name, pos, age: by ? st.year - +by + 1 : null, star: star === "S" }; }).filter(x => x.age == null || x.age <= 45), fNames = (DATA.kboForeign[td.id] || []).slice();   // 179차: KBO 실제 이름
       // 외국인 타자 자리는 간판(S) 국내 타자의 포지션을 피한다
       const fOpts = [1, 3, 5, 6, 8];
       const fPick = R.pick(fOpts);
       const fFree = fOpts.filter(i => !real.some(x => x.star && x.pos === ROSTER[i][0]));
-      const fHit = fFree.indexOf(fPick) >= 0 || !fFree.length ? fPick : fFree[fOpts.indexOf(fPick) % fFree.length];
+      const fHit = { "1B": 1, "3B": 3, LF: 5, CF: 6, RF: 7, DH: 8 }[(DATA.kboForeign[td.id] || [])[3]] || (fFree.indexOf(fPick) >= 0 || !fFree.length ? fPick : fFree[fOpts.indexOf(fPick) % fFree.length]);
+      const born = DATA.kboBorn[td.id] || {}, asia = (DATA.kboAsia || {})[td.id], aqI = asia ? asia[1] === 'SP' ? 15 : 20 : -1;   // 아시아쿼터 1명 (외국인 3명과 따로)
+      const fH2 = fNames[4] ? { LF: 5, CF: 6, RF: 7, DH: 8 }[fNames[5]] : -1, spF = fNames[4] ? 1 : 2;   // 외국인 타자가 둘인 구단
       let spCount = 0;
       const ACCEPT = { DH: ['DH', '1B', 'OF'], '2B': ['2B', '3B', '1B'], SS: ['SS', '2B', '3B'] };
       const takeReal = (pos, kind) => {
@@ -527,17 +529,19 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
       };
       ROSTER.forEach(([pos, kind], i) => {
         let base, foreign = false;
-        if (kind === 's') { base = BAL.starterBase + sB; if (i === fHit) { foreign = true; base += 6; } }
+        if (kind === 's') { base = BAL.starterBase + sB; if (i === fHit || i === fH2) { foreign = true; base += 6; } }
         else if (kind === 'b') base = BAL.benchBase + sB;
         else if (kind === 'x' || kind === 'r') base = slotBase(kind, pos) + sP;
-        else if (pos === 'SP') { spCount++; base = 47.5 + sP; if (spCount <= 2) { foreign = true; base += 8; } }
+        else if (pos === 'SP') { spCount++; base = 47.5 + sP; if (spCount <= spF) { foreign = true; base += 8; } }
         else base = 50 + sP;
+        if (i === aqI) { foreign = true; base += 4; }
         let age = foreign ? R.int(26, 33) : Math.round(clamp(28 + R.gauss() * 4, 20, 38));
         const rp = foreign ? null : takeReal(pos, kind);
         const o = { base, foreign, age };
-        if (foreign) o.name = pos === "SP" ? fNames[spCount] : fNames[0];
-        if (rp) { o.name = rp.name; if (rp.age != null) { o.age = Math.max(19, rp.age); o.starP = rp.star ? 1 : 0; } }   // 간판(S)만 스타 → 리그 전체 스타 비율이 생성 리그(8%)와 비슷하게
-        t.act.push(genOther(st, t.id, pos, o).id);
+        if (i === aqI) { o.name = asia[0]; o.age = st.year - asia[2] + 1; }
+        else if (foreign) { o.name = (pos === "SP" ? fNames[spCount] : i === fH2 ? fNames[4] : fNames[0]) || undefined; if (born[o.name]) o.age = st.year - born[o.name] + 1; }
+        if (rp) { o.name = rp.name; if (rp.age != null) { o.age = Math.max(20, rp.age); o.starP = rp.star ? 1 : 0; } }   // 간판(S)만 스타 → 리그 전체 스타 비율이 생성 리그(8%)와 비슷하게
+        const gp = genOther(st, t.id, pos, o); if (i === aqI) gp.aq = 1; t.act.push(gp.id);
       });
       st.lg.teams.push(t);
     }
