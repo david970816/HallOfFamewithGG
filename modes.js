@@ -1084,13 +1084,18 @@ const Modes = (function () {
   }
   // 70차: 보관함 카드를 리그에 처음 넣는다 (라인업에 넣을 때 나이를 고른다, 20~30세). 한 번 넣으면 은퇴하기 전에는 나이를 못 바꾼다
   // 75차: 리그모드는 새 선수(보관함 카드 첫 합류)를 실제처럼 겨울에만 받는다 — 시즌이 끝난 뒤부터 다음 시즌 첫 경기 전까지
-  function canSign(lg) { if (!lg || lg.mode === 'online') return true; const c = lg.cur; if (lg.G) return !!c && c.phase === 'reg' && c.day === 0;   /* 감독 리그모드: 새해(나이를 먹은 뒤) ~ 개막 전 */ return !c || c.phase === 'done' || (c.phase === 'reg' && c.day === 0); }
+  // 2026-12-23 사용자 결정: 감독 리그모드의 보관함 선수는 한 번에 5명까지, 한 해 겨울에 2명까지 (이미 넘게 넣은 리그는 그대로 두고 새로 못 넣는다)
+  const VMAX = 5, VYEAR = 2;
+  function vaultRoom(lg) { const n = Object.keys(lg.cards || {}).filter(id => id.indexOf('v:') === 0 && !lg.cards[id].filler).length, y = lg.vin && lg.vin.y === lg.year ? lg.vin.n : 0; return { n, max: VMAX, y, ymax: VYEAR, left: Math.max(0, Math.min(VMAX - n, VYEAR - y)) }; }
+  const signOpen = lg => { const c = lg && lg.cur; return !!c && c.phase === 'reg' && c.day === 0; };
+  function canSign(lg) { if (!lg || lg.mode === 'online') return true; const c = lg.cur; if (lg.G) return signOpen(lg) && vaultRoom(lg).left > 0;   /* 감독 리그모드: 새해(나이를 먹은 뒤) ~ 개막 전 */ return !c || c.phase === 'done' || (c.phase === 'reg' && c.day === 0); }
   function activateCard(lg, vault, cardId, age) {
     const c = (vault.cards || []).find(x => x.id === cardId);
     if (!c || c.filler || !cardUsable(c, lg) || !canSign(lg)) return null;
     const p = cardPlayer(c); if (lg.cards[p.id]) return lg.cards[p.id];
     if (lg.on && actLeft(lg) <= 0) return null;   // 랭킹전: 하루 새 카드 투입 5장
     lg.cards[p.id] = lg.on ? primeLife(p, c) : newLife(p, c, age);   // 2026-12-15: 랭킹전은 나이 없이 전성기 능력치 그대로
+    if (lg.G) lg.vin = { y: lg.year, n: (lg.vin && lg.vin.y === lg.year ? lg.vin.n : 0) + 1 };
     if (lg.on) { const d = onDayKey(); if (!lg.on.act || lg.on.act.day !== d) lg.on.act = { day: d, n: 0 }; lg.on.act.n++; }
     fixNums(lg); syncMyRoster(lg);
     return lg.cards[p.id];
@@ -2580,9 +2585,9 @@ const Modes = (function () {
     ageCards, resetLives, retireCard, retireOwn, retireNum, legendLine, farmMove, inFarm, farmOn, futStandings, futRoster, seasonReport, leagueOffseason, hofInduct, cardLimited: limited, hofTotals, aiSeason, mgrGoal, mgrDone, clubInit, playF, MILE, startAgeOf, primeAgeOf, livesLeft, usesOf, cardUsable,
     playGame, createGame, benchPitchers, setPAHook, handOf, watchDay, watchPost, playPostGame, postNext, postSkipOthers, myHurt, isHurt, isCloser, nextSp, canReorderRot, autoLineup, myAutoLineup, autoBench, BN_N, clearMyLineup, fillEmpty, hasEmpty, bpN, condOf, tiredDrop, nowDay, benchPitchers, fitsSlot, myLineupFit, checkLineup, makeRosters,
     gameDate, dateTxt, postDate,
-    newLeague, signCards, activateCard, onNoAge, onDropCard, freshCards, canSign, inPre, preNext, startPreview, renameKo, ownPlayers, myPool, lgPlayer, playLeagueDay, playLeagueDays, seriesLeft, nextOpp, playLeagueMonth, playLeagueAll, leagueStandings, leaguePostInit, playLeagueSeries, playLeaguePostAll, nextLeagueSeason, monthOf, seriesWins, leaders,
+    newLeague, signCards, activateCard, onNoAge, onDropCard, freshCards, canSign, vaultRoom, signOpen, inPre, preNext, startPreview, renameKo, ownPlayers, myPool, lgPlayer, playLeagueDay, playLeagueDays, seriesLeft, nextOpp, playLeagueMonth, playLeagueAll, leagueStandings, leaguePostInit, playLeagueSeries, playLeaguePostAll, nextLeagueSeason, monthOf, seriesWins, leaders,
     seasonSummary, leagueSummary, awardsOf, USER_CLUBS,
-    _t: { gradeOf, gradeOne, syncMyRoster, setBoxHook: f => { boxHook = f; }, aiAge0, capTop, hash, makeRng, standList, addBox, emptyStat, startLeagueSeason, slotPlayer, genPlayer, makeRosters, kboNames },   // 인생모드(life.js)도 쓴다
+    _t: { simPos, gradeOf, gradeOne, syncMyRoster, setBoxHook: f => { boxHook = f; }, aiAge0, capTop, hash, makeRng, standList, addBox, emptyStat, startLeagueSeason, slotPlayer, genPlayer, makeRosters, kboNames },   // 인생모드(life.js)도 쓴다
   };
 })();
 if (typeof module !== 'undefined') module.exports = Modes;

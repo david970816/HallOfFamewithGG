@@ -1202,12 +1202,13 @@ const ModesUI = (function () {
         <div class="tiny muted" style="margin:4px 0 6px">2군 선수는 1군 경기에 못 나오고 퓨처스에서 뛴다. 많이 뛸수록 다음 해 더 자란다.</div>
         ${two.length ? groups(two) : '<div class="small muted">2군 선수가 없다. 1군 목록에서 2군 ↓ 로 내려 보자.</div>'}${tbl}</div>` : ''}
       ${fresh.length ? `<div class="panel"><div class="row" style="align-items:center"><h3 style="margin:0">🗂️ 보관함 · 아직 안 넣은 선수</h3><span class="tiny muted" style="margin-left:8px">${fresh.length}명</span></div>
-        <div class="tiny muted" style="margin:4px 0 6px">${lg.on ? '누르면 전성기 능력치로 1군에 합류한다 (랭킹전은 나이가 없다).' : '누르면 시작 나이(20~30세)를 골라 1군에 합류한다.'} 라인업에는 1군 목록에서 따로 넣는다${lg.mode !== 'online' ? ' · 새 선수 영입은 겨울(시즌 종료 후 ~ 다음 시즌 개막 전)에만 된다' : ''}</div>${groups(fresh)}</div>` : signWait(lg)}`;
+        <div class="tiny muted" style="margin:4px 0 6px">${lg.on ? '누르면 전성기 능력치로 1군에 합류한다 (랭킹전은 나이가 없다).' : '누르면 시작 나이(20~30세)를 골라 1군에 합류한다.'} 라인업에는 1군 목록에서 따로 넣는다${lg.G ? ' · 1월부터 개막 전까지만 넣을 수 있다' : lg.mode !== 'online' ? ' · 새 선수 영입은 겨울(시즌 종료 후 ~ 다음 시즌 개막 전)에만 된다' : ''}${lg.G ? (r => ` · <b>이번 겨울 ${r.left}명 더 가능</b> (지금 ${r.n}/${r.max}명)`)(M.vaultRoom(lg)) : ''}</div>${groups(fresh)}</div>` : signWait(lg)}`;
   }
   // 75차: 리그모드 영입 기간(겨울)이 아닐 때 — 기다리는 보관함 선수 수만 알려 준다
   function signWait(lg) {
     if (M.canSign(lg)) return '';
     const n = M.freshCards(lg, vault(), true).length; if (!n) return '';
+    if (lg.G) { const r = M.vaultRoom(lg); return `<div class="panel"><div class="row" style="align-items:center"><h3 style="margin:0">🗂️ 보관함 · 영입 대기</h3><span class="tiny muted" style="margin-left:8px">${n}명</span></div><div class="small muted" style="margin-top:4px">${r.n >= r.max ? `보관함 선수가 <b>${r.n}명</b>이라 더 넣을 수 없다. 최대 ${r.max}명이고, 은퇴하면 자리가 난다.` : M.signOpen(lg) ? `이번 겨울에 넣을 수 있는 <b>${r.ymax}명</b>을 다 넣었다. 다음 겨울에 또 넣을 수 있다.` : `<b>1월부터 개막 전까지</b>만 넣을 수 있다. 한 해 겨울에 ${r.ymax}명, 모두 ${r.max}명까지다.`}</div></div>`; }
     return `<div class="panel"><div class="row" style="align-items:center"><h3 style="margin:0">🗂️ 보관함 · 영입 대기</h3><span class="tiny muted" style="margin-left:8px">${n}명</span></div>
       <div class="small muted" style="margin-top:4px">새 선수 영입은 실제 리그처럼 <b>겨울</b>(시즌이 끝난 뒤 ~ 다음 시즌 첫 경기 전)에만 할 수 있다. 이번 시즌이 끝나면 합류시킬 수 있다.</div></div>`;
   }

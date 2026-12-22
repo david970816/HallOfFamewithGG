@@ -1705,3 +1705,10 @@ select.l-fmi { text-align: left; max-width: 200px; }
 .m-ct { font-size: 12px; font-weight: 700; color: var(--ink2); margin: 10px 0 5px; }
 .m-each { margin: 8px 0; }
 .m-card.on { box-shadow: inset 0 0 0 2px var(--red); }
+/* 리그모드 캠프 */
+.m-cpl { display: grid; gap: 5px; }
+.m-cpr { display: flex; align-items: center; gap: 8px; text-align: left; padding: 7px 10px; font-weight: 400; }
+.m-cpr > span { flex: 1; min-width: 0; }
+.m-cpr > i { font-style: normal; font-weight: 800; width: 20px; text-align: center; opacity: .5; }
+.m-cpr.on { box-shadow: inset 0 0 0 2px var(--red); }
+.m-cpr.on > i { color: var(--red); opacity: 1; }
