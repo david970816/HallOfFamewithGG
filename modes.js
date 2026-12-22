@@ -33,7 +33,7 @@ const Modes = (function () {
     homeAdv: 0.02,   // 홈 어드밴티지: 홈 타자 볼넷·홈런 +2% 삼진 −2%, 원정은 반대
     // 작전 카드 효과 (다음 한 타석, 곱하기): k 삼진 · bb 볼넷 · hr 홈런 · babip 인플레이 안타 · dp 병살 · np 투구 수
     // 개인 수비 (사용자 요청): 인플레이 타구마다 방향(당겨치기·밀어치기)·종류(땅볼·라이너·뜬공·내야 뜬공)를 정하고, 그 구역 담당 수비수의 수비·발(범위)·어깨와 타구가 기본 자리에서 얼마나 먼지로 안타↔아웃을 바꾼다. 리그 평균은 그대로 두고 개인 차만 나오게 (평균 능력 = 기준점) [기본값 M9]
-    fld: { on: true, pull: 9, sd: 21, ty: [0.44, 0.21, 0.35], pop: 0.15, A: 1.3, dN: 1.1, B: 0.55, C: { def: 55, spd: 55, arm: 55 }, ld: 0.6, xbA: 0.9, xbB: 0.5, xbK: 1.44, gDbl: 0.3, mMin: 0.45, mMax: 2, pP: 0.4, pC: 40 },   // pP 가운데 땅볼을 투수가 잡을 확률 · pC 투수 수비 기준 (리그 투수 수비 20은 '값 없음'으로 보고 기준값으로)
+    fld: { on: true, pull: 9, sd: 21, ty: [0.44, 0.21, 0.35], pop: 0.15, A: 1.3, dN: 1.1, B: 0.55, C: { def: 55, spd: 55, arm: 55 }, ld: 0.6, xbA: 0.9, xbB: 0.5, xbK: 1.33, gDbl: 0.3, mMin: 0.45, mMax: 2, pP: 0.4, pC: 40 },   // pP 가운데 땅볼을 투수가 잡을 확률 · pC 투수 수비 기준 (리그 투수 수비 20은 '값 없음'으로 보고 기준값으로)
     // 포수 리드 (사용자 요청): 수비 팀 포수 수비 → 투수 능력이 더 살아난다 (투수 비율을 거듭제곱으로 키운다) + 프레이밍(삼진 +, 볼넷 −). c0 = 리그 주전 포수 평균 수비, 100당 [기본값 M9]
     // 주자 묶기 (사용자 요청 · 인생모드 내 등판): v.hold = 'pk' 견제 자주 · 'qm' 퀵모션. 도루 시도·성공 배율, 견제사 확률(1루 주자, 타석마다), 대가(볼넷·삼진·인플레이 안타 배율) [기본값 M9]
     hold: { pk: { att: 0.6, ok: 0.92, po: 0.035, bb: 1.04 }, qm: { att: 0.8, ok: 0.85, k: 0.96, babip: 1.02 } },
@@ -49,6 +49,10 @@ const Modes = (function () {
     inj: { bat: 0.0005, pit: 0.001 },   // 부상: 출전 타자 경기당 0.05%, 등판 투수 0.1%(투구 수 많을수록 조금 더) — 내 구단 한 시즌 1~2번쯤
     np: { spBase: 90, spSta: 0.6, rp: 30 },   // 투구 수: 선발 교체 목표 = 90 + (체력−50)×0.6 (±), 구원은 30구 안팎
     sub: { phInn: 7, phGap: 3, phK: 1.0, defInn: 8, defGap: 3 },   // 대타: 7회부터 · 3점 차 이내 지거나 동점 · 타격이 더 나은 후보 / 대수비: 8회부터 1~3점 앞설 때 수비가 +3(내부) 이상 좋은 후보
+    // 빌드 115 (사용자 요청): 타구마다 떨어지는 자리를 정하고, 구역(발 · 수비)이 넓어 가장 잘 닿는 선수가 처리한다. 빠른 중견수는 느린 좌익수 구역까지 메운다
+    //   nI · nO: 내야 옆으로 · 외야 거리 기준, rI · rO: 발 1당 구역 넓이, defC: 평균 팀 수비 배수, sp: 호수비 표시, asst: 외야수 홈 송구로 주자를 잡을 확률, menK: 득점권에서 멘탈 효과를 키우는 배수
+    zone: { nI: 10.9, nO: 24, rI: 0.003, rO: 0.006, rD: 0.003, defC: 0.93, sp: { d: 0.74, a: 0.25, k: 40 }, asst: [0.055, 0.22], menK: 1.6 },
+    er2: { c: 57, d: 30, a: 1.03, thr: 0.52, pop: 0.6 },   // 실책: 포구(수비) · 송구(어깨 70% + 수비 30%, 땅볼만). 57에서 멀어질수록 크게 갈린다
     err: { base: 0.032, k: 60 },   // 실책: 인플레이 아웃 타구 중 기본 3.2%가 실책, 야수 평균 수비(내부)가 60보다 낮을수록 늘고 높을수록 준다
     cond: { use: 8, perOut: 5, perPitch: 0.9, recBase: 18, recSta: 0.12, minRel: 35, tired: [[70, 0], [50, 2.5], [30, 5], [0, 8]] },   // tired: [체력 이상, 감소량(내부 눈금)] — 70 이상 없음, 50~69 약 −3, 30~49 약 −6, 30 미만 약 −10 (화면 눈금)   // 투수 체력: 등판 기본 소모 + 아웃당 소모(체력 능력치가 높을수록 덜), 하루 회복(기초 + 체력 능력치 비례), 불펜 등판 최소 체력
   };
@@ -275,7 +279,7 @@ const Modes = (function () {
     const notes = (opt.notes || []).slice(), log = [];
     const idx = [0, 0];
     const FLD = MB.fld, indF = sides.map(s => !!(FLD && FLD.on && s.def == null));   // 개인 수비를 쓰는 쪽 (팀 수비 점수를 직접 받은 쪽은 예전 방식)
-    const defMul = sides.map(s => 1 - MB.defK * (s.def == null ? teamDef(s.order) : s.def));   // 팀 전체 수비 수준은 예전 그대로 (리그 균형). 개인 수비는 그 안에서 누가 막느냐를 정한다
+    const defMul = sides.map((s, t) => indF[t] ? MB.zone.defC : 1 - MB.defK * (s.def == null ? teamDef(s.order) : s.def));   // 팀 전체 수비 수준은 예전 그대로 (리그 균형). 개인 수비는 그 안에서 누가 막느냐를 정한다
     const errOf = ord => { const f = ord.filter(x => x.slot !== 'DH'); const d = f.reduce((a, x) => a + x.p.r.def, 0) / Math.max(1, f.length); return clamp(MB.err.base * (1 + (60 - d) / MB.err.k), 0.005, 0.08); };
     const errP = sides.map(s => errOf(s.order)), E = [0, 0];
     sides.forEach((s, t) => s.order.forEach(x => bat[t].set(x.p.id, Object.assign(emptyB(), { pos: x.slot }))));
@@ -334,28 +338,40 @@ const Modes = (function () {
       }
       if (ch) refreshDef(t);
     }
-    const refreshDef = t => { defMul[t] = 1 - MB.defK * teamDef(order[t]); errP[t] = errOf(order[t]); fBase[t] = null; };
-    // 팀 안 평균 (내야·외야 따로): 개인 차는 우리 팀 평균과 비교한다 → 팀 수준은 팀 수비 점수가, 개인은 누가 잘 막느냐가
-    const fSk = (p, inf) => { const C = MB.fld.C, df = (p.r.def || 50) - C.def, sp = (p.r.spd || 50) - C.spd, ar = (p.r.arm || 50) - C.arm; return inf ? df + 0.35 * ar + 0.1 * sp : 0.6 * df + 0.6 * sp; };
-    const fBase = [null, null], fBaseOf = t => { if (fBase[t]) return fBase[t]; const avg = sl => { const L0 = order[t].filter(o => sl.indexOf(o.slot) >= 0 && o.p && o.p.r); return L0.length ? L0.reduce((a, o) => a + fSk(o.p, sl.length === 4), 0) / L0.length : 0; }; return (fBase[t] = { inf: avg(['1B', '2B', 'SS', '3B']), of: avg(['LF', 'CF', 'RF']) }); };
+    const refreshDef = t => { if (!indF[t]) defMul[t] = 1 - MB.defK * teamDef(order[t]); errP[t] = errOf(order[t]); };
+
     // 타구 하나: 방향 th(도, −45 3루 쪽부터 +45 1루 쪽까지) · 종류 ty(G 땅볼 · L 라이너 · F 뜬공 · P 내야 뜬공) · 담당 k · 그 선수 p · 기본 자리에서 떨어진 정도 d · 안타 배수 m
-    const FANG = { '3B': -34, SS: -13, '2B': 13, '1B': 34, LF: -28, CF: 0, RF: 28, P: 0 };
+    const FANG = { '3B': -34, SS: -13, '2B': 13, '1B': 34, LF: -28, CF: 0, RF: 28, P: 0 }, FDIS = { '3B': 47, SS: 56, '2B': 56, '1B': 47, LF: 87, CF: 90, RF: 87 };
     const fieldBall = (t, bp, T) => {
       const F = MB.fld, h = handOf(bp, false), side = h === 'L' ? 1 : h === 'R' ? -1 : (R() < 0.5 ? 1 : -1);   // 우타는 3루 쪽으로 당긴다
       const g = (R() + R() + R() - 1.5) * 2;
       let mu = side * F.pull; if (T === 'pull') mu += side * 10; if (T === 'oppo') mu -= side * 12;
       const th = clamp(mu + g * F.sd, -45, 45), u = R();
       let ty = u < F.ty[0] ? 'G' : u < F.ty[0] + F.ty[1] ? 'L' : 'F'; if (ty === 'F' && R() < F.pop) ty = 'P';
-      const inf = ty === 'G' || ty === 'P'; let k = inf ? (th < -24 ? '3B' : th < 0 ? 'SS' : th < 24 ? '2B' : '1B') : (th < -14 ? 'LF' : th < 14 ? 'CF' : 'RF');
-      if (ty === 'G' && Math.abs(th) < 6 && R() < F.pP) k = 'P';   // 투수 수비 (사용자 요청): 가운데로 오는 땅볼 일부는 투수가 잡는다
-      const x = k === 'P' ? cur[t] : order[t].find(o => o.slot === k), p = x && x.p, d = Math.min(1.4, Math.abs(th - FANG[k]) / (k === 'P' ? 6 : inf ? 12 : 14));
-      if (!p || !p.r) return { th, ty, k, p: null, d, m: 1, sk: 0 };
-      const C = F.C, df = (p.r.def || 50) - C.def, sp = (p.r.spd || 50) - C.spd, ar = (p.r.arm || 50) - C.arm;
-      let sk = k === 'P' ? (p.r.def > 20 ? p.r.def : F.pC) - F.pC : (inf ? df + 0.35 * ar + 0.2 * sp * d : 0.6 * df + 0.6 * sp * (0.5 + d)) - (inf ? fBaseOf(t).inf : fBaseOf(t).of);   // 내야: 수비 + 어깨(1루 송구) · 외야: 수비 + 발(멀수록 발이 중요)
+      const inf = ty === 'G' || ty === 'P', Z = MB.zone, C = F.C, rad = Math.PI / 180;
+      const D = inf ? 0 : clamp((ty === 'L' ? 80 : 88) + (R() + R() - 1) * 24, 58, 106), bx0 = D * Math.sin(th * rad), by0 = D * Math.cos(th * rad);   // 떨어지는 자리 (홈에서 거리)
+      // 각 야수가 그 자리까지 얼마나 버거운가 = 거리 ÷ 구역 넓이. 가장 덜 버거운 선수가 잡으러 간다
+      let k = null, x = null, d = 9;
+      for (const q of inf ? ['3B', 'SS', '2B', '1B'] : ['LF', 'CF', 'RF']) {
+        const o = order[t].find(y => y.slot === q); if (!o || !o.p || !o.p.r) continue; const r = o.p.r, sp = (r.spd || 50) - C.spd, df = (r.def || 50) - C.def;
+        const z = inf ? FDIS[q] * Math.abs(Math.sin((th - FANG[q]) * rad)) / Z.nI / clamp(1 + Z.rI * sp + Z.rD * df, 0.7, 1.4) : Math.hypot(bx0 - FDIS[q] * Math.sin(FANG[q] * rad), by0 - FDIS[q] * Math.cos(FANG[q] * rad)) / Z.nO / clamp(1 + Z.rO * sp + Z.rD * df, 0.6, 1.5);
+        if (z < d) { d = z; k = q; x = o; }
+      }
+      if (ty === 'G' && Math.abs(th) < 6 && R() < F.pP) { k = 'P'; x = cur[t]; d = Math.abs(th) / 6; }   // 투수 수비 (사용자 요청): 가운데로 오는 땅볼 일부는 투수가 잡는다
+      const p = x && x.p; d = Math.min(1.4, d); if (!k) k = inf ? 'SS' : 'CF';
+      if (!p || !p.r) return { th, ty, k, D, p: null, d: Math.min(1, d), m: 1, sk: 0 };
+      const home = inf ? (th < -24 ? '3B' : th < 0 ? 'SS' : th < 24 ? '2B' : '1B') : (th < -14 ? 'LF' : th < 14 ? 'CF' : 'RF');   // 원래 그 구역 담당
+      const df = (p.r.def || 50) - C.def, ar = (p.r.arm || 50) - C.arm;
+      let sk = k === 'P' ? (p.r.def > 20 ? p.r.def : F.pC) - F.pC : inf ? 0.65 * df + 0.3 * ar : 0.5 * df;   // 닿은 뒤 처리: 내야는 수비 + 어깨(1루 송구), 외야는 수비. 발은 구역 넓이로
       if (ty === 'L') sk *= F.ld;   // 라이너는 반응할 틈이 적다
       if (ty === 'P') sk *= 0.3;
       const m = clamp(Math.exp(F.A * (d - 0.5)) / F.dN * Math.exp(-F.B * sk / 50), F.mMin, F.mMax);
-      return { th, ty, k, p, d, m, sk };
+      return { th, ty, k, D, p, d, m, sk, home };
+    };
+    // 실책: 포구는 수비, 송구는 어깨가 주로 정한다 → [포구 확률, 송구 확률]
+    const errOf2 = FZ => {
+      const X = MB.er2, r = FZ.p.r, P = FZ.k === 'P', df = P ? (r.def > 20 ? Math.max(r.def, MB.fld.pC) : MB.fld.pC) + 8 : r.def || 50, ar = P ? 55 : r.arm || 50, G = FZ.ty === 'G', b = MB.err.base * X.a * (G ? 1.5 : X.pop), f = v => Math.exp((X.c - v) / X.d), T = G && FZ.k !== '1B' ? X.thr : 0;
+      return [clamp(b * (1 - T) * f(df), 0.001, 0.12), T ? clamp(b * T * f(0.7 * ar + 0.3 * df), 0.0005, 0.1) : 0];
     };
     const FKO = { P: '투수', '3B': '3루수', SS: '유격수', '2B': '2루수', '1B': '1루수', LF: '좌익수', CF: '중견수', RF: '우익수' };
     // 투수 상태
@@ -493,7 +509,7 @@ const Modes = (function () {
             const bx = order[off][spot]; idx[off]++;
             const b = bRates(bx.p), pr = pRates(pst.p), pf = platoon(bx.p, pst.p);
             const bl = bat[off].get(bx.p.id);
-            const men = (base[1] || base[2]) ? pr.men : 1;
+            const men = (base[1] || base[2]) ? 1 + (pr.men - 1) * MB.zone.menK : 1;   // 멘탈: 주자가 2 · 3루에 있을 때만
             const TU = away.tu && home.tu ? away.tu : MB.tune, hf = sides[off] === home ? MB.homeAdv : -MB.homeAdv;   // 홈 어드밴티지 (홈 타자 +, 원정 −)
             const CX = 1 + MB.cat.amp * cL, pw = (x, y) => Math.pow(x / y, CX);   // 좋은 포수: 좋은 투수는 더 좋게, 나쁜 투수는 덜 무너지는 게 아니라 '투수 색깔이 더 진하게' (배합으로 장점을 살린다)
             let bb = b.bb * pw(pr.bb, P0.bb) * TU.bb * pf.bb * (1 + hf) * (1 - MB.cat.fr * cL), k = b.k * pw(pr.k, P0.k) * TU.k * pf.k * (1 - hf) * (1 + MB.cat.fr * cL), hr = b.hr * pw(pr.hr, P0.hr) * TU.hr * pf.hr * (1 + hf) * (men > 1 ? 1 + (men - 1) * 0.5 : 1);
@@ -508,7 +524,7 @@ const Modes = (function () {
             if (over > 0) { const f = Math.min(0.6, over / 50 * 0.3); bb *= 1 + f; hr *= 1 + f * 1.4; k *= 1 - f * 0.5; babip = clamp(babip * (1 + f * 0.25), 0.18, 0.5); }
             bl.PA++; pl.BF++;
             const prevLeader = score[0] > score[1] ? 0 : score[1] > score[0] ? 1 : -1;
-            let scored = 0, errPlay = false, kind = 'OUT', txt = '', FZ = null;
+            let scored = 0, errPlay = false, kind = 'OUT', txt = '', FZ = null, mnF = 0, gun = null;
             const scIds = [], before = base.slice(); let an = "", pitSeq = null;   // 애니메이션용: 홈인한 주자, 타석 전 주자, 타구 종류
             const score1 = (runner) => { if (!runner) return; scored++; scIds.push(runner); const rl = bat[off].get(runner); if (rl) rl.R++; };
             const who = nm(bx.p);
@@ -524,11 +540,13 @@ const Modes = (function () {
               let u = R(); const hc = { R, b: bx.p, p: pst.p, bb, k, hr, babip, T, inn, outs, cL, cId: cP && cP.p ? cP.p.id : null, np: pl.NP || 0, npT: pst.npTarget || 100, stl: stlP || undefined }; let hk = useHk ? PAH(hc) : null;
               while (hk && hk.wait) { v.pendPA = hk; yield v; hk = PAH(hc); }   // 인생모드 공마다 고르기: 타석 중간에 멈췄다가 이어 던진다
               v.pendPA = null;
-              let C = hk ? hk.cat : u < bb ? 'BB' : (u -= bb) < k ? 'K' : (u -= k) < hr ? 'HR' : R() < babip ? 'H' : 'O';
+              let mr = null, C = hk ? hk.cat : u < bb ? 'BB' : (u -= bb) < k ? 'K' : (u -= k) < hr ? 'HR' : (mr = R()) < babip ? 'H' : 'O';
+              if (mr != null && men !== 1) { const b0 = babip / men; if (C === 'O' && mr < b0) mnF = 1; else if (C === 'H' && mr >= b0) mnF = -1; }   // 멘탈 덕분에 막았거나, 멘탈 때문에 맞은 타구
               if ((C === 'H' || C === 'O') && indF[def]) {   // 개인 수비: 담당 수비수가 안타를 지우거나(호수비) 아웃을 놓친다 — 평균이 유지되게 뒤집는다
                 FZ = fieldBall(def, bx.p, T);
                 if (C === 'H' && FZ.m < 1 && R() < 1 - FZ.m) { C = 'O'; FZ.sv = 1; }
                 else if (C === 'O' && FZ.m > 1 && R() < Math.min(1, (FZ.m - 1) * babip / Math.max(0.05, 1 - babip))) { C = 'H'; FZ.ms = 1; }
+                if (mnF && (mnF > 0) !== (C === 'O')) mnF = 0;
               }
               if (hk) pitSeq = hk.pit;
               if (C === 'BB') {
@@ -545,26 +563,31 @@ const Modes = (function () {
               } else if (C === 'H') {
                 bl.AB++; bl.H++; pl.H++; kind = 'H';
                 const spd = (bx.p.r.spd - 50) / 100 + (T === 'hitrun' ? 0.15 : 0), AK = MB.arm.of, OFk = FZ && (FZ.k === 'LF' || FZ.k === 'CF' || FZ.k === 'RF');
-                const ofArm = OFk && FZ.p ? ((FZ.p.r.arm || 50) - 50) / 100 : ofArm0;   // 공을 잡은 외야수 어깨
+                const ofX = OFk && FZ.p ? { slot: FZ.k, p: FZ.p } : FZ ? order[def].find(y => y.slot === (FZ.th < -14 ? 'LF' : FZ.th < 14 ? 'CF' : 'RF')) : null;   // 공을 줍는 외야수
+                const ofArm = ofX && ofX.p && ofX.p.r ? ((ofX.p.r.arm || 50) - 50) / 100 : ofArm0;
+                const thrOut = id => { if (!ofX || !ofX.p || outs >= 3 || R() >= clamp(MB.zone.asst[0] + ofArm * MB.zone.asst[1], 0.02, 0.3)) return false; outs++; pl.outs++; gun = { id, k: ofX.slot, f: ofX.p.id, n: ofX.p }; return true; };   // 홈으로 뛰다 외야수 송구에 아웃
                 let xbh = b.xbh; if (FZ) { const F = MB.fld; if (!OFk) xbh = Math.abs(FZ.th) > 38 ? b.xbh * F.gDbl * 3 : 0; else xbh = Math.min(0.8, b.xbh * F.xbK * Math.exp(F.xbA * (FZ.d - 0.5)) * Math.exp(-F.xbB * ((FZ.p ? (FZ.p.r.spd || 50) : 55) - F.C.spd) / 50)); }   // 땅볼 안타는 단타 (선상만 2루타) · 외야 사이·느린 외야수면 장타
                 const rs = id => { const p = pmap[off][id]; return (((p && p.r && p.r.spd) || 50) - 50) / 100 + (T === 'hitrun' ? 0.15 : 0); };   // 뛰는 주자 자신의 발 (예전엔 타자 발을 썼다)
                 if (R() < xbh) {
                   if (R() < b.t3) { bl.T++; for (let i = 2; i >= 0; i--) { score1(base[i]); base[i] = null; } base[2] = bx.p.id; txt = `${who} 3루타!`; an = "3B"; }
-                  else { bl.D++; score1(base[2]); score1(base[1]); base[2] = base[1] = null; if (base[0]) { if (R() < 0.42 + rs(base[0]) * 0.3 - ofArm * AK[0]) score1(base[0]); else base[2] = base[0]; base[0] = null; } base[1] = bx.p.id; txt = `${who} 2루타!`; an = "2B"; }
+                  else { bl.D++; score1(base[2]); score1(base[1]); base[2] = base[1] = null; if (base[0]) { if (R() < 0.42 + rs(base[0]) * 0.3 - ofArm * AK[0]) score1(base[0]); else if (!thrOut(base[0])) base[2] = base[0]; base[0] = null; } base[1] = bx.p.id; txt = `${who} 2루타!`; an = "2B"; }
                 } else {
                   score1(base[2]); base[2] = null;
-                  if (base[1]) { if (R() < 0.6 + rs(base[1]) * 0.2 - ofArm * AK[1]) score1(base[1]); else base[2] = base[1]; base[1] = null; }
+                  if (base[1]) { if (R() < 0.6 + rs(base[1]) * 0.2 - ofArm * AK[1]) score1(base[1]); else if (!thrOut(base[1])) base[2] = base[1]; base[1] = null; }
                   if (base[0]) { if (!base[2] && R() < 0.28 + rs(base[0]) * 0.2 - ofArm * AK[2]) base[2] = base[0]; else base[1] = base[0]; base[0] = null; }
                   base[0] = bx.p.id; txt = `${who} 안타`; an = "1B";
                 }
                 bl.RBI += scored; if (scored) txt += ` ${scored}점`;
+                if (gun) txt += ` — ${FKO[gun.k]} ${nm(gun.n)} 홈 송구! ${nm(pmap[off][gun.id])} 홈에서 아웃`;
+                else if (mnF < 0) txt += ` — 위기에서 흔들린 ${nm(pst.p)}`;
               } else {
                 bl.AB++;
-                const eP = FZ && FZ.p ? clamp(MB.err.base * (1 + (60 - (FZ.p.r.def || 50)) / MB.err.k) * (FZ.ty === 'G' ? 1.5 : 0.6), 0.003, 0.1) : errP[def];   // 실책: 공을 잡은 선수 수비 (땅볼이 더 잦다)
-                if (R() < eP) {
+                const e2 = FZ && FZ.p ? errOf2(FZ) : null, eP = e2 ? e2[0] + e2[1] : errP[def], eR = R();
+                if (eR < eP) {
+                  if (e2) FZ.et = eR < e2[0] ? 'F' : 'T';
                   kind = 'E'; E[def]++;
                   score1(base[2]); base[2] = base[1]; base[1] = base[0]; base[0] = bx.p.id;
-                  pl.UE = (pl.UE || 0) + scored; errInn = true; errPlay = true; an = "E"; txt = `${who} 실책으로 출루${scored ? ` ${scored}점` : ''}`;
+                  pl.UE = (pl.UE || 0) + scored; errInn = true; errPlay = true; an = "E"; txt = `${who} 실책으로 출루${scored ? ` ${scored}점` : ''}${e2 ? ` — ${FKO[FZ.k]} ${nm(FZ.p)} ${FZ.et === 'T' ? '송구' : '포구'} 실책` : ''}`;
                 } else {
                   // 73차: 뜬공·땅볼을 먼저 가르고, 땅볼이면 1루 주자가 있을 때 병살 · 야수 선택 · 타자만 아웃(밀린 주자는 다 한 베이스씩)
                   const fly = FZ ? FZ.ty !== 'G' : R() < 0.45, spdB = ((bx.p.r.spd || 50) - 50) / 150;
@@ -576,8 +599,8 @@ const Modes = (function () {
                     if (fly) {
                       an = "FO"; txt = `${who} 뜬공 아웃`;
                       if (outs < 3) {
-                        if (base[2] && T !== 'in' && R() < 0.38) { score1(base[2]); base[2] = null; bl.RBI += 1; txt = `${who} 희생플라이 1점`; an = "SF"; }
-                        if (base[1] && !base[2] && R() < 0.3) { base[2] = base[1]; base[1] = null; }
+                        if (base[2] && T !== 'in' && !(FZ && FZ.ty === 'P') && R() < 0.38) { score1(base[2]); base[2] = null; bl.RBI += 1; txt = `${who} 희생플라이 1점`; an = "SF"; }
+                        if (base[1] && !base[2] && !(FZ && FZ.ty === 'P') && R() < 0.3) { base[2] = base[1]; base[1] = null; }
                       }
                     } else if (outs < 3 && base[0] && T !== "hitrun" && R() < (base[1] ? MB.fcGO2 : MB.fcGO)) {   // 야수 선택: 선행 주자 포스 아웃, 타자는 1루. 157차: 1·2루·만루처럼 포스가 여럿이면 타자만 잡고 주자를 다 보내 주는 일은 드물다 [기본값 M9]
                       const r2 = base[1], r3 = base[2];
@@ -601,8 +624,14 @@ const Modes = (function () {
             pl.NP = (pl.NP || 0) + npa;
             if (scored) { score[off] += scored; runs += scored; pl.R += scored; if (errInn && !errPlay) pl.UE = (pl.UE || 0) + scored; leadCheck(prevLeader); }
             if (FZ && FZ.k === 'P' && an === 'GO') txt = `${who} 투수 앞 땅볼 아웃`;
-            if (FZ && FZ.sv && FZ.p && ['GO', 'FO', 'SF', 'DP', 'FC'].indexOf(an) >= 0) txt += ` — ${FKO[FZ.k]} ${nm(FZ.p)} 호수비!`;   // 안타가 될 공을 잡았다
-            const fz = FZ ? { th: Math.round(FZ.th), ty: FZ.ty, k: FZ.k, f: FZ.p ? FZ.p.id : null, sv: FZ.sv || 0, ms: FZ.ms || 0 } : undefined;
+            // 호수비: 구역 끝자락 타구를 아웃으로 만들었을 때. 수비(외야는 발도) 좋은 선수일수록 자주
+            if (FZ && FZ.p && FZ.k !== 'P' && FZ.ty !== 'P' && ['GO', 'FO', 'SF', 'DP', 'FC'].indexOf(an) >= 0) {
+              const Q = MB.zone.sp, r = FZ.p.r, g = (FZ.k === 'LF' || FZ.k === 'CF' || FZ.k === 'RF') ? ((r.def || 50) + (r.spd || 50)) / 2 : r.def || 50;
+              if (FZ.d >= Q.d && R() < clamp(Q.a + (g - 57) / Q.k, 0.04, 0.95)) { FZ.sp = 1; txt += ` — ${FKO[FZ.k]} ${nm(FZ.p)}${FZ.home && FZ.home !== FZ.k ? `, ${FKO[FZ.home]} 구역까지 달려가` : ''} 호수비!`; }
+            }
+            const esc1 = outs >= 3 && !scored && (kind === 'OUT' || kind === 'K') && (before[1] || before[2]) && (before.every(Boolean) || (inn >= 7 && before.filter(Boolean).length >= 2 && Math.abs(score[0] - score[1]) <= 2));   // 위기 탈출
+            if (esc1) txt += ` — ${mnF > 0 ? '침착한 ' : ''}${nm(pst.p)} 위기 탈출!`; else if (mnF > 0 && kind === 'OUT') txt += ` — 위기에서 침착한 ${nm(pst.p)}`;
+            const fz = FZ ? { th: Math.round(FZ.th), ty: FZ.ty, k: FZ.k, D: Math.round(FZ.D || 0), f: FZ.p ? FZ.p.id : null, sp: FZ.sp || undefined, et: FZ.et, oh: gun ? gun.id : undefined, ok: gun ? gun.k : undefined, of: gun ? gun.f : undefined, cr: esc1 ? 1 : undefined } : esc1 ? { cr: 1, x: 1 } : undefined;
             say(txt, { kind: kind === 'HR' ? 'hr' : scored ? 'run' : kind === 'K' ? 'k' : 'pa', t: off, pa: { a: an, before, after: base.slice(), b: bx.p.id, p: pst.p.id, sc: scIds, outs, np: npa, pit: pitSeq || undefined, fz } });   // pa: 관전 애니메이션용
             if (scored && half === 1 && inn >= regInn && score[1] > score[0]) { walkoff = true; say('끝내기!', { kind: 'end' }); yield v; break; }
             yield v;

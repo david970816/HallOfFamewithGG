@@ -1377,6 +1377,8 @@ const ModesUI = (function () {
     catchHi: ['G.WCWW..', 'GWWCWWS.', '.WCWW...', '..NNN...', '..N.N...', '.NN.NN..'],
     catchLo: ['.WCWW...', 'GWCWWS..', 'NNNNN...', 'N...N...'],
     slide: ['SWCWWW..', 'NNNNWW..', '........'],
+    dive: ['..NWWWSG', 'NNNWCWW.', 'N.......'],   // 몸을 날려 잡기 (글러브를 앞으로)
+    jump: ['G.WCW...', '.WWCWWS.', '..WCW...', '..NNN...', '.NN.NN..', '........', '........'],   // 펜스 앞 점프 (발이 땅에서 떨어진다)
     cheer: ['S.WCW.S.', 'SWWCWWS.', '.WCWW...', '..NNN...', '.N...N..', 'N.....N.'],
     umpOut: ['.KKK.S..', 'KKKK.K..', '.SSSK...', '.KKKK...', 'KKKKK...', '.KK.KK..', 'KK..KK..'],
     umpSafe: ['.KKK....', 'KKKK....', '.SSS....', 'SKKKKKS.', '.KKKKK..', '.KK.KK..', 'KK..KK..'],
@@ -1504,6 +1506,11 @@ const ModesUI = (function () {
     }
   }
   const CAPTION = { HR: '홈런!', '3B': '3루타!', '2B': '2루타!', '1B': '안타', K: '삼진!', BB: '볼넷', IBB: '고의사구', GO: '땅볼 아웃', FO: '뜬공 아웃', SF: '희생플라이', FC: '선행 주자 아웃', DP: '병살!', E: '실책!', BUNT: '희생번트', BUNTF: '번트 실패' };
+  const capOf = pa => { const a = pa.a, z = pa.fz || {}, b = a === 'E' && z.et ? (z.et === 'T' ? '송구 실책!' : '포구 실책!') : a === '1B' && z.oh || a === '2B' && z.oh ? '홈에서 아웃!' : z.sp ? '호수비!' : CAPTION[a] || ''; return z.cr ? '위기 탈출!' : pa.sc.length && a !== 'HR' ? `${b} ${pa.sc.length}점` : b; };
+  function hitOf(pa) {   // 그라운드 전체 화면용: 엔진이 정한 수비수 쪽으로
+    const t = hitTarget(pa.a, pa.dir || 0), z = pa.fz; if (!z || z.x || !z.k || !FPOS[z.k] || ['GO', 'E', 'DP', 'FC', 'FO', 'SF'].indexOf(pa.a) < 0) return t;
+    return Object.assign({}, t, { f: z.k, to: z.D ? ray(z.th, z.D) : FPOS[z.k].slice(), arc: z.ty === 'G' ? 0 : 34 });
+  }
   // 글씨는 실제 픽셀(3배)로 그려 선명하게. x·y·size는 240 좌표 기준
   function txt(c, s, x, y, size, col, align) { const R = PF.R; c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.font = `bold ${size * R}px sans-serif`; c.textAlign = align || 'center'; c.lineJoin = 'round'; c.lineWidth = 3 * R; c.strokeStyle = '#111827'; c.strokeText(s, x * R, y * R); c.fillStyle = col || '#fff'; c.fillText(s, x * R, y * R); c.restore(); }
   // 한 프레임 그리기
@@ -1517,7 +1524,7 @@ const ModesUI = (function () {
     plain(st.innTxt, 152, 11, 8, '#93c5fd', 'right'); plain('●'.repeat(st.outs) + '○'.repeat(3 - st.outs), 152, 21, 8, '#fca5a5', 'right');
     const dp = sprPal(st.defColor, st.defHome), op = sprPal(st.offColor, !st.defHome), up = sprPal('#26272b', true);
     const dpo = k => playerPal(st.field && st.field[k], st.defColor, st.defHome), opo = id => playerPal(id && st.pl ? st.pl(id) : null, st.offColor, !st.defHome);   // 선수마다 초상화 색
-    const ev = st.ev, t = st.t == null ? 1 : st.t, pa = ev && ev.pa, tg = pa ? hitTarget(pa.a, pa.dir || 0) : null;
+    const ev = st.ev, t = st.t == null ? 1 : st.t, pa = ev && ev.pa, tg = pa ? hitOf(pa) : null;
     const tPitch = 0.22, tSwing = 0.3, tEnd = 0.82, fl = t <= tSwing ? 0 : Math.min(1, (t - tSwing) / (tEnd - tSwing));
     const lefty = st.lefty, BX = PT.HOME[0] + (lefty ? 7 : -7);
     // 공: 투구 → 타구(tSwing~tLand) → 수비가 잡아 송구(tLand~tEnd)
@@ -1576,7 +1583,7 @@ const ModesUI = (function () {
     if (pa) {
       pa.before.forEach((id, i) => {
         if (!id) return;
-        const j = pa.after.indexOf(id), scored = pa.sc.indexOf(id) >= 0, from = i + 1, to = j >= 0 ? j + 1 : scored ? 4 : from + 0.9;   // 73차: 아웃되는 주자도 다음 베이스 앞까지 뛴다 (포스 아웃)
+        const j = pa.after.indexOf(id), scored = pa.sc.indexOf(id) >= 0, from = i + 1, to = j >= 0 ? j + 1 : scored ? 4 : pa.fz && pa.fz.oh === id ? 3.92 : from + 0.9;   // 73차: 아웃되는 주자도 다음 베이스 앞까지 뛴다 (포스 아웃)
         const s = lerp(from, to, ease(fl)), [x, y] = basePos(s), out = j < 0 && !scored;
         drawSpr(c, fl > 0 && fl < 1 && to !== from ? runFrame : SPRP.stand, x + 3, y, opo(id), false, out && fl > 0.85 ? Math.max(0, 1 - (fl - 0.85) / 0.15) : scored && fl >= 1 ? 0 : 1);
       });
@@ -1597,7 +1604,7 @@ const ModesUI = (function () {
     if (ball) { const [x, y, h] = ball; c.fillStyle = 'rgba(0,0,0,.35)'; c.fillRect(sx(x) - 1, sy(y), 3, 2); c.fillStyle = '#ffffff'; c.fillRect(sx(x) - 1, sy(y - h) - 3, 3, 3); c.fillStyle = '#c4352b'; c.fillRect(sx(x), sy(y - h) - 3, 1, 1); }
     // 자막
     if (pa && t > tEnd - 0.05) {
-      const cap = pa.sc.length && pa.a !== 'HR' ? `${CAPTION[pa.a] || ''} ${pa.sc.length}점` : (CAPTION[pa.a] || '');
+      const cap = capOf(pa);
       if (cap) txt(c, cap, PF.W / 2, 108, pa.a === 'HR' ? 20 : 15, pa.a === 'HR' ? '#fde68a' : pa.sc.length ? '#fecaca' : '#ffffff');   // 73차: 위쪽은 하이라이트 정보판(오른쪽 위)에 가려서 내야 가운데로
     }
     // 인생모드 경기장 시점: 공 하나 결과 글자 · 볼카운트 · 투구 추적 창
@@ -1623,7 +1630,8 @@ const ModesUI = (function () {
     o = o || {};
     const R = plRng(o.seed || [pa.b, pa.p, pa.np, pa.a, pa.before.join(',')].join('|')), V = PLV, a = pa.a, rv = (lo, hi) => lo + (hi - lo) * R();
     const F = {}, ball = [], calls = []; let tCap = 0, tFin = 0;
-    const FZ = pa.fz, fth = (lo, hi) => FZ ? Math.max(lo, Math.min(hi, FZ.th)) : rv(lo, hi);   // 엔진이 정한 타구 방향 (개인 수비 판정과 같은 곳으로)
+    const FZ = pa.fz && !pa.fz.x ? pa.fz : null, SP = FZ && FZ.sp ? 1 : 0, acts = []; let sup = null, capS = '';   // acts: 몸을 날리는 동작, sup: 슈퍼플레이 글자
+    const fth = (lo, hi) => FZ ? Math.max(lo, Math.min(hi, FZ.th)) : rv(lo, hi);   // 엔진이 정한 타구 방향 (개인 수비 판정과 같은 곳으로)
     for (const k in FPOS) F[k] = [[0, FPOS[k][0], FPOS[k][1]]];
     const fAt = (k, t) => trAt(F[k], t);
     const moveBy = (k, t0, to, t1) => { const tr = F[k], last = tr[tr.length - 1]; t0 = Math.max(t0, last[0]); const p = trAt(tr, t0); if (t0 > last[0]) tr.push([t0, p[0], p[1]]); t1 = Math.max(t1, t0 + 0.05); tr.push([t1, to[0], to[1]]); return t1; };
@@ -1657,12 +1665,30 @@ const ModesUI = (function () {
     const gField = (fk, th, spd) => {
       const f = FPOS[fk], u = [Math.sin(th * Math.PI / 180), -Math.cos(th * Math.PI / 180)];
       const Di = Math.max(14, (f[0] - PT.HOME[0]) * u[0] + (f[1] - PT.HOME[1]) * u[1] - rv(0, 4)), P = ray(th, Di);
-      const arr = move(fk, 0.15, P, V.ifr), tc = Math.max(Di / (spd || V.gb), arr + 0.05);
+      const arr = move(fk, 0.15, P, SP ? V.ifr * 1.25 : V.ifr), tc = Math.max(Di / (spd || V.gb), arr + 0.05);
+      if (SP) { acts.push({ k: fk, t0: tc - 0.32, t1: tc + 0.42, kind: 'dive', flip: P[0] < f[0] }); sup = tc; capS = '다이빙 캐치!'; }
       seg(0, tc, [PT.HOME[0], PT.HOME[1] - 2], P, 0, 'gnd'); hold(tc, fk); return { tc, P };
     };
     const ofOf = th => th < -14 ? 'LF' : th > 14 ? 'RF' : 'CF';
+    // 외야수 홈 송구: 홈으로 뛰는 주자를 잡는다 (ta: 공이 홈에 닿는 때)
+    const gunHome = (fk, tp, r) => {
+      move('C', 0.6, bag(4), 6); const ta = thr(fk, tp + V.xfer, bag(4)), s0 = r.tr[0][1], nat = V.lead + (3.94 - s0) * BASE_D / sp(r.id); hold(ta, 'C');
+      const tO = Math.max(ta + 0.15, nat); rmove(r, V.lead, 3.94, tO); r.out = tO; call(tO, PT.HOME, 'OUT', OUT); sup = ta - 0.5; return tO;
+    };
     let focus = PT.MOUND, endCap = 14;
-    if (a === 'GO' || a === 'E') {
+    if (a === 'E' && FZ && FZ.ty !== 'G') {   // 뜬공을 떨어뜨린다
+      const fk = FZ.k, inf = !FZ.D, f = FPOS[fk], L = inf ? [f[0] + rv(-5, 5), f[1] + rv(-6, 4)] : ray(FZ.th, Math.min(FZ.D, 103)), arr = move(fk, 0.3, L, inf ? V.ifr : V.ofr), hang = Math.max(FZ.ty === 'L' ? 1.6 : 3, arr + 0.1), P2 = [L[0] + rv(3, 7) * (R() < 0.5 ? -1 : 1), L[1] + rv(1, 4)];
+      seg(0, hang, [PT.HOME[0], PT.HOME[1] - 2], L, FZ.ty === 'L' ? 14 : 38, 'air'); acts.push({ k: fk, t0: hang - 0.35, t1: hang + 0.25, kind: 'miss' });
+      seg(hang, hang + 0.5, L, P2, 0, 'gnd'); const tp = Math.max(hang + 0.55, move(fk, hang + 0.25, P2, V.ifr)); hold(tp, fk); focus = L;
+      const cb = cov(2, fk); move(cb, 0.4, bag(2), V.ifr); const tb = rmove(Bt, V.lead, 1), ta = thr(fk, tp + V.xfer, bag(2)); hold(ta, cb);
+      call(Math.max(tb, hang + 0.15), PT.B1, 'SAFE', SAFE); tCap = hang + 0.1; others(V.lead + 0.4);
+    } else if (a === 'E' && FZ && FZ.et === 'T' && FZ.k !== '1B') {   // 잡았는데 1루 송구가 빠진다
+      const g = gField(FZ.k, fth(-40, 40)), c1 = cov(1, FZ.k), wild = [PT.B1[0] + rv(11, 16), PT.B1[1] + rv(1, 7)]; focus = g.P;
+      move(c1, 0.25, bag(1), V.ifr); const p = fAt(FZ.k, g.tc + V.xfer), t0 = g.tc + V.xfer, tw = t0 + dst(p, wild) / V.thr; seg(t0, tw, p, wild, 10, 'thr');
+      acts.push({ k: FZ.k, t0: t0 - 0.12, t1: t0 + 0.2, kind: 'throw' }, { k: c1, t0: tw - 0.35, t1: tw + 0.15, kind: 'jump' });
+      const P2 = [wild[0] + 6, wild[1] + 5]; seg(tw, tw + 0.5, wild, P2, 0, 'gnd'); const tp = Math.max(tw + 0.55, move(c1, tw + 0.15, P2, V.ifr)); hold(tp, c1);
+      const tb = rmove(Bt, V.lead, 1); call(Math.max(tb, tw + 0.1), PT.B1, 'SAFE', SAFE); tCap = Math.max(tb, tw); others(V.lead);
+    } else if (a === 'GO' || a === 'E') {
       const th = fth(-40, 40), fk = FZ ? (FZ.k === 'P' ? 'P' : th < -24 ? '3B' : th < 0 ? 'SS' : th < 24 ? '2B' : '1B') : Math.abs(th) < 5 && R() < 0.35 ? 'P' : th < -24 ? '3B' : th < 0 ? 'SS' : th < 24 ? '2B' : '1B';
       const g = gField(fk, th), c1 = cov(1, fk); focus = g.P;
       if (c1 !== fk) move(c1, 0.25, bag(1), V.ifr);
@@ -1681,12 +1707,12 @@ const ModesUI = (function () {
     } else if (a === 'DP' || a === 'FC') {
       // 157차: 포스 아웃되는 선행 주자 (엔진 결과에서 사라진 주자) — 보통 1루 주자를 2루에서, 만루 홈 포스면 3루 주자를 홈에서
       const lead = outR.length ? outR[outR.length - 1] : rr[0], bb = lead ? lead.tr[0][1] + 1 : 2;
-      const th = fth(-34, 30), fk = bb === 4 ? (th < -12 ? '3B' : th < 12 ? 'SS' : '2B') : th < -24 ? '3B' : th < 0 ? 'SS' : '2B', g = gField(fk, th), c2 = cov(bb, fk); focus = g.P;
-      move(c2, 0.2, bag(bb), bb === 4 ? 6 : V.ifr); move('1B', 0.25, bag(1), V.ifr);
+      const zk = FZ && FZ.ty === 'G' ? FZ.k : null, th = zk ? fth(-44, 44) : fth(-34, 30), fk = zk || (bb === 4 ? (th < -12 ? '3B' : th < 12 ? 'SS' : '2B') : th < -24 ? '3B' : th < 0 ? 'SS' : '2B'), g = gField(fk, th), c2 = cov(bb, fk), c1 = cov(1, fk); focus = g.P;
+      move(c2, 0.2, bag(bb), bb === 4 ? 6 : V.ifr); move(c1, 0.25, bag(1), V.ifr);
       const t1 = thr(fk, g.tc + 0.3, bag(bb)); hold(t1, c2);
       if (lead) { rmove(lead, V.lead, bb - 0.08, t1 + 0.12); lead.out = t1; }   // 선행 주자: 다음 베이스 앞에서 포스 아웃
       call(t1, BASES[bb], 'OUT', OUT);
-      if (a === 'DP') { const t2 = thr(c2, t1 + 0.3, bag(1)); hold(t2, '1B'); rmove(Bt, V.lead, 1.06, Math.max(tAt(1.06), t2 + 0.2)); Bt.out = t2; call(t2, PT.B1, 'OUT', OUT); tCap = t2 + 0.3; }
+      if (a === 'DP') { const t2 = thr(c2, t1 + 0.3, bag(1)); hold(t2, c1); rmove(Bt, V.lead, 1.06, Math.max(tAt(1.06), t2 + 0.2)); Bt.out = t2; call(t2, PT.B1, 'OUT', OUT); tCap = t2 + 0.3; }
       else { rmove(Bt, V.lead, 1); tCap = Math.max(t1 + 0.3, tAt(1)); }
       others(V.lead);
     } else if (a === 'BUNT' || a === 'BUNTF') {
@@ -1703,15 +1729,19 @@ const ModesUI = (function () {
       }
       others(V.lead);
     } else if (a === 'FO' || a === 'SF') {
-      const pop = a === 'FO' && R() < 0.22; let fk, L, hang, pk;
-      if (pop) { fk = ['3B', 'SS', '2B', '1B'][Math.floor(R() * 4)]; const f = FPOS[fk]; L = [f[0] + rv(-7, 7), f[1] + rv(-8, 5)]; hang = rv(2.6, 3.2); pk = 34; }
+      const pop = FZ ? !FZ.D : a === 'FO' && R() < 0.22; let fk, L, hang, pk;
+      if (FZ && FZ.D) {   // 엔진이 정한 자리로: 라이너는 낮고 빠르게, 뜬공은 높게. 호수비면 몸을 날리거나 펜스 앞에서 뛰어오른다
+        fk = FZ.k; const wall = SP && FZ.ty === 'F' && FZ.D >= 94, D = wall ? 104.5 : Math.min(FZ.D, 104); L = ray(FZ.th, D); const need = 0.35 + dst(FPOS[fk], L) / (V.ofr * (SP ? 1.35 : 1));
+        hang = FZ.ty === 'L' ? Math.max(rv(1.5, 1.8), need) : Math.max(rv(3.1, 3.9), need); pk = FZ.ty === 'L' ? 15 : 44;
+        if (SP) { acts.push({ k: fk, t0: hang - (wall ? 0.3 : 0.35), t1: hang + (wall ? 0.35 : 0.6), kind: wall ? 'jump' : 'dive', flip: L[0] < FPOS[fk][0] }); sup = hang; capS = wall ? '펜스 앞 점프 캐치!' : '다이빙 캐치!'; }
+      } else if (pop) { fk = FZ && FPOS[FZ.k] ? FZ.k : ['3B', 'SS', '2B', '1B'][Math.floor(R() * 4)]; const f = FPOS[fk]; L = [f[0] + rv(-7, 7), f[1] + rv(-8, 5)]; hang = rv(2.6, 3.2); pk = 34; }
       else {
         const th = fth(-40, 40); fk = ofOf(th); const f = FPOS[fk], deep = a === 'SF' ? rv(-2, 12) : rv(-12, 14); L = [f[0] + rv(-10, 10), f[1] - deep];
         if (dst(L, PT.HOME) > 104) L = ray(Math.atan2(L[0] - PT.HOME[0], PT.HOME[1] - L[1]) * 180 / Math.PI, 104);
         hang = rv(3.2, 4.1); pk = 44;
       }
-      seg(0, hang, [PT.HOME[0], PT.HOME[1] - 2], L, pk, 'air'); move(fk, 0.35, L, pop ? V.ifr : V.ofr); hold(hang, fk); focus = L;
-      call(hang, L, 'OUT', OUT); rmove(Bt, V.lead, 0.75, hang); Bt.out = hang; tCap = hang + 0.3;
+      seg(0, hang, [PT.HOME[0], PT.HOME[1] - 2], L, pk, 'air'); if (FZ && FZ.D) moveBy(fk, 0.35, L, hang - 0.02); else move(fk, 0.35, L, pop ? V.ifr : V.ofr); hold(hang, fk); focus = L;
+      call(hang + (SP ? 0.55 : 0), L, 'OUT', OUT); rmove(Bt, V.lead, 0.75, hang); Bt.out = hang; tCap = hang + 0.3;
       others(V.lead, hang);
       const r3 = rr[2];
       if (a === 'SF' && r3 && r3.sc != null) {   // 희생플라이: 3루 주자가 잡힌 뒤 출발 → 홈 송구는 한 박자 늦는다
@@ -1721,14 +1751,14 @@ const ModesUI = (function () {
       }
     } else if (a === '1B') {
       const gaps = [-31, 0, 31, -38, 38], th = FZ ? Math.max(-42, Math.min(42, FZ.th)) : gaps[Math.floor(R() * gaps.length)] + rv(-5, 5), fk = ofOf(th), liner = FZ ? FZ.ty === 'L' || FZ.ty === 'F' : R() < 0.5;
-      const D1 = rv(58, 70), P1 = ray(th, D1), t1 = liner ? rv(0.9, 1.2) : D1 / V.gb; seg(0, t1, [PT.HOME[0], PT.HOME[1] - 2], P1, liner ? rv(6, 10) : 0, liner ? 'air' : 'gnd'); focus = P1;
+      const D1 = FZ && FZ.D ? Math.max(56, Math.min(84, FZ.D - 8)) : rv(58, 70), P1 = ray(th, D1), t1 = liner ? rv(0.9, 1.2) : D1 / V.gb; seg(0, t1, [PT.HOME[0], PT.HOME[1] - 2], P1, liner ? rv(6, 10) : 0, liner ? 'air' : 'gnd'); focus = P1;
       // 157차 (사용자 요청): 공은 맞은 방향 그대로 굴러가고, 외야수가 그 길목으로 뛰어가 잡는다 (예전엔 공이 외야수 쪽으로 꺾여 갔다)
       const f = FPOS[fk]; let Dk = D1; while (Dk < 108 && 0.25 + dst(f, ray(th, Dk)) / V.ofr > t1 + (Dk - D1) / 20) Dk += 1;
       const Pk = ray(th, Dk), arr = move(fk, 0.25, Pk, V.ofr), tp = Math.max(arr + 0.05, t1 + dst(P1, Pk) / 20);
       seg(t1, tp, P1, Pk, 0, 'gnd'); hold(tp, fk);
       const cut = th < 0 ? 'SS' : '2B', cp = [lerp(PT.B2[0], Pk[0], 0.25), lerp(PT.B2[1], Pk[1], 0.25)]; move(cut, 0.3, cp, V.ifr);   // 내야수가 중계하러 나온다
-      const ta = thr(fk, tp + V.xfer, cp); hold(ta, cut);
-      const tb = rmove(Bt, V.lead, 1.15); rmove(Bt, tb + 0.15, 1, tb + 0.75); tCap = tb;   // 1루를 돌았다 돌아온다
+      const gr = FZ && FZ.oh ? rr.find(r => r && r.id === FZ.oh) : null, tg0 = gr ? gunHome(fk, tp, gr) : 0; if (!gr) { const ta = thr(fk, tp + V.xfer, cp); hold(ta, cut); }
+      const tb = rmove(Bt, V.lead, 1.15); rmove(Bt, tb + 0.15, 1, tb + 0.75); tCap = Math.max(tb, tg0);   // 1루를 돌았다 돌아온다
       others(V.lead);
     } else if (a === '2B' || a === '3B') {
       const n = a === '2B' ? 2 : 3, side = R() < 0.5 ? -1 : 1, line = R() < 0.4, th = FZ ? Math.max(-43, Math.min(43, FZ.th)) : side * (line ? rv(37, 42) : rv(20, 32)), fk = ofOf(th);
@@ -1740,8 +1770,10 @@ const ModesUI = (function () {
       const arrN = move(fk, 0.25, Pw, V.ofr), tpN = Math.max(arrN, tw) + 0.1, tail = V.xfer + dst(Pw, rp) / V.thr + 0.3 + dst(rp, bpt) / V.thr;
       const tp = Math.min(tpN + 3, Math.max(tpN, tbA + 0.25 - tail));
       let Pc = Pw; if (tp > tpN + 0.05) { Pc = ray(Math.max(-44, Math.min(44, th + side * Math.min(10, (tp - tpN) * 4))), 108); seg(tw, tp, Pw, Pc, 0, 'gnd'); moveBy(fk, arrN, Pc, tp); }
-      hold(tp, fk); const t1 = thr(fk, tp + V.xfer, rp); hold(t1, relay); const t2 = thr(relay, t1 + 0.3, bpt, tbA + 0.2); hold(t2, cb);
-      rmove(Bt, V.lead, n); if (t2 - tbA < 1.2) call(tbA, BASES[n], 'SAFE', SAFE); tCap = tbA;
+      const gr = FZ && FZ.oh ? rr.find(r => r && r.id === FZ.oh) : null; hold(tp, fk);
+      if (gr) { rmove(Bt, V.lead, n); tCap = gunHome(fk, tp, gr); }
+      else { const t1 = thr(fk, tp + V.xfer, rp); hold(t1, relay); const t2 = thr(relay, t1 + 0.3, bpt, tbA + 0.2); hold(t2, cb);
+      rmove(Bt, V.lead, n); if (t2 - tbA < 1.2) call(tbA, BASES[n], 'SAFE', SAFE); tCap = tbA; }
       others(V.lead);
     } else if (a === 'HR') {
       const th = rv(-38, 38), fk = ofOf(th), PL = ray(th, rv(122, 132)), hang = rv(3.0, 3.6);
@@ -1754,8 +1786,8 @@ const ModesUI = (function () {
     for (const k of ['P', '1B', '2B', 'SS', '3B', 'LF', 'CF', 'RF']) if (F[k].length === 1) { const f = FPOS[k]; moveBy(k, 0.25, [lerp(f[0], focus[0], 0.12), lerp(f[1], focus[1], 0.12)], 1.1); }
     ball.sort((x, y) => x.t0 - y.t0);
     tFin = tCap + 1.6; for (const r of runs) tFin = Math.max(tFin, r.tr[r.tr.length - 1][0] + 0.5); for (const c of calls) tFin = Math.max(tFin, c.t + 1.2);
-    const cap = pa.sc.length && a !== 'HR' ? `${CAPTION[a] || ''} ${pa.sc.length}점` : (CAPTION[a] || '');
-    return { a, dur: Math.min(endCap, tFin), F, ball, calls, runs, tCap, cap };
+    const cap = capS && !(FZ && FZ.cr) ? `${capS}${pa.sc.length ? ` ${pa.sc.length}점` : ''}` : capOf(pa);
+    return { a, dur: Math.min(endCap, tFin), F, ball, calls, runs, tCap, cap, acts, sup };
   }
   function playBall(P, t) {   // 지금 공 자리 [x, y, 높이] (없으면 null)
     let s = null; for (const b of P.ball) if (b.t0 <= t) s = b; else break;
@@ -1888,6 +1920,10 @@ const ModesUI = (function () {
       if (s.kind === 'gnd' && dst(s.b, PT.HOME) >= 105 && !(prev && prev.kind === 'gnd' && dst(prev.b, PT.HOME) >= 105)) { fx.shake.push(s.t1); fx.burst.push({ t: s.t1, at: s.b, kind: 'wall' }); }
       if (s.gone) { const f = Math.min(0.95, 112 / dst(s.b, PT.HOME)); fx.burst.push({ t: s.t0 + (s.t1 - s.t0) * f, at: [lerp(PT.HOME[0], s.b[0], f), lerp(PT.HOME[1], s.b[1], f)], kind: 'hr' }); fx.cheer = [s.t1 + 1.2, s.t1 + 4]; }
     }
+    for (const q of P.acts || []) {   // 몸을 날리는 동작이 다른 동작보다 먼저
+      fx.pose.unshift({ k: q.k, t0: q.t0, t1: q.t1, rows: q.kind === 'dive' ? SPRP.dive : q.kind === 'jump' ? SPRP.jump : q.kind === 'throw' ? SPRP.pitThrow : SPRP.catchHi, flip: q.flip, lift: q.kind === 'jump' ? 1 : 0 });
+      if (q.kind === 'dive') fx.burst.push({ t: q.t0 + 0.32, k: q.k, kind: 'dust' });
+    }
     for (const cl of P.calls) {
       if (cl.txt !== 'OUT' && cl.txt !== 'SAFE') continue;
       const bi = BASEIX(cl.at); fx.ump.push({ t: cl.t, at: cl.at, safe: cl.txt === 'SAFE', bi });
@@ -1935,7 +1971,8 @@ const ModesUI = (function () {
       const p = trAt(P.F[k], t), q = trAt(P.F[k], Math.max(0, t - 0.06)), mv = dst(p, q) > 0.05;
       const po = fx.pose.find(x => x.k === k && t >= x.t0 && t < x.t1);
       const fr = po ? po.rows : k === 'P' && t < 0.12 ? SPRP.pitThrow : mv ? runF : k === 'P' ? SPRP.pitSet : SPRP.stand;
-      spr(fr, p[0], p[1], dpo(k), mv ? p[0] < q[0] : p[0] > 80, 1, nm(st.field && st.field[k]));
+      const lf = po && po.lift ? Math.sin(Math.PI * (t - po.t0) / (po.t1 - po.t0)) * 5 : 0;
+      spr(fr, p[0], p[1] - lf, dpo(k), po && po.flip != null ? po.flip : mv ? p[0] < q[0] : p[0] > 80, 1, nm(st.field && st.field[k]));
     }
     const ord = P.runs.slice().sort((x, y) => rsAt(y, t) - rsAt(x, t));
     for (const r of ord) {
@@ -1973,6 +2010,7 @@ const ModesUI = (function () {
       if (big) txt(c, cl.txt, PF.W / 2 + (1 - k) * 40, 62, 26 + (1 - k) * 10, cl.col);   // OUT · SAFE 크게 가운데
       else { const [X, Y] = scr(cl.at[0], cl.at[1]); txt(c, cl.txt + '!', X / R, Y / R - 16 - k * 2, 14 + (1 - k) * 4, cl.col); }
     }
+    if (P.sup != null && t >= P.sup && t < P.sup + 1.7) { const k = Math.min(1, (t - P.sup) / 0.18); txt(c, '슈퍼플레이!', PF.W / 2, 154 - k * 4, 14 + (1 - k) * 8, Math.floor(t * 8) % 2 ? '#fde047' : '#ffffff'); }
     // 화면 고정: 전광판 · 미니 다이아몬드(주자 · 아웃) · 자막 · 볼카운트
     scoreBd(c, st);
     const mx = 22, my = 38, mr = 10; c.fillStyle = 'rgba(17,24,39,.55)'; c.beginPath(); c.moveTo(mx, my - mr - 3); c.lineTo(mx + mr + 3, my); c.lineTo(mx, my + mr + 3); c.lineTo(mx - mr - 3, my); c.closePath(); c.fill();
@@ -2224,7 +2262,7 @@ const ModesUI = (function () {
     if (pv && pv.a && (pk || pa) && t >= tPitch - 0.04) { const k = Math.min(1, (t - tPitch + 0.04) / 0.08), hy = py0 - 14 - (1 - k) * 6; txt(c, "!", 64, hy, 22 + (1 - k) * 8, "#facc15"); txt(c, "실투", 64, hy - 20, 11, "#fca5a5"); }   // 159차 (사용자 요청): 제구가 빗나간 공(노린 칸에서 벗어남) = 실투. 투수 머리 위 느낌표
     // 자막
     if (pa && t > tEnd - 0.04) {
-      const cap = pa.sc.length && pa.a !== 'HR' ? `${CAPTION[pa.a] || ''} ${pa.sc.length}점` : (CAPTION[pa.a] || '');
+      const cap = capOf(pa);
       if (cap) txt(c, cap, PF.W / 2, 112, pa.a === 'HR' ? 28 : 20, pa.a === 'HR' ? '#fde68a' : pa.sc.length ? '#fecaca' : '#ffffff');
     }
     const zW = 0;   // 159차: 왼쪽 위 미니맵 존 창은 뺐다 (타자 옆 큰 존으로)
@@ -2364,7 +2402,7 @@ const ModesUI = (function () {
     const pal = { lefty: ev.lefty, pitPal: playerPal(field.P, w.colors[defT], defT === 1), catPal: playerPal(field.C, w.colors[defT], defT === 1), batPal: playerPal(pl(pa.b), w.colors[ev.t], ev.t === 1), umpPal: sprPal('#26272b', true), zh: A.zh, zlab: '타자 핫/콜드존', dots: P.slice(0, i).map(x => [x.x, x.z, x.k]) };
     if (wExt(w)) pal.sb = { names, score: A.sc0, inn, outs: A.o0, bases: pa.before.map(Boolean) };
     if (last && A.hit) drawBroadcast(c, Object.assign({ ev, t: Math.min(0.6, (el - A.preT) / 900 * 0.6), pv: q, cnt: ppCnt(P, n - 1) }, pal));
-    else drawBroadcast(c, Object.assign({ pk: q.k === 'X' ? 'F' : q.k, pv: q, t: tp, cnt: ppCnt(P, tp > 0.55 ? i + 1 : i), res: last && !A.hit ? CAPTION[pa.a] || pa.a : null, resSub: last && !A.hit && pa.sc.length ? `밀어내기 ${pa.sc.length}점` : '' }, pal));
+    else drawBroadcast(c, Object.assign({ pk: q.k === 'X' ? 'F' : q.k, pv: q, t: tp, cnt: ppCnt(P, tp > 0.55 ? i + 1 : i), res: last && !A.hit ? pa.fz && pa.fz.cr ? "위기 탈출!" : CAPTION[pa.a] || pa.a : null, resSub: last && !A.hit && pa.sc.length ? `밀어내기 ${pa.sc.length}점` : '' }, pal));
   }
   // 그림이 공을 보여 준 만큼만 공 목록·존·카운트를 채운다 (결과를 글로 먼저 알려 주지 않는다)
   function ppInfo(w, k) {
@@ -3570,7 +3608,7 @@ const ModesUI = (function () {
   });
 
   // 인생모드 경기 화면이 같은 픽셀 그림을 쓴다 (내 타석·내 등판은 공 하나하나, 나머지 타석은 경기장)
-  const gfx = { PF, drawBroadcast, drawPitch, drawPlay, buildPlay, buildStealPlay, playerPal, gfxLost, gfxReset, CAPTION, lerp };
+  const gfx = { PF, drawBroadcast, drawPitch, drawPlay, buildPlay, buildStealPlay, playerPal, gfxLost, gfxReset, CAPTION, capOf, lerp };
   // ---------- 감독 리그모드 (mgr.js): 하이라이트 한 장면만 여는 경기 화면 ----------
   //   평소에는 mgr.js가 점수만 빠르게 돌리고, 승부처(d)에서만 이 화면이 열린다. 타석이 끝나면 back()으로 돌아간다
   function mgOpen(o) {   // o: { g, lg, d, next(w) → 이어지는 승부처 | null, back(toBox), off() }

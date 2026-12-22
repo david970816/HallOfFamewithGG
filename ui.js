@@ -156,6 +156,18 @@
   }
   function shade(hex) { const n = parseInt(hex.slice(1), 16); const r = (n >> 16) * 0.7, g = ((n >> 8) & 255) * 0.7, b = (n & 255) * 0.7; return `rgb(${r | 0},${g | 0},${b | 0})`; }
 
+  // 능력치 이름을 누르면 무슨 역할인지 한 줄로 (빌드 115, 사용자 요청). 모든 모드의 능력치 막대에 함께 쓴다
+  const ABI = {
+    con: '삼진을 덜 당하고 안타를 더 친다.', pow: '홈런과 장타가 늘어난다.', eye: '볼넷을 더 골라 나간다.', spd: '도루와 추가 진루, 내야 안타에 쓰인다. 수비 구역도 넓어진다(특히 외야).',
+    def: '안타성 타구를 잡고 포구 실책이 줄어든다. 포수는 투수의 장점을 살려 준다.', arm: '송구 실책이 줄어든다. 외야수는 홈으로 뛰는 주자를 잡고, 포수는 도루를 막는다.',
+    vel: '공이 빨라지고 삼진이 늘어난다.', ctl: '볼넷이 줄어든다.', stf: '맞아도 안타와 홈런이 덜 된다.', brk: '구속과 함께 삼진을 늘린다.', sta: '더 긴 이닝을 던진다.', men: '위기에 강해진다. 주자가 2루나 3루에 있을 때 안타를 덜 맞는다.',
+  };
+  document.addEventListener('click', e => {
+    const el = e.target.closest && e.target.closest('.bar .lbl, .cr-alloc .lbl, .l-stat > span:first-child, .l-alloc > span:first-child'); if (!el || el.closest('button')) return;
+    const t = (el.firstChild && el.firstChild.textContent || '').trim(), k = t === '주력' ? 'spd' : Object.keys(ABI).find(x => Sim.LABEL[x] === t); if (!k) return;
+    const row = el.parentElement, old = row.nextElementSibling; if (old && old.classList.contains('abi-tip')) { old.remove(); return; }
+    const box = row.parentElement; box.querySelectorAll('.abi-tip').forEach(x => x.remove()); const d = document.createElement('div'); d.className = 'abi-tip'; d.textContent = `${t}: ${ABI[k]}`; row.after(d);
+  });
   // ---------- 공통 조각 ----------
   function barsHTML(r, keys, cls, chg) {
     return `<div class="bars ${cls || ''}">${keys.map(k => { const v = Sim.disp(r[k]); const d = Sim.dispD(chg && chg[k], r[k]); return `<div class="bar"><span class="lbl">${Sim.LABEL[k]}</span><span class="trk"><span class="fill ${v >= 80 ? 'hi' : ''}" style="width:${v}%"></span></span><span class="v">${v}</span>${chg ? `<span class="dvc">${d ? `<i class="dv ${d > 0 ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'}${Math.abs(d)}</i>` : ''}</span>` : ''}</div>`; }).join('')}</div>`;
