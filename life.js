@@ -6992,7 +6992,7 @@ const Life = (() => {
   function fcPanel(st, tid) {
     const lg = proLg(st); if (!lg) return ''; tid = tid || lg.my; const my = st.phase === 'pro' && tid === lg.my;
     const F = fcOf(st, tid), d = mgT(st, tid), m = d ? mgM(st, tid) : null;
-    const rows = [['감독', m ? m.name : '-', '라인업·타순·보직·경기 교체'], ['수석코치', F.hc, '선수단 관리·감독과의 관계 중재'], ['타격·투수코치', `${F.bc} · ${F.pc}`, '훈련·폼 변경·기술 평가'], ['퓨처스 감독', F.fm, '2군 기용·승격 추천'], ['단장', `${F.gm.name} (${FC.gm[F.gm.s]})`, '계약·트레이드·방출·전력 구성'], ['구단주', `${F.own.name} (${FC.own[F.own.s][0]} · 목표 ${FC.own[F.own.s][1]}위)`, '재정 투자·장기 운영 목표']].concat(my ? [['에이전트', AGT[agentOf(st).t].n, '선수 입장 대변·협상']] : []).filter(r => r[1] !== '-');
+    const rows = [['감독', m ? m.name : st.mgMe && st.mgMe[0] === tid ? `${st.mgMe[1]} (나)` : '-', '라인업·타순·보직·경기 교체'], ['수석코치', F.hc, '선수단 관리·감독과의 관계 중재'], ['타격·투수코치', `${F.bc} · ${F.pc}`, '훈련·폼 변경·기술 평가'], ['퓨처스 감독', F.fm, '2군 기용·승격 추천'], ['단장', `${F.gm.name} (${FC.gm[F.gm.s]})`, '계약·트레이드·방출·전력 구성'], ['구단주', `${F.own.name} (${FC.own[F.own.s][0]} · 목표 ${FC.own[F.own.s][1]}위)`, '재정 투자·장기 운영 목표']].concat(my ? [['에이전트', AGT[agentOf(st).t].n, '선수 입장 대변·협상']] : []).filter(r => r[1] !== '-');
     return `<div class="panel small"><h3>🏢 구단 권한</h3><table class="lg l-mini">${rows.map(r => `<tr><td>${r[0]}</td><td><b>${esc(r[1])}</b></td><td class="muted">${r[2]}</td></tr>`).join('')}</table>
       ${d ? `<div class="tiny">감독을 보는 프런트: ${ivFront(d.trust)} · 언론: ${ivPress(d)}</div>` : ''}${my ? `${cpLine(st)}${F.meet ? `<div class="tiny">구단주 면담 ${F.meet.y}: ${{ lead: '리더 역할 · 이 팀에서 은퇴', play: '실력으로', open: '보류' }[F.meet.ans] || '답 기다림'}</div>` : ''}
       ${F.news.length ? `<div class="tiny muted">${F.news.slice(0, 4).map(esc).join('<br>')}</div>` : ''}` : ''}</div>`;
@@ -8457,7 +8457,7 @@ const Life = (() => {
   // 빌드 103: 인생모드 밖(랭킹전·커리어)에서 고른 선수 한 명의 타석을 공마다 고른다. pp = { me: 'b'|'p', seed, seq, wait } (인생모드 공마다 고르기와 같은 모양)
   let PJ_X = null;
   const pjStub = key => ({ seed: 'px|' + key, date: '2026-07-01', lg: null, me: { pos: 'DH', r: {} } });
-  const pjExt = o => { PJ_X = o ? { pp: o.pp, st: o.st || pjStub(o.key || 'x') } : null; };
+  const pjExt = o => { PJ_X = o ? { pp: o.pp, key: o.key || 'x', st: o.st || pjStub(o.key || 'x') } : null; };
   const pjZhB = (p, key) => { try { return znHeatB(pjStub(key || 'x'), { g: { v: { order: [[{ p }], []], cur: [] } } }, p.id); } catch (e) { return {}; } };   // 직접 플레이 중계 화면: 상대 타자 핫/콜드존
   // 직접 고르지 않은 하이라이트 타석도 구종·구속·코스가 보이게 (결과에는 영향 없음)
   const pvPits = (key, gid, pa, pl) => { try { const st = pjStub(key); st.lg = { year: 2026, players: { [pa.b]: pl(pa.b), [pa.p]: pl(pa.p) } }; return pvPA(st, gid, 0, [pa.b, pa.p, pa.a, pa.np, 0]).pit; } catch (e) { return null; } };
@@ -8801,7 +8801,7 @@ const Life = (() => {
   }
   if (typeof window !== 'undefined') { const keep = () => { const L = UI.live; if (L && !L.end && !L.rp) lvMark(L); }; window.addEventListener('pagehide', keep); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') keep(); }); }
   function liveStart(quiet) {
-    const st = load(); if (!st || !st.pend) return false; PA_ST = st;
+    const st = load(); if (!st || !st.pend) return false; PA_ST = st; const had = lvHas(st);
     let L; const askOn = !lvHas(st) || !!st.lvJ.pa;   // 예전 빌드에서 하던 경기는 예전 방식으로 이어 간다 (교체를 묻지 않음)
     if (st.pend.kind === 'natl') {
       const c0 = st.natl.cur, mg = c0.games.find(x => !x.sc && x.mine), P = natPrep(st, mg), g = M.createGame(P.id, P.seed, P.away, P.home, { mine: P.mi, rules: P.rules });
@@ -8827,7 +8827,7 @@ const Life = (() => {
     if (lvHas(st)) lvReplay(L, st.lvJ);
     if (quiet) return true;
     if (L.st0 == null) L.st0 = !L.g.v.log.some(e => e.pa) && lvIn(L.g.v);
-    if (!liveAsk(L) && lvQuick(L)) liveGo();   // 벤치·불펜 대기, 점수만 보기: 바로 흘러간다
+    if (!liveAsk(L) && (had || lvQuick(L))) liveGo();   // 벤치·불펜 대기, 점수만 보기: 바로 흘러간다 · 하던 경기를 다시 열면 바로 이어진다 (2026-12-23)
     rerender(); window.scrollTo(0, 0); return true;
   }
   // 지금 내가 골라야 하는 순간인가
@@ -10210,7 +10210,7 @@ const Life = (() => {
       case 'l-close': if (e.target === el || el.tagName === 'BUTTON') { G().$modal.innerHTML = ''; rerender(); } break;
       case 'l-skip': skipToday(); break;
       case 'l-live': liveStart(); break;
-      case 'l-live-open': UI.page = 'game'; top(); break;
+      case 'l-live-open': { const L = UI.live; if (!L) { liveStart(); break; } UI.page = 'game'; if (L && !L.end && !L.run && !L.ask) liveGo(); top(); break; }   // 2026-12-23 (사용자 요청): 나갔다 와도 멈춰 있지 않고 바로 이어진다
       case "l-pick": liveChoose(v || null); if (v === "__plan" && UI.live) lvQk(UI.live); rerender(); break;
       case 'l-sreq': { const L = UI.live; if (L && L.ask && L.ask.sign && !L.ask.req) L.ask.req = signReq(st, L.g.v, L.date); rerender(); } break;
       case "l-round": if (UI.live) { UI.live.round = {}; UI.live.autoP = 99; UI.live.rnew = true; liveChoose("__plan"); lvQk(UI.live); rerender(); } break;
@@ -10357,9 +10357,9 @@ const Life = (() => {
   const LG = {
     clamp, rng, WD, ymd, toD, addDays, weekKey, dayDiff, dTxt, mdTxt, jo, kAge, wonTxt, koTxt, POS_KO, isP, mail, flushWeek, kboRost, frInit, frWeek, frAge, frFill, frIntake, frPot, frNew, FR, rkCap, inFr,
     plSheet, linkNames, psBack: () => { G().$modal.innerHTML = UI.psPrev || ''; UI.psPrev = null; }, phSave, foPre, foPost, foSign, foPool, foOf, foIs, foGrp, foK, foSlot, bkDay, brkOn, gdYmd, plgNews, plgMg, plgFa, plgName, lfaNext, lfaFlush, lfaRm, lfaRumor, lfaRmNow, mgNew, mgHire, mgDay, mgWeek, mgSeasonEnd, mgNewSeason, mgInit,
-    aitVals, aitWeek, aitWinter, tmList, tmLine, tmSum, tmHoles, ctAny, ctNew, pctTxt, mkPay, mkAge, psSched, feedRow, phRows, phTable, FIC, fOf, awRows,
+    aitVals, aitWeek, aitWinter, tmList, tmLine, tmSum, tmHoles, ctAny, ctNew, pctTxt, mkPay, mkAge, psSched, feedRow, MF, mlSort, gmPut, psNews, psBody, loading, luPro, luField, luText, clubInfo, clubN, clubFut, clubRoster, phRows, phTable, FIC, fOf, awRows,
   };
-  return { LG, view, after, load, _st: () => S0, _new: newLife, _adv: advance, _step: stepDay, _ans: answer, _set(st) { S0 = st; }, _run: runProgress, _live: () => UI.live, _ui: UI, B, px: pxImg, pvPits, pjExt, pjArs, pjZhB, pxCard, pxInfo, pjTxt: (p, key) => pjBatTxt(pjStub(key || "x"), p), _imp: importSave, _t: { mig: migrateAll, s36: () => ({ PJ, pjDP, pjFit, pjPA, pjCheck, pjTend, pjBat, pjSmart, pjBatTxt }), s35: () => ({ PV, pvPA, pvGame, pvSum, pvArs, pvPref, pvLgAvg, pvHotSet }), s34: () => ({ GMX, gmMul, gmW, gmWhy }), s33: () => ({ mtWeek, mtRetire, mtScore }), s32: () => ({ opMake, opMove, opRetire, opFarewell, fcOf }), s31: () => ({ AIT, aitWeek, aitDo, aitVals }), s30: () => ({ pcAward, pcMove }), s29: () => ({ HSC, hscSave, hscYear, hscCand, hscHired, farewellMates, farewellSend, mgHire }), s28: () => ({ BP, bpMail, bpSeason, bpAnswer }), s27: () => ({ MB, faSignNow, mbScout, mbWeek, mbStart }),
+  return { LG, view, after, load, _st: () => S0, _new: newLife, _adv: advance, _step: stepDay, _ans: answer, _set(st) { S0 = st; }, _run: runProgress, _live: () => UI.live, _ui: UI, B, px: pxImg, pvPits, pjExt, pjCur: () => PJ_X, pjArs, pjZhB, pxCard, pxInfo, pjTxt: (p, key) => pjBatTxt(pjStub(key || "x"), p), _imp: importSave, _t: { mig: migrateAll, s36: () => ({ PJ, pjDP, pjFit, pjPA, pjCheck, pjTend, pjBat, pjSmart, pjBatTxt }), s35: () => ({ PV, pvPA, pvGame, pvSum, pvArs, pvPref, pvLgAvg, pvHotSet }), s34: () => ({ GMX, gmMul, gmW, gmWhy }), s33: () => ({ mtWeek, mtRetire, mtScore }), s32: () => ({ opMake, opMove, opRetire, opFarewell, fcOf }), s31: () => ({ AIT, aitWeek, aitDo, aitVals }), s30: () => ({ pcAward, pcMove }), s29: () => ({ HSC, hscSave, hscYear, hscCand, hscHired, farewellMates, farewellSend, mgHire }), s28: () => ({ BP, bpMail, bpSeason, bpAnswer }), s27: () => ({ MB, faSignNow, mbScout, mbWeek, mbStart }),
  s26: () => ({ LC, retire, lcOf, lcCheck, lcYear, lcRetire, lcPanel, lcMenCar }),
  s25: () => ({ PC, repAnswer, pcOf, pcPick, pcAsk, pcAnswer, pcYear, pcPanel, pcTarget, pcStatKey }),
  s24: () => ({ CP, cpOf, cpInit, cpNext, cpYear, cpCoreAge, cpMine }),

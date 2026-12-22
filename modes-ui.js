@@ -3621,9 +3621,21 @@ const ModesUI = (function () {
     mgBack(w); return true;
   }
   function finishPlay(w) { const P = w.play; P.pp.wait = false; if (P.pp.me === 'p') P.pp.seq.push({ auto: 1 }); else if (!P.pp.seq.length) P.pp.seq.push({ t: '', lk: '' }); const n0 = w.g.v.log.length; Life.pjExt({ pp: P.pp, key: wKey(w) }); if (!P.armed) { P.armed = 1; w.g.v.ctlPA = () => { const ok = !!(w.play && w.play.armed === 1); if (ok) w.play.armed = 2; return ok; }; } for (let i = 0; i < 60; i++) { const r = w.g.it.next(); if (w.g.v.log.slice(n0).some(e => e.pa) || r.done || w.g.v.done) break; } playOff(w); w.cardKey = w.g.v.log.length; }
-  function mgBack(w, toBox, exit) {   // exit: 경기 도중 나가기 (고르기 전이면 다음에 다시 물어본다)
+  // 경기 도중 나가기 (2026-12-23): 화면을 그대로 들고 있다가 [하던 경기 이어서]를 누르면 멈춘 공부터 다시 연다
+  function mgHold(w) { clearTimeout(w.timer); w.timer = null; if (w.raf) { cancelAnimationFrame(w.raf); w.raf = null; } w.uni = X.uniMap; w.heldAt = performance.now(); X.watch = null; closeSheet(); w.mg.hold(w); }
+  function mgResume(w) {
+    const dt = performance.now() - (w.heldAt || performance.now()); if (w.anim) w.anim.start += dt; if (w.ppA) w.ppA.start += dt;
+    X.uniMap = w.uni || {}; palCache.clear(); X.watch = w; G().App.view = 'x-watch'; G().render(); window.scrollTo(0, 0);
+  }
+  function mgFin(w) { if (w.play) finishPlay(w); playOff(w); }   // 나간 채로 경기 스킵: 하던 타석까지 마무리
+  function mgPitchAt(pp) {   // 새로고침 뒤 이어서: 공을 고르던 타석 중간으로
+    const w = X.watch, P = w && w.play, H = w && w.g.v.pendPA; if (!P || !H) return; const n = H.pit ? H.pit.length : 0;
+    Object.assign(P, { pp, armed: 2, stage: 'pitch', H, last: n ? H.pit[n - 1] : null, shownN: n }); G().render();
+  }
+  function mgBack(w, toBox, exit) {   // exit: 경기 도중 나가기
+    if (exit && w.mg.hold && !w.g.v.done) { mgHold(w); return; }
     const ask = !!(w.card || (w.play && w.play.stage === 'plan')); if (w.play && !(exit && ask)) finishPlay(w); clearTimeout(w.timer); w.timer = null; playOff(w); if (w.raf) { cancelAnimationFrame(w.raf); w.raf = null; } X.watch = null; w.mg.back(toBox, exit, ask); }
 
-  return { mgOpen, _i: { league, setLeague, saveLeague, vault, saveVault, lgLineupTab, lgCards, lgLeagueTab, lgHist, calHTML, newsHTML, psHTML, boxSheet, sheet, closeSheet, msgBox, lineupErrs, lgTeamName, lgName, gameLabel, keepMgr, avOf, luRoleMap, legendStat, clubBookHTML, histPanel, lgFake, drawAvatars, MODE, uniSw, UNI_DEF, batLine, pitLine }, extWatch, view, after, retirePanel, restorePanel, boxSheet, gfx, fieldHTML, _x: X, _st: ST, _reload() { ST.lg = undefined; ST.on = undefined; } };
+  return { mgOpen, mgResume, mgFin, mgPitchAt, _i: { cardSheet: myCareerSheet, league, setLeague, saveLeague, vault, saveVault, lgLineupTab, lgCards, lgLeagueTab, lgHist, calHTML, newsHTML, psHTML, boxSheet, sheet, closeSheet, msgBox, lineupErrs, lgTeamName, lgName, gameLabel, keepMgr, avOf, luRoleMap, legendStat, clubBookHTML, histPanel, lgFake, drawAvatars, MODE, uniSw, UNI_DEF, batLine, pitLine }, extWatch, view, after, retirePanel, restorePanel, boxSheet, gfx, fieldHTML, _x: X, _st: ST, _reload() { ST.lg = undefined; ST.on = undefined; } };
 })();
 window.ModesUI = ModesUI;

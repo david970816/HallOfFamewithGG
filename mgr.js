@@ -8,7 +8,7 @@ const Mgr = (() => {
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const V = { tab: 'home', page: null, art: null, seg: 'lg', mf: 'all', pick: null };   // 화면 상태 (저장 안 함)
   let R = null;   // 지금 진행 중인 것 (저장 안 함)
-  const MODES = { auto: ['자동 진행', '트레이드 · 드래프트 · FA 같은 소식이나 답할 연락이 올 때마다 멈춘다'], ser: ['시리즈 진행', '이번 시리즈가 끝날 때까지 간다'], date: ['날짜 지정 진행', '고른 날짜까지 간다'] };
+  const MODES = { auto: ['자동 진행', '우리 경기 날마다 라인업 확정 메일이 오고 멈춘다. 트레이드 · 드래프트 · FA 같은 소식이나 답할 연락이 와도 멈춘다'], ser: ['시리즈 진행', '이번 시리즈가 끝날 때까지 저장해 둔 라인업으로 경기를 이어서 치른다'], date: ['날짜 지정 진행', '고른 날짜까지 저장해 둔 라인업으로 경기를 이어서 치른다'] };
   const HL = { many: ['자주', [4, 6, 10]], norm: ['보통', [2, 4, 8]], few: ['중요한 경기만', [0, 4, 8]], off: ['멈추지 않기', [0, 0, 0]] };
   const NWS = { all: ['소식마다', '트레이드 · 신인 드래프트 · FA · 감독 교체 · 시상식 · 스타 은퇴'], big: ['큰 소식만', '신인 드래프트 · 시상식 · 우리 구단 일'], off: ['멈추지 않기', '답할 연락이 올 때만'] };   // 자동 진행 중에 멈춰서 볼 소식 (사용자 요청)
   const SPD = { slow: ['천천히', 150], norm: ['보통', 55], fast: ['빠르게', 12] };
@@ -30,7 +30,7 @@ const Mgr = (() => {
   const trust = lg => lg.mgr ? lg.mgr.trust : 60;
   function addTrust(lg, n, why) { if (!n) return; if (!lg.mgr) M.mgrGoal(lg); const a = lg.mgr.trust; lg.mgr.trust = clamp(Math.round((a + n) * 10) / 10, 0, 100); if (why) { const T0 = lg.G.tlog || (lg.G.tlog = []); T0.unshift([lg.G.w.date, n, why]); if (T0.length > 15) T0.length = 15; } }
   function save(quiet) {
-    const lg = load(); if (!lg) return; const c = lg.cur, B = Object.keys(c.myBox || {});
+    const lg = load(); if (!lg) return; const c = lg.cur, B = Object.keys(c.myBox || {}); jSync(lg);
     if (B.length > CFG.box) for (const id of (c.myGames || []).slice(0, -CFG.box)) delete c.myBox[id];   // 박스스코어는 최근 경기만 (지난 경기는 설명으로 남는다)
     if (lg.G.w.mail.length > 160) lg.G.w.mail = lg.G.w.mail.filter((m, i) => i < 160 || (m.need && !m.done));
     if (!GG().store.set('gg_mgr', lg)) { if (c.news) c.news = c.news.slice(-30); lg.G.w.mail = lg.G.w.mail.slice(0, 60); c.myBox = {}; if (!GG().store.set('gg_mgr', lg) && !quiet) X.msg = '저장 공간이 부족해 저장하지 못했다. 다른 모드의 저장을 정리해 보자.'; }
@@ -42,8 +42,8 @@ const Mgr = (() => {
     GG().store.del('gg_league');
   }
   // ---------- 새 리그 ----------
-  function create(tid, name) {
-    const seed = (Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0, { teams, players } = L.kboRost(seed), y = CFG.start;
+  function create(tid, name, sd) {
+    const seed = sd || (Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0, { teams, players } = L.kboRost(seed), y = CFG.start;
     const w = { v: 1, seed, phase: 'hs', date: L.ymd(y, 1, 5), mail: [], cand: [], mailSeq: 0, watch: [], rel: {}, hist: [], ph: {}, log: [], me: { id: 'MG', name: name, pos: 'DH', age: 40, r: {}, prof0: {} }, wk: null, lid: seed + '-m' };
     w.wk = L.weekKey(w.date);
     const lg = { v: 1, mode: 'league', seed, my: tid, club: null, year: y, season: 1, teams, players, cards: {}, lineup: null, lineups: {}, hist: [], cardRec: {}, ageV: 1, capV: 1, realV: 1, aiV: 2, fnV: 1, fillV: 7, life: true, brk: 1, noInj: 1 };
@@ -130,12 +130,12 @@ const Mgr = (() => {
       newsStop(lg);
       if (G.out || G.end || needs(lg).length) return 'stop';
       if (R && R.halt) return 'stop';
-      if (R && R.mode === 'date' && w.date >= R.tgt) return 'stop';
+      if (R && !R.one && R.mode === 'date' && w.date >= R.tgt) return 'stop';
       const c = lg.cur, gd = gameDate(lg);
       if (gd && gd <= w.date) {
         if (c.phase === 'post') {
           const x = M.postNext(lg); if (x && x.mine) return 'game';
-          const i0 = c.post.idx; M.playPostGame(lg); if (c.phase === 'done') { L.plgNews(w, lg, 'ks'); halt(); } else if (c.post.idx !== i0) L.plgNews(w, lg, 'ser', c.post.rounds[i0]);
+          M.playPostGame(lg); withLg(lg, s => L.psNews(s)); if (c.phase === 'done') { L.plgNews(w, lg, 'ks'); halt(); }
           continue;
         }
         if (c.day && c.day % 6 === 0 && c.wkD !== c.day) { c.wkD = c.day; weekly(lg); if (R && R.halt) return 'stop'; }
@@ -154,7 +154,7 @@ const Mgr = (() => {
   }
   function daily(lg) {
     const G = lg.G, w = G.w, c = lg.cur, md = w.date.slice(5), y = lg.year;
-    if (L.weekKey(w.date) !== w.wk) { w.wk = L.weekKey(w.date); L.flushWeek(w); }
+    week(lg);
     if (md === '09-17') draft(lg);
     reqDaily(lg);
     if (c.phase === 'reg' && c.day === 0 && md === '02-01') { say(lg, { cat: '구단', from: '수석코치', title: '🌴 스프링캠프 시작', body: `개막은 ${L.mdTxt(L.gdYmd(lg, y, 0))}입니다. 그 전까지 라인업을 정하고, 보관함 선수도 이때까지만 합류할 수 있습니다.` }); }
@@ -224,9 +224,87 @@ const Mgr = (() => {
     V.hq = 0; if (v === 'all') V.hn = A.length; else if (v === 'nx') { const g = (A[V.hn] || [])[0]; let k = V.hn; while (k < A.length && A[k][0] === g) k++; V.hn = k; } else if (v === 'my') { let k = V.hn; while (k < A.length && A[k][c] !== lg.my) k++; V.hn = Math.min(A.length, k + 1); }
     if (V.hn >= A.length) { hallDone(lg); save(true); } else if (v === 'go') hallAuto(); hallPaint(lg);
   }
+  // ---------- 소식함 (2026-12-23 사용자 요청: 인생모드와 같은 방식): 경기 날 라인업 · 경기 결과 · 팀과 리그 소식 · 주간 브리핑 ----------
+  function week(lg) { const w = lg.G.w, c = lg.cur, k = L.weekKey(w.date); if (k === w.wk) return; w.wk = k; L.flushWeek(w, (c.phase === 'reg' && c.day > 0) || c.phase === 'post' ? rest => brief(lg, rest) : null); }
+  const wl = s => `${s.w}승 ${s.l}패${s.t ? ` ${s.t}무` : ''}`;
+  function brief(lg, rest) {
+    const w = lg.G.w, W = lg.G.rec.filter(x => { const n = L.dayDiff(x.d, w.date); return n >= 0 && n <= 7; }), n = k => W.filter(x => Math.sign(x.s[0] - x.s[1]) === k).length, A = M.leagueStandings(lg), me = A.find(s => s.id === lg.my), ln = s => `${s.rank}위 ${s.name} ${wl(s)}${s.id === lg.my ? ' ◀' : ''}`;
+    return { cat: '브리핑', from: '주간 리그 브리핑', title: `📰 주간 브리핑 · ${L.mdTxt(w.date)}`, body: [`■ 우리 팀 한 주: ${W.length ? `${n(1)}승 ${n(-1)}패${n(0) ? ` ${n(0)}무` : ''}` : '경기 없음'}`, `■ 구단 신뢰도 ${Math.round(trust(lg))} · 목표 ${GOAL[lg.cur.goal] || '-'}`, `■ 순위\n${A.slice(0, 5).map(ln).join('\n')}${me.rank > 5 ? `\n…\n${ln(me)}` : ''}`, rest.length ? `■ 이번 주 소식\n${rest.slice(0, 8).map(x => '· ' + x.title).join('\n')}` : ''].filter(Boolean).join('\n\n') };
+  }
+  function teamNews(lg) {   // 엔진이 만든 소식 → 소식함 후보 (점수는 인생모드와 같다)
+    const w = lg.G.w, N = lg.cur.news || [], quiet = !lg.G.nl; lg.G.nl = 1;
+    for (const x of N) {
+      if (x._l) continue; x._l = 1; if (quiet || !x.txt) continue; const mine = x.t === lg.my, k = x.k;
+      const sc = k === 'game' || k === 'inj' ? 0 : k === 'streak' ? (/([5-9]|\d\d)연/.test(x.txt) ? 62 : 40) : k === 'retire' ? (mine ? 45 : 35) : k === 'pit' && /완봉/.test(x.txt) ? 50 : k === 'hr' && /(30|40|50)호/.test(x.txt) ? 55 : k === 'fut' ? 10 : mine ? 35 : 30;
+      if (sc) L.mail(w, { score: sc + (x.post ? 10 : 0), cat: x.post ? '가을야구' : mine ? '구단' : '리그', title: x.txt, body: x.txt, line: true, grp: k === 'streak' ? 'streak' : undefined });
+    }
+  }
+  const myG = lg => { const c = lg.cur; if (c.phase === 'post') { const n = M.postNext(lg); return n && n.mine ? [n.a, n.h, n.id, n] : null; } if (c.phase !== 'reg' || !c.sched[c.day]) return null; const m = c.sched[c.day].find(([a, h]) => a === lg.my || h === lg.my); return m ? [m[0], m[1], `L${c.season}-D${c.day + 1}-${m[0]}-${m[1]}`] : null; };
+  function pendG(lg) {   // 오늘 우리 경기 (아직 안 끝난 것)
+    const G = lg.G; if (G.out || G.end) return null; const d = gameDate(lg), m = d && d <= G.w.date ? myG(lg) : null; if (!m) return null; const run = R && R.g && !R.g.v.done;
+    return { d, a: m[0], h: m[1], n: m[3], t: m[3] ? `${m[3].r.name} ${m[3].gi}차전` : lg.cur.day === 0 ? '개막전' : `시리즈 ${M.seriesLeft(lg)}경기 남음`, on: !!(run || (G.J && G.J.id === m[2] && G.J.n > 0)), v: run ? R.g.v : null };
+  }
+  // 자동 진행: "이 라인업으로 확정할까요?" 메일이 오고 답해야 경기를 시작한다. 자동 확정(set.lu = 'auto')이면 저장해 둔 라인업 그대로 (2026-12-23 사용자 요청)
+  const luNeed = lg => needs(lg).find(m => m.mk === 'lu') || null;
+  function luMail(lg, q) {
+    const w = lg.G.w, x = luText(lg); if (!x || w.mail.some(m => m.lk === x.lk)) return;
+    if (q && lg.G.set.lu !== 'auto') { x.title = `📋 ${x.nt} 라인업, 이대로 확정할까요? — ${x.vs}`; x.need = { kind: 'mg', opts: [['ok', '✅ 이 라인업으로 확정'], ['auto', '🔁 확정하고, 다음부터는 자동으로 확정']] }; x.mk = 'lu'; x.due = null; }
+    L.gmPut(w, x, 'lu', 7);
+  }
+  function luFresh(lg, m) { const p = pendG(lg); if (!p || p.on) return; const x = luText(lg); if (x && x.lk === m.lk) m.body = x.body; }   // 경기 전에 라인업을 고치면 메일도 바뀐 라인업으로
+  function luText(lg) {
+    const w = lg.G.w, m = myG(lg); if (!m) return null; const op = m[0] === lg.my ? m[1] : m[0], A = L.luPro(w, lg, lg.my), B = L.luPro(w, lg, op), s = M.leagueStandings(lg).find(x => x.id === op), d = gameDate(lg), nt = m[3] ? `${m[3].r.name} ${m[3].gi}차전` : '오늘', vs = `${tn(lg, m[0])} @ ${tn(lg, m[1])}`; if (!A || !B) return null;
+    const pen = [A.cl ? `마무리 ${A.cl.name}` : '', A.pen.length ? `불펜 ${A.pen.slice(0, 5).map(x => x.name).join(', ')}` : ''].filter(Boolean).join(' · ');
+    return { lk: `lu|${d}|${m[2]}`, nt, vs, date: d, cat: '구단', from: '수석코치', title: `📋 ${nt} 라인업 — ${vs}`,
+      body: `■ 상대: ${tn(lg, op)} (${s.w + s.l ? `${s.rank}위 ${wl(s)}` : '시즌 첫 경기'}) · ${m[1] === lg.my ? '홈' : '원정'}\n\n■ 선발 타순\n${A.bat.map((x, i) => `${i + 1}. ${x.name} · ${pko(x.slot)}`).join('\n')}\n\n■ 선발 투수: ${(A.sp[A.next] || {}).name || '-'}\n■ 상대 선발: ${(B.sp[B.next] || {}).name || '-'}${pen ? `\n\n■ ${pen}` : ''}` };
+  }
+  const ipT = o => `${Math.floor(o / 3)}${o % 3 ? '⅓⅔'[o % 3 - 1] : ''}이닝`;
+  function review(lg, box, me) {   // 경기 리뷰: 타선 · 마운드 · 수석코치 한마디
+    const op = me ? box.a : box.h, P = id => (who(lg, id) || {}).name || '', B = (box.b[lg.my] || []).filter(b => b[2]), Q = box.p[lg.my] || [], ms = box.sc[me], os = box.sc[1 - me], sum = (A, i) => A.reduce((a, b) => a + (b[i] || 0), 0), pt = b => b[4] + b[5] * 0.6 + b[6] + b[7] * 3 + b[8] * 0.4 + b[11] * 1.2 + b[10] * 0.5, Oh = sum((box.b[op] || []), 4);
+    const bl = b => `${P(b[0])} ${b[3]}타수 ${b[4]}안타${b[7] ? ` ${b[7]}홈런` : ''}${b[11] ? ` ${b[11]}타점` : ''}${b[8] ? ` ${b[8]}볼넷` : ''}`, S0 = B.slice().sort((a, b) => pt(b) - pt(a)), good = S0.filter(b => pt(b) >= 2.5).slice(0, 3), cold = B.filter(b => b[3] >= 4 && !b[4] && !b[8]).sort((a, b) => b[9] - a[9]).slice(0, 2);
+    const sp = Q.find(r => r[9]), rp = Q.filter(r => !r[9]), pl = r => `${P(r[0])} ${ipT(r[1])} ${r[10]}자책 ${r[6]}삼진${r[11] ? ` (${r[11]}구)` : ''}${{ W: ' · 승리', L: ' · 패전', S: ' · 세이브', H: ' · 홀드' }[r[8]] || ''}`, ro = sum(rp, 1), re = sum(rp, 10), bad = rp.slice().sort((a, b) => b[10] - a[10])[0], top = rp.filter(r => !r[10]).sort((a, b) => b[1] - a[1])[0];
+    const H = sum(B, 4), T0 = [];
+    if (sp && sp[10] >= 5) T0.push(`선발 ${P(sp[0])}이(가) 일찍 흔들려 끌려간 경기였습니다. 다음 등판 전에 상태를 살펴보시죠.`); else if (sp && sp[1] >= 18 && sp[10] <= 3) T0.push(`선발 ${P(sp[0])}이(가) 제 몫을 다해 줬습니다.`);
+    if (bad && bad[10] >= 3) T0.push(`${P(bad[0])}이(가) 불펜에서 크게 흔들렸습니다. 당분간 편한 상황에 내보내는 게 좋겠습니다.`); else if (rp.length && ro >= 6 && re <= 1) T0.push('불펜이 뒤를 단단히 막았습니다.');
+    if (H >= 6 && ms <= 2) T0.push('안타는 나왔는데 점수로 이어지지 않았습니다. 중심 타선 순서를 점검해 볼 만합니다.'); else if (H <= 4) T0.push('타선이 막혔습니다. 감이 좋은 타자를 앞쪽에 세워 보는 건 어떨까요?'); else if (ms >= 8) T0.push('타선이 전체적으로 뜨거웠습니다. 지금 타순을 이어 가도 좋겠습니다.');
+    if (cold.length && T0.length < 3 && ms < os) T0.push(`${P(cold[0][0])}이(가) 안타 없이 물러났습니다. 하루 쉬게 하는 것도 방법입니다.`);
+    if (!T0.length) T0.push(ms > os ? '필요한 점수를 내고 잘 지킨 경기였습니다.' : ms < os ? '한 끗 차이로 밀린 경기였습니다. 내일 다시 준비하겠습니다.' : '끝내 승부를 가리지 못했습니다.');
+    return [`■ 타선 (팀 ${H}안타${sum(B, 7) ? ` · ${sum(B, 7)}홈런` : ''} · ${sum(B, 8)}볼넷 · ${sum(B, 9)}삼진)`, ...good.map(b => `👍 ${bl(b)}`), ...cold.map(b => `👎 ${bl(b)}${b[9] ? ` ${b[9]}삼진` : ''}`), '', `■ 마운드 (${Oh}피안타 · ${os}실점)`, sp ? `선발 ${pl(sp)}` : '', rp.length ? `불펜 ${rp.length}명 ${ipT(ro)} ${re}자책` : '', top ? `👍 ${pl(top)}` : '', bad && bad[10] >= 2 ? `👎 ${pl(bad)}` : '', '', '■ 수석코치 한마디', T0.join(' ')].filter((s, i, A) => s || (A[i - 1] && i)).join('\n');
+  }
+  function grMail(lg, x, post, box) {   // 경기 결과와 리뷰 (가을야구는 시리즈 소식과 한 통으로)
+    const w = lg.G.w, t = x.t.filter(s => !/타수|자책|세이브/.test(s)), more = [t.length ? `■ 경기 내용\n${t.join('\n')}` : '', x.k ? `■ 내 지시\n${x.k.join('\n')}` : '', review(lg, box, x.h)].filter(Boolean).join('\n\n');
+    if (post) { withLg(lg, s => L.psNews(s)); const m = w.mail.find(q => q.ps && q.date === x.d && q.title.indexOf(tn(lg, lg.my)) >= 0); if (m) { m.box = x.id; m.body += `\n\n${more}`; } return; }
+    const r = rTxt(x), s = M.leagueStandings(lg).find(q => q.id === lg.my);
+    L.gmPut(w, { date: x.d, cat: '경기', from: '1군', box: x.id, title: `${{ W: '✅', L: '❌', T: '➖' }[r]} ${tn(lg, lg.my)} ${x.s[0]} : ${x.s[1]} ${tn(lg, x.o)} — ${{ W: '승리', L: '패배', T: '무승부' }[r]}`, body: `${x.h ? '홈' : '원정'} · 팀 순위 ${s.rank}위 (${wl(s)})\n\n${more}` }, 'gr', 14);
+  }
+  // ---------- 하던 경기 이어서 (2026-12-23): 경기는 같은 씨앗이면 똑같이 흘러간다 → 내가 낸 지시와 고른 공만 적어 두고(lg.G.J), 다시 열면 그대로 되돌린다 ----------
+  //   J = { id, n 엔진을 돌린 횟수, ev: [[n, 'c' 명령 | 'a' 바로 반영 | 'p' 공 고르기, …]], rot 로테이션, lu 라인업, hot 지금 승부처, … }
+  const cp = o => JSON.parse(JSON.stringify(o)); let jT = null;
+  const jSync = lg => { const J = R && R.g && R.g.J; if (J && lg.G.J === J) Object.assign(J, { hn: R.n, rk: R.key, off: R.off ? 1 : 0, mode: R.one ? 'auto' : R.mode, tgt: R.tgt }); };
+  const jSave = () => { if (!jT) jT = setTimeout(() => { jT = null; if (R && R.g) save(true); }, 300); };
+  function jWrap(g, J) {
+    const v = g.v, C = v.ctl.cmds, it = g.it, ap = v.apply; let last = null; g.J = J; g.it0 = it; g.ap0 = ap;
+    C.push = c => { J.ev.push([J.n, 'c', Object.assign({}, c, c.p ? { p: c.p.id } : {})]); return Array.prototype.push.call(C, c); };
+    v.apply = () => { J.ev.push([J.n, 'a']); return ap(); };
+    g.it = { next() { const x = Life.pjCur(); if (x) { if (x.pp !== last) { last = x.pp; J.pid = (J.pid || 0) + 1; } J.ev.push([J.n, 'p', J.pid, cp(x.pp), x.key]); jSave(); } J.n++; return it.next(); } };
+    return pp => { last = pp; };
+  }
+  function jBack(lg, g, J) {   // 적어 둔 대로 되돌린다 → 고르던 공이 있으면 그 자리
+    const v = g.v, C = v.ctl.cmds, B = {}, P = Array.prototype.push, S0 = v.mine >= 0 ? v.sides[v.mine] : null, pen = S0 ? [].concat(S0.pen.SU || [], S0.pen.MR || [], S0.pen.LR || [], S0.pen.CL || []) : []; let pp = null, id = 0, arm = 2;
+    for (const e of J.ev) (B[e[0]] || (B[e[0]] = [])).push(e);
+    try {
+      for (let n = 0; n <= J.n; n++) {
+        let x = null; for (const e of B[n] || []) if (e[1] === 'c') { const c = Object.assign({}, e[2]); if (c.p) c.p = pen.find(q => q && q.id === c.p); P.call(C, c); } else if (e[1] === 'a') g.ap0(); else x = e;
+        if (n === J.n) break;
+        if (x) { if (x[2] !== id) { id = x[2]; pp = cp(x[3]); arm = 1; } else Object.assign(pp, cp(x[3])); v.ctlPA = () => { const ok = arm === 1; if (ok) arm = 2; return ok; }; Life.pjExt({ pp, key: x[4] }); }
+        g.it0.next(); Life.pjExt(null);
+      }
+    } finally { Life.pjExt(null); }
+    v.alert = null; if (v.pendPA) return pp; v.ctlPA = null; return null;
+  }
   // ---------- 매주 (여섯 경기마다): 다른 구단 소식 · 신뢰도 · 선수 기분 ----------
   function weekly(lg) {
-    const w = lg.G.w, c = lg.cur, d = gameDate(lg); w.date = d > w.date ? d : w.date; if (L.weekKey(w.date) !== w.wk) { w.wk = L.weekKey(w.date); L.flushWeek(w); }
+    const w = lg.G.w, c = lg.cur, d = gameDate(lg); w.date = d > w.date ? d : w.date; week(lg);
     L.frWeek(w, lg, w.date); L.plgMg(w, lg, L.mgWeek); lockAit(lg); L.plgMg(w, lg, s => L.aitWeek(s));
     const s = M.leagueStandings(lg).find(x => x.id === lg.my), g = s.w + s.l;
     if (g >= 24) { const tgt = { champ: 0.6, ks: 0.56, ps: 0.505, half: 0.48, low: 0.4 }[c.goal || 'ps'], x = s.w / g - tgt; addTrust(lg, x > 0.06 ? 1.2 : x > 0 ? 0.5 : x > -0.05 ? -0.3 : x > -0.12 ? -0.9 : c.goal === 'low' ? -1.2 : -1.9); }
@@ -264,8 +342,16 @@ const Mgr = (() => {
   // ---------- 경기 ----------
   const impOf = lg => { const c = lg.cur; if (c.phase === 'post') return 2; if (c.day === 0) return 1; const A = M.leagueStandings(lg), me = A.find(s => s.id === lg.my); if (c.day >= 100) { const g = k => A[k] ? Math.abs((A[k].w - A[k].l - me.w + me.l) / 2) : 99; if (g(0) <= 4 || g(4) <= 3.5) return 1; } let n = 0; for (const x of (lg.G.rec || []).slice(-5)) if (x.s[0] < x.s[1]) n++; return n >= 5 ? 1 : 0; };
   function beginGame(lg) {
-    const c = lg.cur, g = c.phase === 'post' ? M.watchPost(lg) : M.watchDay(lg); if (!g) return false; g.v.ctl.auto = true;
-    R.g = g; R.key = -1; R.n = 0; R.imp = impOf(lg); R.off = false; R.did = []; R.d = c.phase === 'post' ? lg.G.w.date : gameDate(lg); return true;
+    const c = lg.cur, G = lg.G, m = myG(lg), rot = c.rot || (c.rot = {}), post = c.phase === 'post', imp = impOf(lg), lu0 = lg.lineup; let J = m && G.J && G.J.id === m[2] && G.J.n > 0 ? G.J : null, g;
+    if (J) { Object.assign(rot, J.rot); lg.lineup = cp(J.lu); } else J = G.J = m ? { id: m[2], n: 0, ev: [], rot: { [m[0]]: rot[m[0]] || 0, [m[1]]: rot[m[1]] || 0 }, lu: cp(lg.lineup), imp } : null;
+    try { g = post ? M.watchPost(lg) : M.watchDay(lg); } finally { if (lg.lineup !== lu0) lg.lineup = lu0; }
+    if (!g) { G.J = null; return false; } g.v.ctl.auto = true; const setPP = jWrap(g, J);
+    R.g = g; R.key = -1; R.n = 0; R.imp = J.imp == null ? imp : J.imp; R.off = false; R.did = []; R.hot = 0; R.pp = null; R.d = post ? G.w.date : gameDate(lg);
+    if (J.n > 0) {
+      R.pp = jBack(lg, g, J); setPP(R.pp); const v = g.v, H = J.hot; R.n = J.hn || 0; R.off = !!J.off; if (R.one && J.mode && J.mode !== 'auto') { R.one = 0; R.mode = J.mode; R.tgt = J.tgt; }
+      if (H) { const e = v.log.slice(H.at).find(x => x.pa); if (e || v.done || v.log.slice(H.at).some(x => x.kind === 'inn')) { if (e) R.did.push(e); J.hot = null; } else { R.hot = 1; R.dn = H.d; } } else R.key = J.rk == null ? -1 : J.rk;
+    }
+    return true;
   }
   // 승부처인가: 경기가 중요할수록 일찍부터, 더 자주
   function decide(lg, v) {
@@ -285,16 +371,18 @@ const Mgr = (() => {
     return 'on';
   }
   function openHot(lg) {
-    const g = R.g, at = g.v.log.length, own = (w, from) => { for (const e of g.v.log.slice(from)) if (e.pa) { R.did.push(e); break; } };
-    let mark = at;
+    const g = R.g, J = g.J, at = J.hot ? J.hot.at : g.v.log.length, pp = R.pp, own = (w, from) => { for (const e of g.v.log.slice(from)) if (e.pa) { R.did.push(e); break; } };
+    let mark = at; R.hot = 0; R.pp = null; if (!J.hot) J.hot = { d: R.dn, at };
     ModesUI.mgOpen({ g, lg, d: R.dn,
-      next(w) { own(w, mark); mark = g.v.log.length; const k = g.v.log.length; R.key = k; const d = decide(lg, g.v); return d; },
+      next(w) { own(w, mark); mark = g.v.log.length; const k = g.v.log.length; R.key = k; const d = decide(lg, g.v); J.hot = d ? { d, at: k } : null; jSave(); return d; },
       off() { R.off = true; },
-      back(box, exit, again) {
-        if (g.v.log.length > mark) own(null, mark); if (again) { R.key = -1; R.n = Math.max(0, R.n - 1); } GG().App.view = 'x-league'; X.mode = 'lg';
-        if (g.v.done) { endGame(lg); if (exit) R.halt = 1; } else if (exit) { R.pause = 1; }
-        GG().render(); window.scrollTo(0, 0); if (!R) return; if (R.pause) return; go();
+      hold(w) { R.w = w; R.pause = 1; R.on = 0; GG().App.view = 'x-league'; X.mode = 'lg'; V.tab = 'home'; V.page = null; save(true); GG().render(); window.scrollTo(0, 0); },   // 경기 도중 나가기
+      fin(w) { ModesUI.mgFin(w); if (g.v.log.length > mark) own(null, mark); },
+      back(box) {
+        if (g.v.log.length > mark) own(null, mark); J.hot = null; GG().App.view = 'x-league'; X.mode = 'lg'; if (g.v.done) endGame(lg);
+        GG().render(); window.scrollTo(0, 0); if (R) go();
       } });
+    if (pp) ModesUI.mgPitchAt(pp); jSave();
   }
   const A_KO = { '1B': '안타', '2B': '2루타', '3B': '3루타', HR: '홈런', BB: '볼넷', IBB: '고의사구', HBP: '몸에 맞는 공', K: '삼진', GO: '땅볼', FO: '뜬공', SF: '희생플라이', E: '상대 실책', DP: '병살타', BUNT: '번트', BUNTF: '번트 실패' };
   // 지나간 경기 설명
@@ -313,43 +401,61 @@ const Mgr = (() => {
     const g = R.g, w = lg.G.w, c = lg.cur, post = c.phase === 'post', i0 = post ? c.post.idx : 0, date = R.d; w.date = date > w.date ? date : w.date;
     g.finish(); const box = g.v.box, me = box.a === lg.my ? 0 : 1, x = { d: date, id: g.id, o: me ? box.a : box.h, h: me, s: [box.sc[me], box.sc[1 - me]], t: story(lg, box, g.v.log) };
     if (g.title) x.p = g.title; if (R.did.length) x.k = R.did.slice(0, 6).map(e => `${e.inn}회 ${(who(lg, e.half === me ? e.pa.b : e.pa.p) || {}).name || ''}: ${e.half === me ? A_KO[e.pa.a] || e.pa.a : `상대 ${A_KO[e.pa.a] || e.pa.a}`}${e.pa.sc && e.pa.sc.length ? ` (${e.pa.sc.length}점)` : ''}`);
-    lg.G.rec.push(x); R.L.unshift(x); R.g = null; R.cnt = (R.cnt || 0) + 1;
+    lg.G.rec.push(x); R.L.unshift(x); R.g = null; R.w = null; R.hot = 0; lg.G.J = null; R.cnt = (R.cnt || 0) + 1; if (R.one) halt(); grMail(lg, x, post, box); teamNews(lg);
     if (!post) {
       L.plgMg(w, lg, L.mgDay); if (c.day === L.bkDay(lg)) { L.plgNews(w, lg, 'half'); if (R.mode === 'auto') halt(); }
       if (R.mode === 'ser' && (c.phase !== 'reg' || (M.nextOpp(lg) || {}).opp !== x.o)) halt();
     } else {
-      const r = c.post.rounds[i0]; if (c.phase === 'done') { L.plgNews(w, lg, 'ks'); halt(); } else if (r.winner) { L.plgNews(w, lg, 'ser', r); if (r.winner !== lg.my || R.mode === 'ser') halt(); }
+      const r = c.post.rounds[i0]; if (c.phase === 'done') { L.plgNews(w, lg, 'ks'); halt(); } else if (r.winner && (r.winner !== lg.my || R.mode === 'ser')) halt();
       if (c.phase === 'done' && c.champion === lg.my) lg.G.champ = { t: '한국시리즈 우승!', sub: `${lg.year}년 · ${lg.club.name}`, msg: `${lg.G.name} 감독이 선수들과 함께 우승컵을 번쩍 들어 올렸다!` };
     }
     if (R.cnt % 12 === 0) save(true);
   }
   // ---------- 진행 ----------
-  function start(mode) {
-    const lg = load(); if (!lg || R && R.on) return; if (R && R.pause && R.g) { R.pause = 0; R.on = 1; R.halt = 0; GG().render(); go(); return; }
-    const er = M.checkLineup ? I().lineupErrs(lg) : []; if (er.length && ['reg', 'post'].indexOf(lg.cur.phase) >= 0) { X.msg = er[0]; V.tab = 'lu'; GG().render(); return; }
-    R = { on: 1, mode: mode || lg.G.mode, tgt: lg.G.tgt, L: [], halt: 0, g: null, seq: lg.G.w.mailSeq, d0: lg.G.w.date, t0: Date.now(), nid: lg.G.w.mailSeq }; hallDone(lg); if (R.mode === 'date' && !(R.tgt > lg.G.w.date)) { R = null; modeSheet(); return; }
-    V.page = null; GG().render(); window.scrollTo(0, 0); go(80);
+  const mustNx = lg => lg.G.w.mail.filter(m => m.mg1 && !m.read && !m.spoil).sort((a, b) => a.id - b.id)[0] || null;   // 아직 안 본 큰 소식 (오래된 것부터)
+  // o.one: 오늘 경기 하나만 · o.skip: 그 경기를 화면 없이 끝까지
+  function start(mode, o) {
+    const lg = load(); if (!lg) return; o = o || {}; if (R && R.lg !== lg) { clearTimeout(R.timer); R = null; } if (R && R.on && !R.pause) return;
+    const ln = luNeed(lg); if (ln && !(R && R.g)) { if (R) R = null; V.tab = 'home'; V.page = 'art'; V.art = ln.id; ln.read = true; GG().render(); window.scrollTo(0, 0); return; }   // 라인업 확정부터
+    if (R && R.g) {   // 하던 경기 이어서 (승부처 화면에서 나갔으면 그 화면부터)
+      const w = R.w; R.w = null; R.pause = 0; R.on = 1; R.halt = 0; V.page = null; if (o.skip) { if (w) w.mg.fin(w); R.one = 1; R.skip = 1; endGame(lg); stop(); return; }
+      if (w) { ModesUI.mgResume(w); return; } GG().render(); window.scrollTo(0, 0); go(); return;
+    }
+    const er = M.checkLineup ? I().lineupErrs(lg) : []; if (er.length && ['reg', 'post'].indexOf(lg.cur.phase) >= 0) { X.msg = er[0]; V.tab = 'lu'; V.page = null; GG().render(); return; }
+    if (!o.one) { const m = mustNx(lg); if (m) { V.tab = 'home'; V.page = 'art'; V.art = m.id; m.read = true; save(true); GG().render(); window.scrollTo(0, 0); return; } }
+    R = { on: 1, lg, mode: mode || lg.G.mode, one: o.one ? 1 : 0, skip: o.skip ? 1 : 0, ov: 1, tgt: lg.G.tgt, L: [], halt: 0, g: null, seq: lg.G.w.mailSeq, d0: lg.G.w.date, t0: Date.now(), nid: lg.G.w.mailSeq }; if (R.mode === 'date' && !R.one && !(R.tgt > lg.G.w.date)) { R = null; modeSheet(); return; }
+    hallDone(lg); hallStop(); V.page = null; GG().render(); window.scrollTo(0, 0); L.loading(true, lg.G.w.date); go(80);
   }
   const go = ms => { if (R && !R.timer) R.timer = setTimeout(tick, ms || 10); };
   function tick() {
-    if (!R) return; R.timer = null; const lg = load(); if (!lg || GG().App.view !== 'x-league') { if (R.g) { R.pause = 1; R.on = 0; } else stop(true); return; }
-    if (R.pause) { R.on = 0; GG().render(); return; }
+    if (!R) return; R.timer = null; const lg = load(); if (!lg || lg !== R.lg || GG().App.view !== 'x-league') { L.loading(false); if (R.g && lg === R.lg) { R.pause = 1; R.on = 0; save(true); } else if (lg === R.lg) stop(true); else R = null; return; }
+    if (R.pause) { R.on = 0; save(true); GG().render(); return; }
     try {
       if (!R.g) {   // 날짜를 조금씩 넘기며 로딩 화면의 날짜를 바꾼다. 금방 끝나도 로딩 화면은 잠깐 보여 준다
-        const r = R.halt ? 'stop' : advance(lg, 3); if (r === 'more') { paint(lg); R.timer = setTimeout(tick, 0); return; }
-        if (r !== 'game' || !beginGame(lg)) { const left = 650 - (Date.now() - (R.t0 || 0)); if (left > 0 && !R.cnt) { R.halt = 1; R.t0 = 0; paint(lg); R.timer = setTimeout(tick, left); return; } stop(); return; }
+        let ok = false; if (!R.pd) {
+          const r = R.halt ? 'stop' : advance(lg, 3); if (r === 'more') { if (R.ov) L.loading(true, lg.G.w.date); else paint(lg); R.timer = setTimeout(tick, 0); return; }
+          if (r === 'game') { luMail(lg, R.mode === 'auto' && !R.one); if (R.one || R.mode !== 'auto') ok = beginGame(lg); }   // 자동 진행은 경기 날에 멈춘다 (인생모드처럼 [경기 시작] · [경기 스킵])
+          if (!ok) R.pd = 1;
+        }
+        if (!ok) { const left = 650 - (Date.now() - (R.t0 || 0)); if (left > 0 && !R.cnt) { R.t0 = 0; if (R.ov) L.loading(true, lg.G.w.date); else paint(lg); R.timer = setTimeout(tick, left); return; } stop(); return; }
+        if (R.skip) { endGame(lg); stop(); return; }
+        if (R.ov) { R.ov = 0; L.loading(false); GG().render(); }
+        if (R.hot) { openHot(lg); return; }
       }
-      const r = half(lg); if (r === 'hot') { paint(lg); setTimeout(() => { if (R && R.g && GG().App.view === 'x-league') openHot(lg); }, 350); return; }
+      if (R.hot) { openHot(lg); return; }
+      const r = half(lg); if (r === 'hot') { R.hot = 1; R.g.J.hot = { d: R.dn, at: R.g.v.log.length }; paint(lg); R.timer = setTimeout(tick, 350); return; }
       if (r === 'done') endGame(lg);
       paint(lg);
       R.timer = setTimeout(tick, r === 'done' ? SPD[lg.G.set.spd][1] * 4 : SPD[lg.G.set.spd][1]);
-    } catch (e) { console.error('감독 진행', e); X.msg = '진행하다 문제가 생겨 멈췄다: ' + e.message; stop(); }
+    } catch (e) { console.error('감독 진행', e); X.msg = '진행하다 문제가 생겨 멈췄다: ' + e.message; lg.G.J = null; stop(); }
   }
   function stop(quiet) {   // 진행이 끝났다
-    const lg = load(); if (!R) return; clearTimeout(R.timer); const L0 = R.L, seq = R.seq; R = null; if (!lg) return; save(); if (quiet) return;
-    V.sum = L0.length ? { L: L0.slice(0, 12), n: L0.length, w: L0.filter(x => x.s[0] > x.s[1]).length, l: L0.filter(x => x.s[0] < x.s[1]).length } : null; V.tab = 'home'; V.page = null;
-    const m = needs(lg).length ? null : lg.G.w.mail.filter(x => x.id > seq && !x.read && x.mg1).sort((a, b) => a.id - b.id)[0]; if (m) { V.page = 'art'; V.art = m.id; m.read = true; }
-    GG().render(); window.scrollTo(0, 0); champ(lg);
+    const lg = load(); L.loading(false); if (!R) return; clearTimeout(R.timer); const L0 = R.L, seq = R.seq, sk = R.skip; R = null; if (!lg) return; save(); if (quiet) return; V.tab = 'home'; V.page = null;
+    const m = needs(lg).length || pendG(lg) ? null : lg.G.w.mail.filter(x => x.id > seq && !x.read && x.mg1).sort((a, b) => a.id - b.id)[0]; if (m) { V.page = 'art'; V.art = m.id; m.read = true; }
+    GG().render(); window.scrollTo(0, 0); if (sk && L0[0] && !lg.G.champ) resPop(lg, L0[0]); champ(lg);
+  }
+  function resPop(lg, x) {   // 경기를 스킵해도 결과는 보여 준다 (인생모드와 같은 창)
+    const r = rTxt(x); GG().$modal.innerHTML = fixTxt(`<div class="overlay" data-act="m-close"><div class="sheet l-sheet l-respop"><div class="tiny muted">${L.dTxt(x.d)}${x.p ? ` · ${esc(x.p)}` : ''}</div><h3>경기 결과 — ${{ W: '승리', L: '패배', T: '무승부' }[r]}</h3><div class="l-rpsc"><span>${esc(tn(lg, lg.my))}</span><b class="num ${r === 'W' ? 'w' : ''}">${x.s[0]}</b><i>:</i><b class="num ${r === 'L' ? 'w' : ''}">${x.s[1]}</b><span>${esc(tn(lg, x.o))}</span></div><div class="small" style="margin:8px 0 12px">${x.t.map(esc).join('<br>')}</div><div class="row" style="gap:8px">${lg.cur.myBox[x.id] ? `<button class="btn" style="flex:1" data-act="x-lg-box" data-v="${esc(x.id)}">박스스코어</button>` : ''}<button class="btn go" style="flex:1" data-act="m-close">확인</button></div></div></div>`);
   }
   function champ(lg) { const o = lg.G.champ; if (!o) return; delete lg.G.champ; save(true); GG().champScene(Object.assign({ color: lg.club.color, seed: T.hash(lg.G.name) % 9999 + 1 }, o)); }
   // ---------- 시즌 끝 ----------
@@ -372,7 +478,7 @@ const Mgr = (() => {
     const G = lg.G, w = G.w, old = lg.my; G.clubs[old] = { legends: lg.legends || [], retired: lg.retired || [], clubRec: lg.clubRec || null, fame: lg.fame || [] };
     toWorld(lg); const t = team(lg, old); lg.own = null; lg.farm = (lg.farm || []).filter(isCard); lg.lineups[old] = M.autoLineup(t.roster.map(id => lg.players[id]).filter(Boolean)); lg.lineup = null;
     L.plgMg(w, lg, s => { s.mg.team[old] = { m: null, since: s.date, dir: '경쟁', conf: 10, trust: 70, risk: 0, status: '정상', rev: null, wl: [], streak: 0, last: { w: lg.cur.stand[old].w, l: lg.cur.stand[old].l }, lastConf: null, meds: [], acting: false, spec: null, log: [] }; L.mgHire(s, old); });
-    take(lg, tid); lg.mgr.trust = 60; const c = lg.cur; c.myBox = {}; c.myGames = []; G.rec = []; G.req = []; G.prom = []; G.out = null; c.warn = 0; G.until = lg.year + (c.phase === 'done' ? 3 : 2); G.path.push([tid, lg.year]); setGoal(lg);
+    take(lg, tid); lg.mgr.trust = 60; const c = lg.cur; c.myBox = {}; c.myGames = []; G.J = null; G.rec = []; G.req = []; G.prom = []; G.out = null; c.warn = 0; G.until = lg.year + (c.phase === 'done' ? 3 : 2); G.path.push([tid, lg.year]); setGoal(lg);
     say(lg, { cat: '구단', from: `${lg.club.name} 단장`, title: `🧢 ${lg.club.name} 감독 취임`, body: `${G.name} 감독님, 잘 부탁드립니다. 계약은 ${G.until}년까지입니다.\n${c.phase === 'done' ? '새 시즌 목표는 1월에 정하겠습니다.' : `올해 목표: ${GOAL[c.goal]}`}` }); Fans.ev(w, 'hire', { t: tid, m: G.name });
   }
   function finish(lg) { const vv = I().vault(); I().keepMgr(lg, vv); I().saveVault(vv); lg.G.end = { d: lg.G.w.date }; lg.G.out = null; }
@@ -498,7 +604,7 @@ const Mgr = (() => {
   }
   // ---------- 답장 ----------
   function answer(lg, id, v) {
-    const G = lg.G, w = G.w, m = w.mail.find(x => x.id === +id); if (!m || m.done || !m.need) return; const o = m.need.opts.find(x => x[0] === v); if (!o) return; m.done = v; m.ans = o[1]; const D = m.md || {}, add = t => { m.body += `\n\n— 내 답: ${o[1]} —\n${t}`; };
+    const G = lg.G, w = G.w, m = w.mail.find(x => x.id === +id); if (!m || m.done || !m.need) return; const o = m.need.opts.find(x => x[0] === v); if (!o) return; if (m.mk === 'lu') { const er = I().lineupErrs(lg); if (er.length) { X.msg = er[0]; return; } luFresh(lg, m); if (v === 'auto') G.set.lu = 'auto'; } m.done = v; m.ans = o[1]; const D = m.md || {}, add = t => { m.body += `\n\n— 내 답: ${o[1]} —\n${t}`; };
     if (m.mk === 'goal') { const i = GORD.indexOf(lg.cur.goal); if (v === 'low') { lg.cur.goal = GORD[i - 1]; addTrust(lg, -5, '목표를 낮춤'); } else if (v === 'high') { lg.cur.goal = GORD[i + 1]; addTrust(lg, 5, '목표를 높임'); } add(`올해 목표는 "${GOAL[lg.cur.goal]}"(으)로 정해졌다.`); }
     else if (m.mk === 'sad') { const p = who(lg, D.id); if (!p) { add('선수가 이미 팀을 떠났다.'); return; } if (v === 'give') { G.prom.push({ id: D.id, due: L.addDays(w.date, 14) }); setMood(lg, D.id, 10); add(`${L.mdTxt(L.addDays(w.date, 14))}까지 라인업에 넣어야 한다. 약속을 어기면 신뢰도가 떨어진다.`); } else if (v === 'wait') { const ok = rng(lg, 'wt|' + m.id)() < 0.45; setMood(lg, D.id, ok ? 14 : -10); add(ok ? '"알겠습니다. 실력으로 보여 드리겠습니다."' : '"…알겠습니다." 표정이 좋지 않다.'); } else { setMood(lg, D.id, 12); if (!G.req.some(r => r.k === 'trade')) { request(lg, 'trade', { id: D.id }); add('구단에 트레이드를 알아봐 달라고 요청했다.'); } else add('구단이 이미 다른 트레이드를 알아보고 있다. 끝나면 [구단]에서 다시 요청하자.'); } }
     else if (m.mk === 'req') { const r = G.req.find(x => x.i === D.i); G.req = G.req.filter(x => x !== r); if (!r || v === 'no') { add('이번에는 하지 않기로 했다.'); return; } const ok = r.k === 'fo' ? foDo(lg, r, r.O[+v]) : tradeDo(lg, r.O[+v]); add(ok ? '구단이 바로 마무리했다.' : '그 사이 상황이 바뀌어 성사되지 않았다.'); }
@@ -515,48 +621,74 @@ const Mgr = (() => {
   const topBar = lg => `<div class="l-top"><button class="l-back" data-act="home">‹ 골글</button><b class="l-brand">리그모드</b><span class="spacer"></span><button class="l-date" data-act="m-cal">${L.mdTxt(lg.G.w.date)} (${L.WD[L.toD(lg.G.w.date).getUTCDay()]}) ▾</button></div>`;
   function progBar(lg) {
     const n = needs(lg).length, G = lg.G; let b;
-    if (G.out || G.end) return ''; if (n) b = `<button class="btn go l-play" data-act="m-need">✉ 답할 연락 ${n}건 — 답해야 진행된다</button>`; else if (R && R.pause) b = `<button class="btn go l-play" data-act="m-run">▶ 하던 경기 이어서</button>`;
+    const pd = pendG(lg); if (G.out || G.end) return ''; if (n) b = `<button class="btn go l-play" data-act="m-need">✉ 답할 연락 ${n}건 — 답해야 진행된다</button>`; else if (pd) b = `<button class="btn go l-play" data-act="m-live">${pd.on ? '▶ 하던 경기 이어서' : `▶ 경기 시작${G.mode !== 'auto' ? ` <span class="l-play-m">${G.mode === 'ser' ? MODES.ser[0] : G.tgt > G.w.date ? `${L.mdTxt(G.tgt)}까지` : '오늘만'}</span>` : ''}`}</button><button class="btn l-skip" data-act="m-skip">경기 스킵</button>`;
     else b = `<button class="btn go l-play" data-act="m-run">▶ 진행 <span class="l-play-m">${G.mode === 'date' && G.tgt > G.w.date ? `${L.mdTxt(G.tgt)}까지` : MODES[G.mode][0]}</span></button>`;
     return `<div class="l-prog">${b}<button class="btn l-mode" data-act="m-modes" ${n ? 'disabled' : ''}>▾</button></div>`;
   }
   function tabBar(lg) { const nd = needs(lg).length, un = lg.G.w.mail.filter(m => !m.read).length; return `<nav class="l-tabs l-tabs9">${TABS.map(([k, i, n]) => `<button class="${V.tab === k && !V.page ? 'on' : ''}" data-act="m-tab" data-v="${k}"><span>${i}</span>${n}${k === 'home' && (nd || un) ? `<em class="${nd ? '' : 'soft'}">${(nd || un) > 99 ? '99+' : nd || un}</em>` : ''}</button>`).join('')}</nav>`; }
   function modeSheet() {
-    const lg = load(), G = lg.G; GG().$modal.innerHTML = `<div class="overlay" data-act="m-close"><div class="sheet l-sheet"><h3>진행 방식</h3>${Object.entries(MODES).map(([k, [n, d]]) => `<button class="l-mrow${G.mode === k ? ' on' : ''}" data-act="m-mode" data-v="${k}"><b>${n}</b><span class="tiny muted">${d}</span></button>`).join('')}
+    const lg = load(), G = lg.G; if (!lg) return; GG().$modal.innerHTML = `<div class="overlay" data-act="m-close"><div class="sheet l-sheet"><h3>진행 방식</h3>${Object.entries(MODES).map(([k, [n, d]]) => `<button class="l-mrow${G.mode === k ? ' on' : ''}" data-act="m-mode" data-v="${k}"><b>${n}</b><span class="tiny muted">${d}</span></button>`).join('')}
       <div class="row" style="margin-top:6px;gap:6px"><input id="m-tdate" class="inp" type="date" value="${G.tgt > G.w.date ? G.tgt : L.addDays(G.w.date, 14)}" min="${L.addDays(G.w.date, 1)}"><button class="btn small" data-act="m-mode" data-v="date" style="flex:1">이 날짜까지</button></div>
       <button class="btn block" data-act="m-close" style="margin-top:10px">닫기</button></div></div>`;
   }
+  const tb = (lg, id) => `<span class="l-tn" data-act="m-cv" data-v="${id}">${esc(tn(lg, id))}</span>`;   // 누르면 구단 화면 (사용자 요청)
   const rTxt = x => x.s[0] > x.s[1] ? 'W' : x.s[0] < x.s[1] ? 'L' : 'T', rKo = { W: '승', L: '패', T: '무' };
-  function recRow(lg, x, open) { const r = rTxt(x), t = (x.t || []).concat((x.k || []).map(k => `🧢 ${k}`)); return `<div class="m-rec"><div class="row" style="gap:8px;align-items:center"><span class="l-badge ${r}">${rKo[r]}</span><b class="num">${x.s[0]} : ${x.s[1]}</b><span class="small">${x.h ? 'vs' : '@'} ${esc(tn(lg, x.o))}</span><span class="spacer"></span><span class="tiny muted">${L.mdTxt(x.d)}${x.p ? ` · ${esc(x.p)}` : ''}</span></div>${open && t.length ? `<div class="small m-story">${t.map(esc).join('<br>')}${lg.cur.myBox[x.id] ? ` <button class="l-link" data-act="x-lg-box" data-v="${esc(x.id)}">박스스코어 ›</button>` : ''}</div>` : ''}</div>`; }
+  function recRow(lg, x, open) { const r = rTxt(x), t = (x.t || []).concat((x.k || []).map(k => `🧢 ${k}`)); return `<div class="m-rec"><div class="row" style="gap:8px;align-items:center"><span class="l-badge ${r}">${rKo[r]}</span><b class="num">${x.s[0]} : ${x.s[1]}</b><span class="small">${x.h ? 'vs' : '@'} ${tb(lg, x.o)}</span><span class="spacer"></span><span class="tiny muted">${L.mdTxt(x.d)}${x.p ? ` · ${esc(x.p)}` : ''}</span></div>${open && t.length ? `<div class="small m-story">${t.map(esc).join('<br>')}${lg.cur.myBox[x.id] ? ` <button class="l-link" data-act="x-lg-box" data-v="${esc(x.id)}">박스스코어 ›</button>` : ''}</div>` : ''}</div>`; }
   function clubCard(lg) {
-    const s = M.leagueStandings(lg).find(x => x.id === lg.my), c = lg.cur, tr = Math.round(trust(lg)), g = s.w + s.l + s.t;
-    return `<div class="l-prof" style="--team:${esc(lg.club.color)}"><div class="l-prof-top">${fc(lg.G.name, lg.club.color, 56).replace('x-av', 'x-av l-av')}<div class="l-prof-n"><b>${esc(lg.G.name)}</b> <span>감독</span><div>${esc(lg.club.name)} · ${lg.year} 시즌 · ${lg.year - lg.G.y0 + 1}년 차</div><div>계약 ${lg.G.until}년까지</div></div><div class="l-prof-o"><span>순위</span><b class="num">${g ? s.rank : '-'}</b><i class="l-fat">${g ? `${s.w}승 ${s.l}패${s.t ? ` ${s.t}무` : ''}` : '개막 전'}</i></div></div>
-      <div class="l-chips"><span class="l-chip">🎯 ${esc(GOAL[c.goal] || '-')}</span><span class="l-chip ${tr <= CFG.warn ? 'red' : ''}">구단 신뢰도 ${tr}</span><span class="l-chip ghost" data-act="m-tab" data-v="office">감독실 ›</span></div>
+    const s = M.leagueStandings(lg).find(x => x.id === lg.my), c = lg.cur, tr = Math.round(trust(lg)), g = s.w + s.l + s.t, ng = pendG(lg) ? null : myG(lg), nx = ng ? `${L.mdTxt(gameDate(lg))} ${esc(tn(lg, ng[0] === lg.my ? ng[1] : ng[0]))}전` : '';
+    return `<div class="l-prof" style="--team:${esc(lg.club.color)}"><div class="l-prof-top">${fc(lg.G.name, lg.club.color, 56).replace('x-av', 'x-av l-av')}<div class="l-prof-n"><b>${esc(lg.G.name)}</b> <span>감독</span><div><span data-act="m-cv" data-v="${lg.my}" style="cursor:pointer;text-decoration:underline;text-underline-offset:3px">${esc(lg.club.name)}</span> · ${lg.year} 시즌 · ${lg.year - lg.G.y0 + 1}년 차</div><div>계약 ${lg.G.until}년까지</div></div><div class="l-prof-o"><span>순위</span><b class="num">${g ? s.rank : '-'}</b><i class="l-fat">${g ? `${s.w}승 ${s.l}패${s.t ? ` ${s.t}무` : ''}` : '개막 전'}</i></div></div>
+      <div class="l-chips">${nx ? `<span class="l-chip">⚾ 다음 ${nx}</span>` : ''}<span class="l-chip">🎯 ${esc(GOAL[c.goal] || '-')}</span><span class="l-chip ${tr <= CFG.warn ? 'red' : ''}">구단 신뢰도 ${tr}</span><span class="l-chip ghost" data-act="m-tab" data-v="office">감독실 ›</span></div>
       <div class="l-cells"><div><span>승률</span><b class="num">${s.w + s.l ? (s.w / (s.w + s.l)).toFixed(3).replace(/^0/, '') : '-'}</b></div><div><span>경기차</span><b class="num">${g && s.gb ? s.gb.toFixed(1) : '-'}</b></div><div><span>득점</span><b class="num">${s.rs || c.stand[lg.my].rs || 0}</b></div><div><span>실점</span><b class="num">${s.ra || c.stand[lg.my].ra || 0}</b></div></div></div>`;
   }
-  function nextCard(lg) {
-    const c = lg.cur, d = gameDate(lg); let a, h, t = ''; if (c.phase === 'reg') { const n = M.nextOpp(lg); if (!n) return ''; a = n.home ? n.opp : lg.my; h = n.home ? lg.my : n.opp; t = c.day === 0 ? '개막전' : `시리즈 ${M.seriesLeft(lg)}경기 남음`; }
-    else if (c.phase === 'post' && alive(lg)) { const n = M.postNext(lg); if (!n) return ''; const r = n.r, ws = M.seriesWins(r); a = n.a; h = n.h; t = `${r.name} ${n.gi}차전 · ${tn(lg, r.hi)} ${ws[0]} : ${ws[1]} ${r.lo ? tn(lg, r.lo) : '?'}`; if (!n.mine) return `<div class="panel l-today"><div class="l-today-h"><b>🍂 가을야구</b><span class="tiny muted">${L.mdTxt(d)}</span></div><div class="small">${esc(t)}</div><div class="tiny muted">우리는 다음 라운드 상대를 기다린다.</div></div>`; }
-    else return `<div class="panel l-today"><div class="l-today-h"><b>❄️ 비시즌</b><span class="tiny muted">${c.phase === 'post' ? '다른 구단끼리 가을야구를 치르는 중' : 'FA · 시상식 · 새해 선수단 정리가 차례로 온다'}</span></div></div>`;
-    const sp = lg.lineup.sp[(c.rot[lg.my] || 0) % 5], p = sp && who(lg, sp);
-    return `<div class="panel l-today"><div class="l-today-h"><b>⚾ 다음 경기</b><span class="tiny muted">${L.mdTxt(d)} · ${esc(t)}</span></div><div class="l-vs"><b>${esc(tn(lg, a))}</b><span>@</span><b>${esc(tn(lg, h))}</b></div>${p ? `<div class="tiny muted" style="text-align:center">로테이션: ${esc(p.name)} · OVR ${ov(p)}</div>` : ''}${c.phase === 'reg' && c.day === 0 ? `<div class="small x-sign-note" style="margin-top:8px">📋 보관함 선수 영입과 나이 고르기는 개막 전까지만 된다. <button class="l-link" data-act="m-tab" data-v="team">선수단으로 ›</button></div>` : ''}</div>`;
-  }
   const row = m => L.feedRow(m).replace('data-act="l-art"', 'data-act="m-art"');
+  const isNd = m => m.need && !m.done;
+  function pendCard(lg) {   // 오늘 우리 경기
+    const p = pendG(lg); if (!p) return ''; const ln = p.on ? null : luNeed(lg), v = p.v, w = lg.G.w, A = L.luPro(w, lg, p.a), H = L.luPro(w, lg, p.h), sp = T0 => { const x = T0 && T0.sp[T0.next]; return x ? `${esc(x.name)} <span class="muted">OVR ${x.ovr}</span>` : '-'; };
+    return `<div class="panel l-today"><div class="l-today-h"><span class="l-chip red">오늘 경기</span><span class="tiny muted">${L.dTxt(p.d)} · ${esc(p.t)}</span></div><div class="l-vs"><b>${tb(lg, p.a)}</b><span>${v ? `${v.score[0]} : ${v.score[1]}` : '@'}</span><b>${tb(lg, p.h)}</b></div>
+      <div class="small" style="text-align:center">${v ? `${v.inn}회${v.half ? '말' : '초'} 진행 중` : p.on ? '하던 경기가 있다' : `선발 ${sp(A)} vs ${sp(H)}`}</div>
+      <div class="row" style="margin-top:10px">${ln ? `<button class="btn go" style="flex:1" data-act="m-art" data-v="${ln.id}">📋 라인업 확정하기</button>` : `<button class="btn go" style="flex:2" data-act="m-live">${p.on ? '▶ 하던 경기 이어서' : '▶ 경기 시작'}</button><button class="btn" style="flex:1" data-act="m-skip">경기 스킵</button>`}</div>${p.on ? '' : `<button class="l-link" data-act="m-tab" data-v="lu">📋 라인업 고치기 ›</button>`}</div>`;
+  }
+  function psCard(lg) {   // 가을야구 동안만: 지금 시리즈
+    const P = lg.cur.phase === 'post' ? lg.cur.post : null, r = P && P.rounds[P.idx]; if (!r || !r.lo) return ''; const w = M.seriesWins(r), n = L.psSched(lg).find(x => !x.sc);
+    return `<button class="panel l-nowc" data-act="m-ps"><span>🍂</span><span><b>${esc(r.name)} — ${esc(tn(lg, r.hi))} ${w[0]} : ${w[1]} ${esc(tn(lg, r.lo))}</b><i>${n ? `다음 ${L.mdTxt(n.date)} ${n.gi}차전` : ''}</i></span><em>현황 ›</em></button>`;
+  }
+  function needPanel(lg) { const A = needs(lg); return A.length ? `<div class="panel l-needc"><h3>답할 연락 <span class="tiny muted">${A.length}건 · 모두 답해야 진행된다</span></h3>${A.map(m => `<button class="l-hrow l-needrow" data-act="m-art" data-v="${m.id}"><b>${esc(m.title)}</b><span class="l-chip red">답변 필요</span></button>`).join('')}</div>` : '<div class="panel l-needc"><h3 style="margin:0">답할 연락 <span class="tiny muted">없음</span></h3></div>'; }
+  // 홈 = 인생모드와 같은 순서: 프로필 → 오늘 경기 → 가을야구 → 답할 연락 → 소식함 (경기 결과 · 리뷰는 소식함으로만 온다)
   function vHome(lg) {
-    const G = lg.G, S0 = V.sum, last = G.rec.slice(-3).reverse(), all = G.w.mail.filter(m => !m.spoil), ND = needs(lg), mails = ND.concat(all.filter(m => ND.indexOf(m) < 0)).slice(0, V.more ? 80 : 8);
-    return `${clubCard(lg)}${S0 ? `<div class="panel l-res"><div class="row"><b>📊 이번 진행 ${S0.n}경기 · ${S0.w}승 ${S0.l}패</b><span class="spacer"></span><button class="l-link" data-act="m-sumx">닫기 ✕</button></div>${S0.L.map((x, i) => recRow(lg, x, i < 3)).join('')}${S0.n > S0.L.length ? '<button class="l-link" data-act="m-recs">지난 경기 모두 보기 ›</button>' : ''}</div>` : ''}${nextCard(lg)}
-      ${!S0 && last.length ? `<div class="panel"><div class="row"><h3 style="margin:0">지난 경기</h3><span class="spacer"></span><button class="l-link" data-act="m-recs">모두 보기 ›</button></div>${last.map(x => recRow(lg, x, true)).join('')}</div>` : ''}
-      <div class="row l-mh" style="margin:12px 0 6px;align-items:center"><h3 style="margin:0">소식함</h3><span class="spacer"></span>${all.some(m => !m.read) ? '<button class="l-link" data-act="m-readall">모두 읽음</button>' : ''}<button class="btn small" data-act="m-l-cm">💬 커뮤니티${Fans.isNew && Fans.isNew(G.w) ? ' <i class="l-dot" style="display:inline-block"></i>' : ''}</button></div>
-      <div class="l-feeds">${mails.map(row).join('') || '<div class="panel small muted">소식이 없다</div>'}</div>${!V.more && all.length > 8 ? '<button class="btn small block" data-act="m-more" style="margin-top:6px">소식 더 보기</button>' : ''}`;
+    const G = lg.G, w = G.w, pd = pendCard(lg); L.mlSort(w); const all = w.mail.filter(m => !m.spoil), un = all.filter(m => !m.read).length, mf = V.mf || 'all', A = all.filter(m => !isNd(m) && (mf === 'all' || L.fOf(m) === mf) && (!V.un || !m.read));
+    return `${clubCard(lg)}${pd}${psCard(lg)}${needPanel(lg)}
+      <div class="row l-mh" style="margin-top:14px"><h2>소식함</h2><span class="l-chip">${un}</span><button class="cm-go" data-act="m-l-cm">💬 커뮤니티${Fans.isNew && Fans.isNew(w) ? '<i class="l-dot"></i>' : ''}</button><span class="spacer"></span><button class="l-link" data-act="m-readall">모두 읽음</button></div>
+      <div class="l-mf">${L.MF.filter(x => x[0] !== 'need' && x[0] !== 'e').map(([k, n]) => `<button class="${mf === k ? 'on' : ''}" data-act="m-mf" data-v="${k}">${k === 'p' ? '구단 · 선수' : n}</button>`).join('')}</div>
+      <label class="small l-unread"><input type="checkbox" data-act="m-unread" ${V.un ? 'checked' : ''}> 안 읽은 글만</label>
+      <div class="l-feeds">${A.slice(0, 80).map(row).join('') || '<div class="panel small muted">소식이 없다</div>'}</div>`;
   }
   function vArt(lg) {
-    const m = lg.G.w.mail.find(x => x.id === +V.art); if (!m) { V.page = null; return vHome(lg); } const L0 = lg.G.w.mail.filter(x => x === m || !x.spoil), H = lg.G.hall, k0 = Math.max(0, Math.min(L0.indexOf(m) - 3, L0.length - 30)), more = L0.slice(k0, k0 + 30), i = L0.indexOf(m), nav = (x, t) => `<button class="btn small" data-act="m-art" data-v="${x ? x.id : ''}" ${x ? '' : 'disabled'}>${t}</button>`;
-    return `<div class="l-top"><button class="l-back" data-act="m-page" data-v="">‹ 홈으로</button><span class="spacer"></span><span class="tiny muted">${esc(m.cat || '')}</span></div><div class="panel l-art"><div class="tiny muted">${esc(m.from || '')} · ${L.mdTxt(m.date)}</div><h2>${esc(m.title)}</h2><div class="small l-body">${esc(m.body).replace(/\n/g, '<br>')}</div>
-      ${m.need && !m.done ? `<div class="l-opts">${m.need.opts.map(([k, t]) => `<button class="btn block" data-act="m-ans" data-v="${esc(k)}" data-id="${m.id}">${esc(t)}</button>`).join('')}</div>` : ''}${m.go ? `<button class="btn block" data-act="m-tab" data-v="${m.go}" style="margin-top:10px">구단에 요청하러 가기 ›</button>` : ''}${m.hall && H && H.id === m.id ? `<button class="btn go block" data-act="m-hall" data-v="live" style="margin-top:10px">▶ ${m.hall === 'aw' ? '시상식' : '지명식'} 처음부터 보기</button><button class="btn block" data-act="m-hall" data-v="res" style="margin-top:6px">결과만 보기</button>` : ''}</div><div class="row l-artnav">${nav(L0[i - 1], '‹ 다음 소식')}<span class="spacer"></span>${nav(L0[i + 1], '이전 소식 ›')}</div>${more.length > 1 ? `<h3 style="margin:14px 0 6px">전체 소식</h3><div class="l-feeds">${more.map(x => x === m ? row(x).replace('class="l-feed', 'class="l-feed cur') : row(x)).join('')}</div>` : ''}`;
+    const w = lg.G.w; L.mlSort(w); const m = w.mail.find(x => x.id === +V.art); if (!m) { V.page = null; return vHome(lg); } if (!m.read) m.read = true; if (m.lu) luFresh(lg, m); const lun = isNd(m) && m.mk === 'lu';
+    const H = lg.G.hall, all = w.mail.filter(x => x === m || !x.spoil), i = all.indexOf(m), k0 = Math.max(0, Math.min(i - 3, all.length - 30)), more = all.slice(k0, k0 + 30), nb = (x, t) => `<button class="btn small" data-act="m-art" data-v="${x ? x.id : ''}" ${x ? '' : 'disabled'}>${t}</button>`, big = (k, v, t, c) => `<button class="btn ${c || ''} block" data-act="${k}" data-v="${v}" style="margin-top:6px">${t}</button>`, pd = m.lu && pendG(lg), mu = !isNd(m) && m.mg1 ? mustNx(lg) : null, left = m.done ? needs(lg).length : 0;
+    const nav = `<div class="row l-artnav">${nb(all[i - 1], '‹ 이전 메일')}<span class="tiny muted num">${i + 1} / ${all.length}</span>${nb(all[i + 1], '다음 메일 ›')}</div>`;
+    const opts = isNd(m) ? `<div class="tiny" style="margin-top:8px">⏰ 답할 때까지 진행이 멈춘다</div>${lun ? big('m-tab', 'lu', '📋 라인업 고치고 오기') : ''}<div class="l-opts">${m.need.opts.map(([k, t], j) => `<button class="btn ${j ? '' : 'go'} block" data-act="m-ans" data-v="${esc(k)}" data-id="${m.id}">${esc(t)}</button>`).join('')}</div>` : m.done ? `<div class="l-chip" style="margin-top:10px">답변: ${esc(m.ans || '')}</div>${m.mk === 'lu' && !left ? '' : big(left ? 'm-need' : 'm-page', '', left ? `다음 답할 연락 (${left}건)` : '홈으로', 'go')}` : '';
+    const act = `${m.go ? big('m-tab', m.go, '구단에 요청하러 가기 ›') : ''}${m.hall && H && H.id === m.id ? big('m-hall', 'live', `▶ ${m.hall === 'aw' ? '시상식' : '지명식'} 처음부터 보기`, 'go') + big('m-hall', 'res', '결과만 보기') : ''}${m.box && lg.cur.myBox && lg.cur.myBox[m.box] ? big('x-lg-box', esc(m.box), '박스스코어 보기') : ''}${m.act === 'l-ps' ? big('m-ps', '', '🍂 가을야구 현황 보기', 'go') : /브리핑|순위/.test(m.title) ? big('m-rank', '', '순위 보기') : ''}${pd && !lun && pd.d === m.date ? big('m-live', '', pd.on ? '▶ 하던 경기 이어서' : '▶ 경기 시작', 'go') + big('m-skip', '', '경기 스킵') + (pd.on ? '' : big('m-tab', 'lu', '📋 라인업 고치기')) : ''}${m.lu && !lun && lg.G.set.lu === 'auto' ? '<div class="tiny muted" style="margin-top:8px">라인업 자동 확정이 켜져 있다. <button class="l-link" data-act="m-opt" data-k="lu" data-v="ask">끄기</button></div>' : ''}`;
+    return `<div class="l-top"><button class="l-back" data-act="m-page" data-v="">‹ 목록으로</button><span class="spacer"></span></div>${nav}
+      <div class="panel l-art">${L.fOf(m) === 'a' ? '<div class="l-trophy">🏆</div>' : ''}<div class="tiny muted">${m.date ? L.dTxt(m.date) : ''}${m.from ? ` · ${esc(m.from)}` : ''}</div><h2>${esc(m.title)}</h2><div class="l-body">${esc(m.body || '').replace(/\n/g, '<br>')}</div>${opts}${act ? `<hr>${act}` : ''}${mu ? `<hr>${big('m-art', mu.id, `다음 큰 소식: ${esc(mu.title)} ›`, 'go')}` : ''}</div>
+      ${nav}${more.length > 1 ? `<h3 style="margin:14px 0 6px">전체 메일</h3><div class="l-feeds">${more.map(x => x === m ? row(x).replace('class="l-feed', 'class="l-feed cur') : row(x)).join('')}</div>` : ''}`;
   }
+  // ---------- 구단 화면 (2026-12-23 사용자 요청): 구단을 누르면 라인업 · 선수단 · 구단 정보. 인생모드와 같은 내용 ----------
+  const mActs = h => h.replace(/data-act="l-team" data-k="pro"/g, 'data-act="m-cv"').replace(/data-act="lgteam"/g, 'data-act="m-cv"');
+  function vCv(lg) {
+    const w = lg.G.w, id = V.cid, F = new Set(lg.farm || []), all = (lg.own || []).concat(Object.keys(lg.cards)), v = V.cv || 'g', k2 = V.clr === '2';
+    const lx = Object.assign(Object.create(lg), { players: Object.assign({}, lg.players, lg.cards), teams: lg.teams.map(t => t.id === lg.my && !lg.G.out ? Object.assign({}, t, { roster: all.filter(x => !F.has(x)), fr: all.filter(x => F.has(x)) }) : t) });
+    w.lg = lx; w.mgMe = lg.G.out ? null : [lg.my, lg.G.name]; let T0, h = '';
+    try {
+      T0 = L.luPro(w, lx, id); if (T0) { const n = v === 'r' ? L.clubN(w, lx, id) : null;
+        h = v === 'i' ? L.clubInfo(w, lx, id) : v === 'r' ? `<div class="panel"><h3>선수단 <span class="tiny muted">이번 시즌 성적</span></h3><div class="seg l-lseg">${[['1', `1군 (${n[0]})`], ['2', `퓨처스 (${n[1]})`]].map(([q, t]) => `<button class="${(k2 ? '2' : '1') === q ? 'on' : ''}" data-act="m-clr" data-v="${q}">${t}</button>`).join('')}</div><div class="l-lutxt">${k2 ? L.clubFut(w, lx, id) : L.clubRoster(w, 'pro', id, T0)}</div></div>` : `<div class="panel lu-panel">${L.luField(T0)}<details style="margin-top:8px" open><summary class="small">타순 · 투수 순서</summary>${L.luText(T0)}</details></div>`; }
+    } finally { delete w.lg; delete w.mgMe; }
+    return `<div class="l-top"><button class="l-back" data-act="m-page" data-v="">‹ 뒤로</button><b class="l-brand">${esc(tn(lg, id))}</b><span class="spacer"></span></div>${T0 ? `<div class="panel"><div class="small muted">${esc(T0.sub)}</div><div class="seg l-lseg" style="margin-top:8px">${[['g', '라인업'], ['r', '선수단'], ['i', '구단 정보']].map(([k, t]) => `<button class="${v === k ? 'on' : ''}" data-act="m-cvt" data-v="${k}">${t}</button>`).join('')}</div></div>${mActs(h)}` : ''}`;
+  }
+  const vClubs = lg => `<div class="panel"><h3>구단 보기 <span class="tiny muted">라인업 · 선수단 · 구단 정보</span></h3><div class="m-clubs">${M.leagueStandings(lg).map(s => `<button class="btn" data-act="m-cv" data-v="${s.id}" style="--team:${esc(team(lg, s.id).color)}">${s.rank}. ${esc(s.name)}<div class="tiny muted">${wl(s)}</div></button>`).join('')}</div></div>`;
   const seg = (L0, k) => `<div class="seg l-kseg">${L0.map(([v, t]) => `<button class="${V[k] === v ? 'on' : ''}" data-act="m-seg" data-k="${k}" data-v="${v}">${t}</button>`).join('')}</div>`;
   function vKbo(lg) {
-    const s = seg([['lg', '🏆 리그'], ['cal', '📅 일정'], ['ps', '🍂 가을야구'], ['news', '📰 소식']], 'seg'), P = lg.cur.post;
-    return s + (V.seg === 'cal' ? I().calHTML(lg) : V.seg === 'news' ? I().newsHTML(lg) : V.seg === 'ps' ? `<div class="panel">${P ? I().psHTML(P, id => tn(lg, id), lg.my, null, 'x-lg-box') : '<h3>가을야구</h3><div class="small muted">정규시즌이 끝나면 5위까지 올라간다.</div>'}</div>` : I().lgLeagueTab(lg));
+    const s = seg([['lg', '리그'], ['cal', '일정'], ['tm', '구단'], ['ps', '가을야구'], ['news', '소식']], 'seg');
+    return s + (V.seg === 'cal' ? I().calHTML(lg) : V.seg === 'news' ? I().newsHTML(lg) : V.seg === 'tm' ? vClubs(lg) : V.seg === 'ps' ? mActs(L.psBody(lg.G.w, lg)) : mActs(I().lgLeagueTab(lg)));
   }
   function vTeam(lg) { const f = Object.values(lg.cards).length; return `<div class="panel small">1군 선수를 누르면 라인업 자리를, 얼굴을 누르면 기록을 볼 수 있다. ${M.canSign(lg) ? '<b>지금은 보관함 선수를 넣을 수 있다</b> (맨 아래, 인원 제한 없음).' : `보관함 선수는 1월부터 개막 전까지만 넣을 수 있다${f ? ` · 지금 ${f}명이 뛰고 있다` : ''}.`}</div>${I().lgCards(lg)}`; }
   function vOffice(lg) {
@@ -586,26 +718,37 @@ const Mgr = (() => {
   }
   const vRecs = lg => `<div class="l-top"><button class="l-back" data-act="m-page" data-v="">‹ 뒤로</button><b class="l-brand">지난 경기</b><span class="spacer"></span><span class="tiny muted">${lg.year}</span></div><div class="panel">${lg.G.rec.slice().reverse().map(x => recRow(lg, x, true)).join('') || '<div class="small muted">아직 치른 경기가 없다.</div>'}</div><div class="tiny muted">🧢 = 승부처에서 내가 지시한 타석</div>`;
   function sizeTxt() { let a = 0, m = 0; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i), n = k.length + (localStorage.getItem(k) || '').length; a += n; if (k === 'gg_mgr') m = n; } } catch (e) { } const f = n => (n / 1048576).toFixed(2); return [f(a), f(m), Math.min(100, Math.round(a / 5242880 * 100))]; }
+  const LUS = { ask: ['매번 확인'], auto: ['자동 확정'] };
+  function luTop(lg) {   // 라인업 탭 위: 확정 방식 · 확정할 메일로 돌아가기
+    const m = luNeed(lg), k0 = lg.G.set.lu || 'ask'; return `<div class="panel"><div class="row" style="gap:8px;align-items:center"><b class="small">라인업 확정</b><span class="spacer"></span><div class="seg">${Object.entries(LUS).map(([k, [t]]) => `<button class="${k0 === k ? 'on' : ''}" data-act="m-opt" data-k="lu" data-v="${k}">${t}</button>`).join('')}</div></div><div class="tiny muted" style="margin-top:4px">${k0 === 'auto' ? '저장해 둔 라인업 그대로 경기에 나간다.' : '경기 날마다 소식함으로 확정 메일이 온다. 시리즈 · 날짜 지정 진행은 저장해 둔 라인업으로 이어서 치른다.'}</div>${m ? `<button class="btn go block" data-act="m-art" data-v="${m.id}" style="margin-top:8px">다 고쳤다 — 확정하러 가기 ›</button>` : ''}</div>`;
+  }
   function vSet(lg) {
-    const s = lg.G.set, sw = (k, O) => `<div class="seg">${Object.entries(O).map(([v, [t]]) => `<button class="${(s[k] || (k === 'nw' ? 'all' : '')) === v ? 'on' : ''}" data-act="m-opt" data-k="${k}" data-v="${v}">${t}</button>`).join('')}</div>`, [a, m, p] = sizeTxt();
-    return `<div class="panel"><h3>승부처에서 멈추기</h3><div class="tiny muted" style="margin-bottom:8px">가을야구와 순위 싸움처럼 중요한 경기일수록 더 자주 멈춘다.</div>${sw('hl', HL)}</div><div class="panel"><h3>자동 진행 중 소식에서 멈추기</h3><div class="tiny muted" style="margin-bottom:8px">${esc(NWS[s.nw || 'all'][1])}</div>${sw('nw', NWS)}</div><div class="panel"><h3>점수 넘어가는 속도</h3>${sw('spd', SPD)}</div>
+    const s = lg.G.set, sw = (k, O) => `<div class="seg">${Object.entries(O).map(([v, [t]]) => `<button class="${(s[k] || (k === 'nw' ? 'all' : k === 'lu' ? 'ask' : '')) === v ? 'on' : ''}" data-act="m-opt" data-k="${k}" data-v="${v}">${t}</button>`).join('')}</div>`, [a, m, p] = sizeTxt();
+    return `<div class="panel"><h3>라인업 확정</h3><div class="tiny muted" style="margin-bottom:8px">자동 확정을 켜면 저장해 둔 라인업 그대로 경기에 나간다.</div>${sw('lu', LUS)}</div><div class="panel"><h3>승부처에서 멈추기</h3><div class="tiny muted" style="margin-bottom:8px">가을야구와 순위 싸움처럼 중요한 경기일수록 더 자주 멈춘다.</div>${sw('hl', HL)}</div><div class="panel"><h3>자동 진행 중 소식에서 멈추기</h3><div class="tiny muted" style="margin-bottom:8px">${esc(NWS[s.nw || 'all'][1])}</div>${sw('nw', NWS)}</div><div class="panel"><h3>점수 넘어가는 속도</h3>${sw('spd', SPD)}</div>
       <div class="panel"><h3>저장</h3><div class="small">진행 상황은 이 브라우저에 자동으로 저장된다.</div><div class="row l-stat" style="gap:8px"><div class="l-bar${p > 85 ? ' red' : ''}"><i style="width:${p}%"></i></div><b class="num">${p}%</b></div><div class="tiny muted">이 사이트 저장 공간 약 5MB 중 ${a}MB 사용 · 리그모드 ${m}MB</div></div>
       <div class="panel"><h3>처음부터 다시</h3><div class="tiny muted" style="margin-bottom:8px">지금 리그를 지우고 새로 시작한다. 보관함 선수는 기록과 함께 보관함에 남는다.</div><button class="btn block" data-act="m-reset">🔄 리그모드 초기화</button></div>`;
   }
   function vOut(lg) {
     const O = lg.G.out, pr = powRank(lg); return `<div class="l-wrap">${topBar(lg)}<div class="panel"><div class="l-trophy">📢</div><h2 style="text-align:center">${esc(lg.club.name)} 감독에서 물러났다</h2><div class="small" style="text-align:center">사유: ${esc(O.why)} · ${L.mdTxt(O.d)}</div></div>
-      <div class="panel"><h3>감독 제안 ${O.L.length}건</h3>${O.L.map(id => { const s = M.leagueStandings(lg).find(x => x.id === id); return `<div class="l-hrow row" style="gap:8px;align-items:center"><span style="flex:1"><b>${esc(tn(lg, id))}</b><div class="tiny muted">${lg.cur.stand[id].w + lg.cur.stand[id].l ? `지금 ${s.rank}위 ${s.w}승 ${s.l}패 · ` : ''}전력 ${pr.indexOf(id) + 1}위</div></span><button class="btn small go" data-act="m-join" data-v="${id}">맡는다</button></div>`; }).join('') || '<div class="small muted">불러 주는 구단이 없다.</div>'}<div class="tiny muted" style="margin-top:6px">보관함에서 넣은 선수는 새 구단으로 함께 간다.</div></div>
+      <div class="panel"><h3>감독 제안 ${O.L.length}건</h3>${O.L.map(id => { const s = M.leagueStandings(lg).find(x => x.id === id); return `<div class="l-hrow row" style="gap:8px;align-items:center"><span style="flex:1"><b>${tb(lg, id)}</b><div class="tiny muted">${lg.cur.stand[id].w + lg.cur.stand[id].l ? `지금 ${s.rank}위 ${s.w}승 ${s.l}패 · ` : ''}전력 ${pr.indexOf(id) + 1}위</div></span><button class="btn small go" data-act="m-join" data-v="${id}">맡는다</button></div>`; }).join('') || '<div class="small muted">불러 주는 구단이 없다.</div>'}<div class="tiny muted" style="margin-top:6px">보관함에서 넣은 선수는 새 구단으로 함께 간다.</div></div>
       <button class="btn block" data-act="m-finish">감독 생활을 마친다</button></div>`;
   }
   function vEnd(lg) {
     const L0 = lg.mgr ? lg.mgr.log : [], W = L0.reduce((a, x) => a + x.w, 0), Ls = L0.reduce((a, x) => a + x.l, 0); return `<div class="l-wrap">${topBar(lg)}<div class="panel" style="text-align:center"><div class="l-trophy">🧢</div><h2>${esc(lg.G.name)} 감독, 유니폼을 벗다</h2><div class="small">${lg.G.y0}년부터 ${lg.year}년까지 ${L0.length}시즌 · 통산 ${W}승 ${Ls}패 · 우승 ${L0.filter(x => x.champ).length}회</div><div class="small muted">${lg.G.path.map(([t, y]) => `${y} ${esc(tn(lg, t))}`).join(' → ')}</div></div>${vRec(lg)}<button class="btn go block" data-act="m-reset">새 감독으로 시작하기</button></div>`;
+  }
+  function pvClub() {   // 구단을 고르기 전에 그 구단 선수들을 미리 본다 (시작하면 이 명단 그대로)
+    try {
+      if (!V.pv) { const seed = (Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0 || 1, r = L.kboRost(seed), y = CFG.start; for (const t of r.teams) for (const id of t.roster) if (r.players[id].age == null) r.players[id].age = T.aiAge0(id, r.players[id], y); V.pv = { seed, lg: { my: '__', year: y, teams: r.teams, players: r.players, cards: {}, lineups: {}, hist: [] } }; }
+      const lg = V.pv.lg, t = team(lg, V.club); lg.lineups[t.id] = lg.lineups[t.id] || M.autoLineup(t.roster.map(id => lg.players[id])); const T0 = L.luPro({ me: {} }, lg, t.id), P = t.roster.map(id => lg.players[id]).filter(Boolean), ln = f => P.filter(f).sort((a, b) => ov(b) - ov(a)).map(p => `<span class="l-chip">${p.star ? '★' : ''}${esc(p.name)} <span class="muted">${esc(pko(p.pos))} ${L.kAge(p.age)}세 · ${ov(p)}</span></span>`).join(' ');
+      return `<div class="panel lu-panel"><h3>${esc(t.name)} 예상 라인업</h3>${L.luField(T0).replace(/data-act="l-pl" data-v="[^"]*"/g, 'data-noop="1"')}<details style="margin-top:8px"><summary class="small">선수단 ${P.length}명 보기</summary><h4>타자</h4><div class="small">${ln(p => !isP(p))}</div><h4>투수</h4><div class="small">${ln(isP)}</div></details></div>`;
+    } catch (e) { console.error('구단 미리 보기', e); return ''; }
   }
   function viewCreate() {
     const D = GAME_DATA.teams; if (!V.club) V.club = D[0].id; const sv = V.name || '';
     return `<div class="l-wrap"><div class="l-top"><button class="l-back" data-act="home">‹ 골글</button><b class="l-brand">리그모드</b></div>${I().msgBox()}
       <div class="panel"><h2 style="margin-top:0">KBO 감독이 되어 보자</h2><div class="small">구단 하나를 맡아 라인업을 짜고, 승부처에서 작전을 지시한다. 경기는 점수만 빠르게 지나가다가 승부처에서 멈춘다. 선수 계약과 영입은 구단이 하고, 감독은 구단에 요청한다. 내 보관함 선수도 겨울마다 넣을 수 있다.</div></div>
       <div class="panel"><h3>감독 이름</h3><input id="m-name" class="inp" maxlength="8" placeholder="이름 (2~8자)" value="${esc(sv)}" style="width:100%"></div>
-      <div class="panel"><h3>맡을 구단</h3><div class="m-clubs">${D.map(t => `<button class="btn ${V.club === t.id ? 'on' : ''}" data-act="m-cl" data-v="${t.id}" style="--team:${esc(t.color)}">${esc(t.name)}</button>`).join('')}</div></div><button class="btn go block" data-act="m-create" style="margin-top:12px">감독 시작 ▶</button></div>`;
+      <div class="panel"><h3>맡을 구단</h3><div class="m-clubs">${D.map(t => `<button class="btn ${V.club === t.id ? 'on' : ''}" data-act="m-cl" data-v="${t.id}" style="--team:${esc(t.color)}">${esc(t.name)}</button>`).join('')}</div></div>${pvClub()}<button class="btn go block" data-act="m-create" style="margin-top:12px">감독 시작 ▶</button></div>`;
   }
   // 진행 중: 점수만 빠르게
   function runBody(lg) {
@@ -620,9 +763,9 @@ const Mgr = (() => {
   const ldTxt = lg => R && R.g ? `${L.dTxt(R.d)} · 경기 진행 중` : L.dTxt(lg.G.w.date);
   function vRun(lg) { return `<div class="l-wrap">${topBar(lg)}<div class="l-prog"><button class="btn l-play" data-act="m-stop">⏸ 멈추기</button><button class="btn" data-act="m-spd">${SPD[lg.G.set.spd][0]}</button></div><div class="panel m-load"><div class="l-ball">⚾</div><b>진행 중…</b><div class="l-load-d" id="m-ld">${ldTxt(lg)}</div><div class="l-load-bar"><i></i></div></div><div id="m-run">${runBody(lg)}</div></div>`; }
   function view() {
-    const lg = load(); if (!lg) return viewCreate(); const G = lg.G; if (R && R.on && !R.pause) return fixTxt(vRun(lg)); if (G.out) return fixTxt(vOut(lg)); if (G.end) return fixTxt(vEnd(lg)); X.mode = 'lg';
+    const lg = load(); if (!lg) return viewCreate(); const G = lg.G; if (R && R.on && !R.pause && !R.ov) return fixTxt(vRun(lg)); X.mode = 'lg'; if (V.page === 'cv') return `<div class="l-wrap">${fixTxt(vCv(lg))}</div>${G.out || G.end ? '' : tabBar(lg)}`; if (G.out) return fixTxt(vOut(lg)); if (G.end) return fixTxt(vEnd(lg)); X.mode = 'lg';
     if (V.page === 'cm') return fixTxt(`<div class="l-wrap">${Fans.view(G.w).replace(/data-act="l-/g, 'data-act="m-l-')}</div>${tabBar(lg)}`);
-    const b = V.page === 'art' ? vArt(lg) : V.page === 'hall' ? vHall(lg) : V.page === 'recs' ? vRecs(lg) : V.tab === 'lu' ? I().lgLineupTab(lg) : V.tab === 'kbo' ? vKbo(lg) : V.tab === 'team' ? vTeam(lg) : V.tab === 'office' ? vOffice(lg) : V.tab === 'club' ? vClub(lg) : V.tab === 'rec' ? vRec(lg) : V.tab === 'set' ? vSet(lg) : vHome(lg);
+    const b = V.page === 'art' ? vArt(lg) : V.page === 'hall' ? vHall(lg) : V.page === 'recs' ? vRecs(lg) : V.tab === 'lu' ? luTop(lg) + I().lgLineupTab(lg) : V.tab === 'kbo' ? vKbo(lg) : V.tab === 'team' ? vTeam(lg) : V.tab === 'office' ? vOffice(lg) : V.tab === 'club' ? vClub(lg) : V.tab === 'rec' ? vRec(lg) : V.tab === 'set' ? vSet(lg) : vHome(lg);
     return `<div class="l-wrap">${topBar(lg)}${progBar(lg)}${I().msgBox()}${fixTxt(b)}</div>${tabBar(lg)}`;
   }
   // ---------- 선수 상세 (인생모드와 같은 화면: 능력치 · 시즌별 성적 · 계약 · 수상) ----------
@@ -642,28 +785,37 @@ const Mgr = (() => {
   function click(act, v, el, e) {
     const A = GG(), re = top => { A.render(); if (top) window.scrollTo(0, 0); }, lg = load();
     if (act === 'm-cl') { V.name = val('m-name'); V.club = v; return re(); }
-    if (act === 'm-create') { const n = val('m-name').trim(); if (n.length < 2) { X.msg = '감독 이름을 두 글자 이상 적어 주세요'; V.name = n; return re(true); } dropOld(); const g = create(V.club, n); X.mode = 'lg'; ModesUI._st.lg = g; V.tab = 'home'; V.page = null; V.sum = null; save(); return re(true); }
+    if (act === 'm-create') { const n = val('m-name').trim(); if (n.length < 2) { X.msg = '감독 이름을 두 글자 이상 적어 주세요'; V.name = n; return re(true); } dropOld(); const g = create(V.club, n, V.pv && V.pv.seed); V.pv = null; X.mode = 'lg'; ModesUI._st.lg = g; V.tab = 'home'; V.page = null; save(); return re(true); }
     if (!lg) return; const G = lg.G, done = top => { save(); re(top); };
     switch (act) {
       case 'm-run': start(); break;
-      case 'm-stop': if (R) { if (R.g) R.pause = 1; else R.halt = 1; } break;
+      case 'm-live': start(null, { one: G.mode === 'auto' || (G.mode === 'date' && !(G.tgt > G.w.date)) }); break;
+      case 'm-skip': start(null, { one: 1, skip: 1 }); break;
+      case 'm-stop': if (R) { if (R.g) { clearTimeout(R.timer); R.timer = null; R.pause = 1; R.on = 0; V.tab = 'home'; V.page = null; save(true); re(true); } else R.halt = 1; } break;
+      case 'm-cv': A.$modal.innerHTML = ''; V.page = 'cv'; V.cid = v; V.cv = null; V.clr = '1'; re(true); break;
+      case 'm-cvt': V.cv = v; re(true); break;
+      case 'm-clr': V.clr = v; re(); break;
+      case 'm-mf': V.mf = v; re(); break;
+      case 'm-ps': V.tab = 'kbo'; V.seg = 'ps'; V.page = null; re(true); break;
+      case 'm-rank': V.tab = 'kbo'; V.seg = 'lg'; V.page = null; re(true); break;
+      case 'm-unread': V.un = !V.un; re(); break;
       case 'm-spd': { const K = Object.keys(SPD); G.set.spd = K[(K.indexOf(G.set.spd) + 1) % K.length]; el.textContent = SPD[G.set.spd][0]; break; }
       case 'm-modes': modeSheet(); break;
       case 'm-close': if (el.classList.contains('overlay') && e.target.closest('.sheet')) break; A.$modal.innerHTML = ''; break;
-      case 'm-mode': { if (v === 'date') { const d = val('m-tdate'); if (!(d > G.w.date)) break; G.tgt = d; } G.mode = v; A.$modal.innerHTML = ''; done(); break; }
+      case 'm-mode': { if (v === 'date') { const d = val('m-tdate'); if (!(d > G.w.date)) break; G.tgt = d; } G.mode = v; A.$modal.innerHTML = ''; done(); if (!needs(lg).length && !(v === 'auto' && pendG(lg)) && !(R && R.g)) start(); break; }
       case 'm-tab': V.tab = v; V.page = null; V.more = 0; X.lsub = null; re(true); break;
       case 'm-page': V.page = v || null; re(true); break;
       case 'm-cal': V.tab = 'kbo'; V.seg = 'cal'; V.page = null; re(true); break;
       case 'm-seg': V[el.dataset.k] = v; re(); break;
       case 'm-hall': hallClick(lg, v); break;
       case 'm-need': { const m = needs(lg).sort((a, b) => a.id - b.id)[0]; if (m) { V.page = 'art'; V.art = m.id; m.read = true; } re(true); break; }
-      case 'm-art': { const m = G.w.mail.find(x => x.id === +v); if (m) { m.read = true; V.page = 'art'; V.art = m.id; save(true); } re(true); break; }
+      case 'm-art': { const m = G.w.mail.find(x => x.id === +v); if (m) { hallStop(); m.read = true; V.page = 'art'; V.art = m.id; save(true); } re(true); break; }
       case 'm-ans': answer(lg, el.dataset.id, v); done(true); break;
       case 'm-readall': for (const m of G.w.mail) if (!m.need || m.done) m.read = true; done(); break;
       case 'm-more': V.more = 1; re(); break;
-      case 'm-sumx': V.sum = null; re(); break;
+
       case 'm-recs': V.page = 'recs'; re(true); break;
-      case 'm-opt': G.set[el.dataset.k] = v; done(); break;
+      case 'm-opt': { G.set[el.dataset.k] = v; const m = el.dataset.k === 'lu' && v === 'auto' ? luNeed(lg) : null; if (m) answer(lg, m.id, 'auto'); done(); break; }
       case 'm-fa': faAsk(lg, v); done(); break;
       case 'm-req': {
         const put = (k, o) => { const y = reqWhy(lg, k); if (y) X.msg = y; else { request(lg, k, o); X.msg = '구단에 요청했다. 며칠 뒤 답이 온다.'; } }, p = v === 'pos' ? val('m-pos') : v === 'sell' ? val('m-sell') : v === 'fo' ? val('m-fo') : val('m-dr'); if (!p) break;
@@ -672,12 +824,13 @@ const Mgr = (() => {
       case 'm-honor': honor(lg, v, el.dataset.k); done(true); break;
       case 'm-join': move(lg, v); V.tab = 'home'; V.page = null; done(true); break;
       case 'm-finish': if (A.armed('m-fin', el, '한 번 더 누르면 감독 생활을 마친다')) { finish(lg); done(true); } break;
-      case 'm-reset': if (A.armed('m-reset', el, '한 번 더 누르면 지운다')) { const vv = I().vault(); M.resetLives(lg, vv); if (!G.end) I().keepMgr(lg, vv); I().saveVault(vv); X.mode = 'lg'; ModesUI._st.lg = null; A.store.del('gg_mgr'); if (R) clearTimeout(R.timer); R = null; V.tab = 'home'; V.page = null; V.sum = null; X.msg = ''; re(true); } break;
-      default: if (/^m-l-/.test(act)) { const a = act.slice(2); if (a === 'l-pg-x') { V.page = null; return re(true); } if (a === 'l-pl') { sheet(v); break; } if (a === 'l-pl-x') { if (e.target === el || el.tagName === 'BUTTON') L.psBack(); break; } if (a === 'l-cm') V.page = 'cm'; const y = Fans.click(G.w, a, v); re(y === true); if (typeof y === 'number') window.scrollTo(0, y); }
+      case 'm-reset': if (A.armed('m-reset', el, '한 번 더 누르면 지운다')) { const vv = I().vault(); M.resetLives(lg, vv); if (!G.end) I().keepMgr(lg, vv); I().saveVault(vv); X.mode = 'lg'; ModesUI._st.lg = null; A.store.del('gg_mgr'); if (R) clearTimeout(R.timer); R = null; V.tab = 'home'; V.page = null; X.msg = ''; re(true); } break;
+      default: if (/^m-l-/.test(act)) { const a = act.slice(2); if (a === 'l-pg-x') { V.page = null; return re(true); } if (a === 'l-pl') { if (!sheet(v) && isCard(v)) I().cardSheet(v); break; } if (a === 'l-pl-x') { if (e.target === el || el.tagName === 'BUTTON') L.psBack(); break; } if (a === 'l-cm') V.page = 'cm'; const y = Fans.click(G.w, a, v); re(y === true); if (typeof y === 'number') window.scrollTo(0, y); }
     }
   }
   document.addEventListener('click', e => { const el = e.target.closest('[data-act]'); if (!el || !/^m-/.test(el.dataset.act)) return; click(el.dataset.act, el.dataset.v, el, e); });
-  window.addEventListener('pagehide', () => { if (!R || !R.g) { if (R) save(true); } });
+  window.addEventListener('pagehide', () => { if (R) save(true); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && R && R.g) save(true); });
   setTimeout(() => { try { dropOld(); } catch (e) { console.error(e); } }, 0);
   return { view, save, sheet, after, link, _t: { load, create, start, advance, tick, answer, needs, move, fire, roll, draft, request, tradeFind, tradeDo, foFind, foDo, retAsk, honor, legacy, openFa, faAsk, take, toWorld, fromWorld, weekly, moods, powRank, setGoal, beginGame, half, endGame, decide, story, dropOld, finish, V, CFG, R: () => R, setR: r => { R = r; } } };
 })();

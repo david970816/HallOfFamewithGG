@@ -1189,6 +1189,9 @@ button.x-on-gc { cursor: pointer; }
 .l-alloc { margin: 4px 0; }
 .l-hrow { padding: 6px 0; border-bottom: 1px solid var(--line); }
 .l-hrow:last-child { border-bottom: 0; }
+.l-needrow { display: flex; align-items: center; gap: 8px; width: 100%; background: none; border: 0; border-bottom: 1px solid var(--line); font: inherit; font-size: 14px; color: inherit; text-align: left; padding: 9px 0; cursor: pointer; }
+.l-needrow b { flex: 1; min-width: 0; }
+.l-needrow .l-chip { flex: none; }
 .inp { border: 0; border-radius: 9px; padding: 7px 9px; background: var(--paper2); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--line); font: inherit; }
 .l-av { width: 64px; height: 64px; image-rendering: pixelated; }
 
