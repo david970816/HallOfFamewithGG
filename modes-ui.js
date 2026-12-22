@@ -645,7 +645,18 @@ const ModesUI = (function () {
       ${tabs('tab', [['prog', '리그'], ['lineup', '라인업'], ['league', '기록실'], ['cards', '내 선수'], ['hist', '명예의 전당']])}
       ${X.tab === 'prog' ? slProg(lg) : X.tab === 'lineup' ? lgLineupTab(lg) : X.tab === 'league' ? slRecTab() : X.tab === 'cards' ? lgCards(lg) : olHofHTML(lg)}`;
   }
+  // 팀 기록표 (2026-12-23 사용자 요청): 리그모드 · 인생모드 KBO 메뉴. 머리글을 누르면 그 기록 순으로
+  function teamTable(lg, me) {
+    const f3 = x => x.toFixed(3).replace(/^0/, ''), C = [['rank', '순위', x => x, 1], ['pct', '승률', f3], ['gb', '경기차', x => x ? x.toFixed(1) : '-', 1], ['avg', '타율', f3], ['ops', 'OPS', f3], ['era', '평균자책', x => x.toFixed(2), 1], ['R', '득점'], ['RA', '실점', null, 1], ['H', '안타'], ['HR', '홈런'], ['RBI', '타점'], ['SB', '도루'], ['BB', '사사구'], ['K', '삼진', null, 1]];
+    const L = M.teamStats(lg), c = C.find(x => x[0] === G().App.recTm) || C[0], none = !L.some(x => x.g); L.sort((a, b) => (c[3] ? a[c[0]] - b[c[0]] : b[c[0]] - a[c[0]]) || a.rank - b.rank);
+    return `<div class="panel"><h3>${lg.year} 팀 기록</h3><div class="tbl-scroll"><table class="lg rec click x-tms"><tr><th>구단</th>${C.map(x => `<th class="${x === c ? 'sort' : ''}" data-act="tmsort" data-v="${x[0]}">${x[1]}</th>`).join('')}</tr>${L.map(t => `<tr class="${t.id === me ? 'me' : ''}" data-act="lgteam" data-v="${t.id}"><td>${esc(t.name)}</td>${C.map(x => `<td class="${x === c ? 'sort' : ''}">${none && x[0] !== 'rank' ? '-' : x[2] ? x[2](t[x[0]]) : t[x[0]]}</td>`).join('')}</tr>`).join('')}</table></div>
+      <div class="tiny muted" style="margin-top:4px">머리글을 누르면 그 기록으로 정렬 · 구단을 누르면 구단 정보 · 옆으로 밀면 더 보인다</div></div>`;
+  }
   function lgLeagueTab(lg) {
+    if (lg.G) { const tm = X.lgv === 'tm', sg = `<div class="seg l-lseg">${[['st', '팀 순위'], ['tm', '팀 기록']].map(([k, t]) => `<button class="${(tm ? 'tm' : 'st') === k ? 'on' : ''}" data-act="x-lgv" data-v="${k}">${t}</button>`).join('')}</div>`; return sg + (tm ? teamTable(lg, lg.G.out ? null : lg.my) : lgLeagueTab0(lg)); }
+    return lgLeagueTab0(lg);
+  }
+  function lgLeagueTab0(lg) {
     const sum = M.leagueSummary(lg, false);
     if (lg.cur.awards) sum.awards = lg.cur.awards;
     const pl = lg.cur.phase === 'done' ? postLines(lg.cur.post, id => lgTeamName(lg, id)) : '';
@@ -3067,8 +3078,8 @@ const ModesUI = (function () {
       }).join('');
       return `${stat}${regBar(lg)}<div class="panel"><div class="tiny muted" style="margin-bottom:6px">${zh == null ? '3연전' : zh ? '🏠 홈 3연전' : '🚌 원정 3연전'} 진행 중 — 끝나면 점수가 바뀐다</div>${oppCard(c, Z.snap.ovr, Z.pts, Z.bot, '<button class="btn small ghost" data-act="x-on-opp" style="margin-right:8px">라인업</button>')}
         <div class="x-on-games">${cells}</div>
-        <button class="btn go block x-watch-btn" data-act="x-watch-start" ${dis}>📺 ${Z.gi + 1}차전 관전 <span class="tiny">${whereOf(Z.gi)}</span></button>
-        <div class="tiny muted" style="margin-top:6px">랭킹전은 세 경기 모두 관전으로 치른다</div>${errs.length ? fixBox(errs) : ''}</div>`;
+        ${rkBar(lg, dis, Z.gi + 1, whereOf(Z.gi))}
+        <div class="tiny muted" style="margin-top:6px">점수가 지나가다가 승부처에서 멈추면 작전을 지시한다. 멈추는 횟수와 속도는 ▾에서 바꾼다</div>${errs.length ? fixBox(errs) : ''}</div>`;
     }
     const e = O.last, egs = e ? onGs(lg, e) : [], tag = e ? serTag(e, egs) : null;
     const res = e ? `<div class="panel reveal x-on-res ${tag.c}"><div class="row" style="justify-content:space-between;align-items:center"><span class="tiny muted">시리즈 결과 · ${serWhere(e, egs)}</span><b class="x-ser-tag ${tag.c}">${tag.t}</b></div>
@@ -3372,7 +3383,7 @@ const ModesUI = (function () {
     if (v === 'x-vault') return viewVault();
     if (v === 'x-league' && window.Mgr) { X.mode = 'lg'; return Mgr.view(); }   // 2026-12-22: 감독 리그모드 (mgr.js)
     if (v === 'x-onleague' && !OL_ON || v === 'x-league' || v === 'x-hub') v = G().App.view = 'x-online';   // 2026-12-19: 리그모드·감독모드 첫 화면 없앰 (저장은 지우지 않는다) · 온라인 리그전도 닫혀 있음
-    if (v === 'x-online') { X.mode = 'on'; return needLogin() ? loginView('온라인 랭킹전') : viewOnline(); }
+    if (v === 'x-online') { X.mode = 'on'; if (RK && RK.on && RK.lg === league() && !needLogin()) return rkView(); return needLogin() ? loginView('온라인 랭킹전') : viewOnline(); }
     if (v === 'x-onleague') { X.mode = 'ol'; return needLogin() ? loginView('온라인 리그전') : viewLeague(); }
     if (v === 'x-loading') return viewLoadingX();
     if (v === 'x-watch') return viewWatch();
@@ -3406,7 +3417,14 @@ const ModesUI = (function () {
     const v = el.dataset.v, App = G().App;
     switch (act) {
       case 'x-go': if (X.watch) watchEnd(); go(v || 'x-online'); break;
-      case 'x-watch-start': watchStart(); break;
+      case 'x-watch-start': if (X.mode === 'on') rkStart(); else watchStart(); break;
+      case 'x-lgv': X.lgv = v; G().render(); break;
+      case 'x-rk-go': rkStart(); break;
+      case 'x-rk-skip': rkStart({ skip: 1 }); break;
+      case 'x-rk-modes': rkModes(); break;
+      case 'x-rk-set': rkSet(league('on'))[el.dataset.k] = v; saveLeague(); rkModes(); G().render(); break;
+      case 'x-rk-stop': if (RK) { clearTimeout(RK.t); RK.t = null; RK.on = 0; if (!RK.g) { rkStop(); break; } rkFlush(); G().render(); window.scrollTo(0, 0); } break;
+      case 'x-rk-spd': { const st = rkSet(league('on')), K = Object.keys(Mgr.eng.SPD); st.spd = K[(K.indexOf(st.spd) + 1) % K.length]; el.textContent = Mgr.eng.SPD[st.spd][0]; break; }
       case 'x-w-speed': X.watch.speed = v; X.watch.paused = false; G().render(); break;
       case 'x-w-pause': X.watch.paused = !X.watch.paused; X.watch.alertTxt = ''; G().render(); break;
       case 'x-w-resume': if (cardBack(X.watch)) break; closeSheet(); X.watch.paused = false; G().render(); break;
@@ -3611,8 +3629,78 @@ const ModesUI = (function () {
   const gfx = { PF, drawBroadcast, drawPitch, drawPlay, buildPlay, buildStealPlay, playerPal, gfxLost, gfxReset, CAPTION, capOf, lerp };
   // ---------- 감독 리그모드 (mgr.js): 하이라이트 한 장면만 여는 경기 화면 ----------
   //   평소에는 mgr.js가 점수만 빠르게 돌리고, 승부처(d)에서만 이 화면이 열린다. 타석이 끝나면 back()으로 돌아간다
+  // ---------- 랭킹전 진행 (2026-12-23 사용자 요청): 리그모드와 같은 방식 — 점수가 지나가다가 승부처에서 멈추고, 같은 작전 카드와 버튼을 쓴다 ----------
+  //   RK = 지금 하는 경기 (Mgr.eng의 decide·half가 읽는 값: g n m key imp off hot). 지시는 lg.on.J에 적어 두어 나갔다 와도, 새로고침해도 그 자리부터 이어진다
+  let RK = null; const RK_MODE = { one: ['한 경기씩', '경기가 끝날 때마다 멈춘다'], ser: ['시리즈 진행', '3연전이 끝날 때까지 이어서 치른다'] };
+  const rkSet = lg => lg.on.set || (lg.on.set = { hl: 'norm', spd: 'norm', mode: 'one' });
+  const rkId = lg => `O${lg.season}-${lg.cur.day + 1}`, rkOk = lg => !!(RK && RK.g && RK.lg === lg && lg.on.ser && RK.g.id === rkId(lg)), rkHeld = lg => rkOk(lg) || !!(lg.on.J && lg.on.J.id === rkId(lg) && lg.on.J.n > 0);
+  const rkSync = () => { const J = RK && RK.g && RK.g.J; if (J) Object.assign(J, { hn: RK.n, hm: RK.m, rk: RK.key, off: RK.off ? 1 : 0 }); };
+  let rkT = null; const rkSave = () => { if (!rkT) rkT = setTimeout(() => { rkT = null; rkFlush(); }, 300); };
+  function rkFlush() { const lg = league('on'); if (!RK || !lg || RK.lg !== lg) return; rkSync(); G().store.set(MODE.on.key, lg); }
+  function rkBegin(lg) {
+    const O = lg.on, cp = o => JSON.parse(JSON.stringify(o)), open = J => {   // 이어 할 때는 처음 그 라인업으로 만들어야 같은 경기가 된다
+      if (J.rot != null) (lg.cur.rot || (lg.cur.rot = {}))[lg.my] = J.rot;   // 경기를 만들면 선발 순서가 한 칸 넘어간다 → 처음 그 순서로
+      const a = lg.regLu, b = lg.lineup; if (J.lu) { if (a) lg.regLu = cp(J.lu); else lg.lineup = cp(J.lu); }
+      try { return M.onGameObj(lg); } finally { lg.regLu = a; lg.lineup = b; if (!a) delete lg.regLu; } };
+    const J0 = O.J && O.J.id === rkId(lg) ? O.J : null; let J = J0 && J0.n > 0 ? J0 : null, g = null, pp = null;
+    if (J) { try { g = open(J); g.v.ctl.auto = true; const set = Mgr.eng.jWrap(g, J, rkSave); pp = Mgr.eng.jBack(lg, g, J); set(pp); } catch (e) { console.warn('랭킹전 이어 하기', e); J = g = pp = null; } }
+    if (!g) { M.fillEmpty(lg); J = O.J = { id: rkId(lg), n: 0, ev: [], rot: J0 && J0.rot != null ? J0.rot : (lg.cur.rot && lg.cur.rot[lg.my]) || 0, lu: cp(lg.regLu || lg.lineup) }; g = open(J); if (!g) { O.J = null; return false; } g.v.ctl.auto = true; Mgr.eng.jWrap(g, J, rkSave); }
+    Object.assign(RK, { g, key: J.rk == null ? -1 : J.rk, n: J.hn || 0, m: J.hm || 0, imp: 1, off: !!J.off, pp, hot: J.hot ? 1 : 0, dn: J.hot && J.hot.d, w: null }); return true;
+  }
+  function rkStart(o) {
+    const lg = league('on'); if (!lg || !lg.on || !lg.on.ser) { X.msg = '진행 중인 시리즈가 없다'; G().render(); return; } o = o || {}; if (RK && (RK.lg !== lg || (RK.g && !rkOk(lg)))) { clearTimeout(RK.t); RK = null; }   // 시즌이 바뀌었거나 다른 시리즈면 새로 if (RK && RK.on) return;
+    const er = lineupErrs(lg); if (er.length && !rkHeld(lg)) { X.msg = er[0]; G().render(); return; }
+    if (!RK || !RK.g) { RK = { lg, L: [] }; if (!rkBegin(lg)) { RK = null; X.msg = '진행 중인 시리즈가 없다'; G().render(); return; } }
+    RK.ser = !o.skip && rkSet(lg).mode === 'ser';
+    if (o.skip) { const w = RK.w; RK.w = null; if (w) mgFin(w); rkEnd(); rkStop(); return; }
+    RK.on = 1; if (RK.w) { const w = RK.w; RK.w = null; mgResume(w); return; }
+    X.tab = 'bat'; G().App.view = 'x-online'; G().render(); window.scrollTo(0, 0); rkGo(80);
+  }
+  const rkGo = ms => { if (RK && !RK.t) RK.t = setTimeout(rkTick, ms || 10); };
+  function rkTick() {
+    if (!RK) return; RK.t = null; if (!RK.on) return; const lg = RK.lg; if (lg !== league('on') || G().App.view !== 'x-online') { RK.on = 0; rkFlush(); return; }
+    try {
+      if (!RK.g && !rkBegin(lg)) { rkStop(); return; }
+      if (RK.hot) { rkHot(); return; }
+      const st = rkSet(lg), ms = Mgr.eng.SPD[st.spd][1], r = Mgr.eng.half(lg, RK, st.hl);
+      if (r === 'hot') { RK.hot = 1; RK.g.J.hot = { d: RK.dn, at: RK.g.v.log.length }; rkPaint(); RK.t = setTimeout(rkTick, 350); return; }
+      if (r === 'done') { rkPaint(); RK.t = setTimeout(() => { if (!RK) return; RK.t = null; rkEnd(); if (RK.ser && lg.on.ser && RK.on) { rkPaint(); rkGo(ms); } else rkStop(); }, ms * 4); return; }
+      rkPaint(); RK.t = setTimeout(rkTick, ms);
+    } catch (e) { console.error('랭킹전 진행', e); X.msg = '진행하다 문제가 생겨 멈췄다: ' + e.message; lg.on.J = null; RK = null; saveOnly(lg); G().render(); }
+  }
+  const saveOnly = lg => { X.mode = 'on'; saveLeague(); };
+  function rkHot() {
+    const lg = RK.lg, g = RK.g, J = g.J, pp = RK.pp, hl = () => rkSet(lg).hl; RK.hot = 0; RK.pp = null; X.mode = 'on';
+    mgOpen({ g, lg, d: RK.dn,
+      next() { const k = g.v.log.length; RK.key = k; const d = Mgr.eng.decide(lg, g.v, RK, hl()); J.hot = d ? { d, at: k } : null; rkSave(); return d; },
+      off() { RK.off = true; },
+      hold(w) { RK.w = w; RK.on = 0; G().App.view = 'x-online'; X.mode = 'on'; X.tab = 'bat'; rkFlush(); G().render(); window.scrollTo(0, 0); },
+      back() { J.hot = null; G().App.view = 'x-online'; X.mode = 'on'; X.tab = 'bat'; if (g.v.done) { rkEnd(); if (!(RK.ser && lg.on.ser)) { rkStop(); return; } } G().render(); window.scrollTo(0, 0); rkGo(); } });
+    if (pp) mgPitchAt(pp); rkSave();
+  }
+  function rkEnd() {   // 경기 하나 끝: 기록은 onGameObj의 finish가 남긴다
+    const lg = RK.lg, g = RK.g, v = g.v, my = v.mine; g.finish(); lg.on.J = null; RK.g = null; RK.w = null; RK.hot = 0;
+    RK.L.unshift({ id: g.id, t: g.title, s: [v.score[my], v.score[1 - my]], o: lgTeamName(lg, v.sides[1 - my].tid) }); const b = lg.cur.myBox[g.id]; if (b && b.opp) RK.L[0].o = b.opp.name; saveOnly(lg);
+  }
+  function rkStop() {
+    const L = RK ? RK.L : [], lg = RK && RK.lg; if (RK) clearTimeout(RK.t); RK = null; G().App.view = 'x-online'; X.mode = 'on'; X.tab = 'bat'; G().render(); window.scrollTo(0, 0); const x = L[0]; if (!x) return;
+    const r = x.s[0] > x.s[1] ? 'W' : x.s[0] < x.s[1] ? 'L' : 'T';
+    G().$modal.innerHTML = `<div class="overlay" data-act="x-close"><div class="sheet l-sheet l-respop"><div class="tiny muted">${esc(x.t)}</div><h3>경기 결과 — ${{ W: '승리', L: '패배', T: '무승부' }[r]}</h3><div class="l-rpsc"><span>${esc(lg.club.name)}</span><b class="num ${r === 'W' ? 'w' : ''}">${x.s[0]}</b><i>:</i><b class="num ${r === 'L' ? 'w' : ''}">${x.s[1]}</b><span>${esc(x.o)}</span></div><div class="row" style="gap:6px;margin-top:12px"><button class="btn" style="flex:1" data-act="x-on-box" data-v="${esc(x.id)}">박스스코어</button><button class="btn go" style="flex:1" data-act="x-close-btn">확인</button></div></div></div>`;
+  }
+  const rkBody = () => { const g = RK.g, lg = RK.lg; return `${g ? `<div class="panel m-run">${Mgr.eng.scoreBox(g.v, t => esc(g.v.sides[t].tid === lg.my ? lg.club.name : lg.on.ser ? lg.on.ser.snap.club.name : ''), esc(g.title))}</div>` : ''}${RK.L.length ? `<div class="panel">${RK.L.map(x => `<div class="row small" style="padding:4px 0"><span class="l-badge ${x.s[0] > x.s[1] ? 'W' : x.s[0] < x.s[1] ? 'L' : 'T'}">${x.s[0] > x.s[1] ? '승' : x.s[0] < x.s[1] ? '패' : '무'}</span>&nbsp;<b class="num">${x.s[0]} : ${x.s[1]}</b>&nbsp;<span>vs ${esc(x.o)}</span></div>`).join('')}</div>` : ''}`; };
+  function rkPaint() { const el = document.getElementById('x-rk'); if (el && RK) el.innerHTML = rkBody(); }
+  const rkView = () => `<div class="l-wrap"><div class="l-prog"><button class="btn l-play" data-act="x-rk-stop">⏸ 멈추기</button><button class="btn" data-act="x-rk-spd">${Mgr.eng.SPD[rkSet(RK.lg).spd][0]}</button></div><div class="panel m-load"><div class="l-ball">⚾</div><b>경기 진행 중…</b><div class="l-load-bar"><i></i></div></div><div id="x-rk">${rkBody()}</div></div>`;
+  function rkBar(lg, dis, gi, where) {
+    const st = rkSet(lg), h = rkHeld(lg); if (h) dis = '';
+    return `<div class="l-prog" style="position:static;padding-bottom:0;background:none"><button class="btn go l-play" data-act="x-rk-go" ${dis}>${h ? '▶ 하던 경기 이어서' : `▶ ${gi}차전 시작 <span class="l-play-m">${where}${st.mode === 'ser' ? ' · 시리즈 진행' : ''}</span>`}</button><button class="btn l-skip" data-act="x-rk-skip" ${dis}>경기 스킵</button><button class="btn l-mode" data-act="x-rk-modes">▾</button></div>`;
+  }
+  function rkModes() {
+    const st = rkSet(league('on')), seg = (k, O) => `<div class="seg" style="margin-top:6px">${Object.entries(O).map(([v, x]) => `<button class="${st[k] === v ? 'on' : ''}" data-act="x-rk-set" data-k="${k}" data-v="${v}">${x[0]}</button>`).join('')}</div>`;
+    G().$modal.innerHTML = `<div class="overlay" data-act="x-close"><div class="sheet l-sheet"><h3>진행 방식</h3>${Object.entries(RK_MODE).map(([k, [n, d]]) => `<button class="l-mrow${st.mode === k ? ' on' : ''}" data-act="x-rk-set" data-k="mode" data-v="${k}"><b>${n}</b><span class="tiny muted">${d}</span></button>`).join('')}<h4>승부처에서 멈추기</h4>${seg('hl', Mgr.eng.HL)}<h4>점수 넘어가는 속도</h4>${seg('spd', Mgr.eng.SPD)}<button class="btn block" data-act="x-close-btn" style="margin-top:12px">닫기</button></div></div>`;
+  }
+  window.addEventListener('pagehide', rkFlush); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') rkFlush(); });
   function mgOpen(o) {   // o: { g, lg, d, next(w) → 이어지는 승부처 | null, back(toBox), off() }
-    const lg = o.lg, g = o.g, tc = tid => tid === lg.my ? lg.club.color : ((lg.teams.find(x => x.id === tid) || {}).color || '#3d4a5c');
+    const lg = o.lg, g = o.g, tc = tid => tid === lg.my ? lg.club.color : tid === M.OPP ? ((lg.on && lg.on.ser && lg.on.ser.snap.club.color) || '#3d4a5c') : ((lg.teams.find(x => x.id === tid) || {}).color || '#3d4a5c');
     { const U = lg.club.uni || UNI_DEF, myHome = g.v.sides[1].tid === lg.my, us = uniSide(U, myHome ? 'home' : 'away'), col = uniCols(us.id, lg.club.color, us.pat, us.acc); X.uniMap = { [lg.club.color + 'H']: col, [lg.club.color + 'A']: col }; palCache.clear(); }
     X.watch = { g, lg, speed: 'normal', paused: true, alerts: false, hl: true, card: null, cardKey: g.v.log.length, inHL: false, quick: false, timer: null, alertTxt: '', colors: [tc(g.v.sides[0].tid), tc(g.v.sides[1].tid)], seen: g.v.log.length, anim: null, raf: null, ctl: null, mg: o };
     mgShow(X.watch, o.d); G().App.view = 'x-watch'; G().render(); window.scrollTo(0, 0);
@@ -3640,6 +3728,7 @@ const ModesUI = (function () {
     if (o.eng && !P.pp.seq.length) { v.ctl.cmds.push({ type: 'tac', v: o.eng }); if (v.apply && (o.eng !== 'steal')) v.apply(); }
     const pc = v.cur[1 - v.half], ars = pc && pc.p ? Life.pjArs(pc.p, wKey(w)) : [], bk = ars.slice(1);
     const q = P.off ? { t: o.t || '', lk: o.lk || '', s2: o.s2 } : k === 'ai' ? { auto: 1, tt: '' } : { pit: o.pit === 'F' ? ars[0] || '' : o.pit === 'B' ? bk[P.pp.seq.length % Math.max(1, bk.length)] || '' : '', crs: o.crs || '', zs: o.zs || '', z2: o.z2, tt: o.tt || '', foc: each ? undefined : 1 };
+    if (w.lg.on && k !== 'ai') { P.picked = 1; w.pk = 1; }   // 랭킹전 직접 플레이 뱃지
     P.stage = 'pitch'; P.ord = k; P.pp.wait = each; P.pp.until = null; P.pp.seq.push(q); if (o.one && !each) P.pp.seq.push({ t: '', lk: '' });
     playStep(w);
   }
@@ -3676,6 +3765,6 @@ const ModesUI = (function () {
     if (exit && w.mg.hold && !w.g.v.done) { mgHold(w); return; }
     const ask = !!(w.card || (w.play && w.play.stage === 'plan')); if (w.play && !(exit && ask)) finishPlay(w); clearTimeout(w.timer); w.timer = null; playOff(w); if (w.raf) { cancelAnimationFrame(w.raf); w.raf = null; } X.watch = null; w.mg.back(toBox, exit, ask); }
 
-  return { mgOpen, mgResume, mgFin, mgPitchAt, _i: { cardSheet: myCareerSheet, league, setLeague, saveLeague, vault, saveVault, lgLineupTab, lgCards, lgLeagueTab, lgHist, calHTML, newsHTML, psHTML, boxSheet, sheet, closeSheet, msgBox, lineupErrs, lgTeamName, lgName, gameLabel, keepMgr, avOf, luRoleMap, legendStat, clubBookHTML, histPanel, lgFake, drawAvatars, MODE, uniSw, UNI_DEF, batLine, pitLine }, extWatch, view, after, retirePanel, restorePanel, boxSheet, gfx, fieldHTML, _x: X, _st: ST, _reload() { ST.lg = undefined; ST.on = undefined; } };
+  return { teamTable, mgOpen, mgResume, mgFin, mgPitchAt, _i: { cardSheet: myCareerSheet, league, setLeague, saveLeague, vault, saveVault, lgLineupTab, lgCards, lgLeagueTab, lgHist, calHTML, newsHTML, psHTML, boxSheet, sheet, closeSheet, msgBox, lineupErrs, lgTeamName, lgName, gameLabel, keepMgr, avOf, luRoleMap, legendStat, clubBookHTML, histPanel, lgFake, drawAvatars, MODE, uniSw, UNI_DEF, batLine, pitLine }, extWatch, view, after, retirePanel, restorePanel, boxSheet, gfx, fieldHTML, _x: X, _st: ST, _reload() { ST.lg = undefined; ST.on = undefined; } };
 })();
 window.ModesUI = ModesUI;

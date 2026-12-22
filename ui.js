@@ -2907,6 +2907,7 @@
       case 'lgcat': App.lgCat = v; render(); break;
       case 'lgteam': App.lgTeam = App.lgTeam === v || !v ? null : v; render(); break;
       case 'lgid': App.lgId = v; App.lgTeam = null; render(); break;
+      case 'tmsort': App.recTm = v; render(); break;
       case 'reckind': App.recKind = v; render(); break;
       case 'recsort': if ((App.recKind || 'bat') === 'bat') App.recBat = v; else App.recPit = v; render(); break;
       case 'rossort-b': App.rosBat = v; render(); break;

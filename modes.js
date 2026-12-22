@@ -704,6 +704,18 @@ const Modes = (function () {
     a.rs += box.sc[0]; a.ra += box.sc[1]; h.rs += box.sc[1]; h.ra += box.sc[0];
     if (box.win === box.a) { a.w++; h.l++; } else if (box.win === box.h) { h.w++; a.l++; } else { a.t++; h.t++; }
   }
+  // 팀 기록 (2026-12-23 사용자 요청): 경기마다 구단별로 더해 둔다 — 선수 기록을 더하면 시즌 중 이적한 선수의 옛 기록이 새 구단으로 따라간다
+  const TMK = ['PA', 'AB', 'H', 'D', 'T', 'HR', 'RBI', 'SB', 'BB', 'K'];
+  function addTeam(cur, box) {
+    const A = cur.tst || (cur.tst = {});
+    for (const tid of [box.a, box.h]) { const x = A[tid] || (A[tid] = { n: 0, outs: 0, ER: 0 }); x.n++; for (const r of box.b[tid] || []) for (const k of TMK) x[k] = (x[k] || 0) + (r[BI[k]] || 0); for (const r of box.p[tid] || []) { x.outs += r[1] || 0; x.ER += (r[10] != null ? r[10] : r[4]) || 0; } }
+  }
+  function teamStats(lg) {   // 순위 순. 시즌 중간에 생긴 저장(앞 경기가 빠짐)은 선수 기록을 더해서 보여 준다
+    const cur = lg.cur, S0 = leagueStandings(lg), A = cur.tst || {}, full = S0.every(s => ((A[s.id] || {}).n || 0) === s.w + s.l + s.t), B = {};
+    if (!full) for (const id in cur.stats) { const s = cur.stats[id], x = B[s.t] || (B[s.t] = { outs: 0, ER: 0 }); for (const k of TMK) x[k] = (x[k] || 0) + (s.b[k] || 0); x.outs += s.p.outs || 0; x.ER += s.p.ER || 0; }
+    return S0.map(s => { const x = (full ? A : B)[s.id] || {}, v = k => x[k] || 0, AB = v('AB'), PA = v('PA');
+      return { id: s.id, name: s.name, rank: s.rank, g: s.w + s.l + s.t, pct: s.pct, gb: s.gb, R: s.rs, RA: s.ra, avg: AB ? v('H') / AB : 0, ops: AB ? (v('H') + v('BB')) / PA + (v('H') + v('D') + v('T') * 2 + v('HR') * 3) / AB : 0, era: x.outs ? x.ER * 27 / x.outs : 0, H: v('H'), HR: v('HR'), RBI: v('RBI'), SB: v('SB'), BB: v('BB'), K: v('K') }; });
+  }
   const pct = s => (s.w + s.l) ? s.w / (s.w + s.l) : 0;
   function standList(stand, teams) {
     const list = teams.map(t => Object.assign({ id: t.id, name: t.name }, stand[t.id]));
@@ -1521,7 +1533,7 @@ const Modes = (function () {
     const cur = lg.cur;
     box.day = d; cur.done[id] = [box.sc[0], box.sc[1]];
     rollInjuries(lg, box, d);
-    addBox(cur.stats, box); addStand(cur.stand, box); markUse(lg, box, d);
+    addBox(cur.stats, box); addStand(cur.stand, box); addTeam(cur, box); markUse(lg, box, d);
     if (a === lg.my || h === lg.my) { cur.myBox[id] = box; cur.myGames.push(id); }
     addNews(lg, box, d, id); if (boxHook) boxHook(lg, box, d, null);
   }
@@ -2614,7 +2626,7 @@ const Modes = (function () {
     ageCards, resetLives, retireCard, retireOwn, retireNum, legendLine, farmMove, inFarm, farmOn, futStandings, futRoster, seasonReport, leagueOffseason, hofInduct, cardLimited: limited, hofTotals, aiSeason, mgrGoal, mgrDone, clubInit, playF, MILE, startAgeOf, primeAgeOf, livesLeft, usesOf, cardUsable,
     playGame, createGame, benchPitchers, setPAHook, handOf, watchDay, watchPost, playPostGame, postNext, postSkipOthers, myHurt, isHurt, isCloser, nextSp, canReorderRot, autoLineup, myAutoLineup, autoBench, BN_N, clearMyLineup, fillEmpty, hasEmpty, bpN, condOf, tiredDrop, nowDay, benchPitchers, fitsSlot, myLineupFit, checkLineup, makeRosters,
     gameDate, dateTxt, postDate,
-    newLeague, signCards, activateCard, onNoAge, onDropCard, freshCards, canSign, vaultRoom, signOpen, inPre, preNext, startPreview, renameKo, ownPlayers, myPool, lgPlayer, playLeagueDay, playLeagueDays, seriesLeft, nextOpp, playLeagueMonth, playLeagueAll, leagueStandings, leaguePostInit, playLeagueSeries, playLeaguePostAll, nextLeagueSeason, monthOf, seriesWins, leaders,
+    teamStats, newLeague, signCards, activateCard, onNoAge, onDropCard, freshCards, canSign, vaultRoom, signOpen, inPre, preNext, startPreview, renameKo, ownPlayers, myPool, lgPlayer, playLeagueDay, playLeagueDays, seriesLeft, nextOpp, playLeagueMonth, playLeagueAll, leagueStandings, leaguePostInit, playLeagueSeries, playLeaguePostAll, nextLeagueSeason, monthOf, seriesWins, leaders,
     seasonSummary, leagueSummary, awardsOf, USER_CLUBS,
     _t: { simPos, gradeOf, gradeOne, syncMyRoster, setBoxHook: f => { boxHook = f; }, aiAge0, capTop, hash, makeRng, standList, addBox, emptyStat, startLeagueSeason, slotPlayer, genPlayer, makeRosters, kboNames },   // 인생모드(life.js)도 쓴다
   };
