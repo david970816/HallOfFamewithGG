@@ -90,7 +90,7 @@ const ModesUI = (function () {
   function saveVault(v) { return G().store.set(KEY_V, v); }
   // 리그모드·온라인모드는 같은 엔진·같은 화면. X.mode('lg' | 'on')로 어느 쪽 저장을 쓰는지만 다르다
   const MODE = {
-    lg: { key: 'gg_league', title: '리그모드', view: 'x-league', others: '컴퓨터 9팀', otherOne: '컴퓨터 구단' },
+    lg: { key: 'gg_mgr', title: '리그모드', view: 'x-league', others: '컴퓨터 9팀', otherOne: '컴퓨터 구단' },
     ol: { key: 'gg_onleague', title: '온라인 리그전', view: 'x-onleague', others: '유저 구단 5팀', otherOne: '유저 구단' },   // 온라인 리그전: 함께 쓰는 6팀 리그 (서버)
     on: { key: 'gg_online3', title: '온라인 랭킹전', view: 'x-online', others: '유저 구단', otherOne: '유저 구단' },   // gg_online3: 실제 유저 온라인 (gg_online2는 예전 가상 유저 베타 — 형식이 달라 안 읽는다)
   };
@@ -106,7 +106,7 @@ const ModesUI = (function () {
     return ST[m];
   }
   function setLeague(v) { ST[X.mode] = v; saveLeague(); }
-  function saveLeague() { const m = X.mode, s = ST[m]; if (s) { if (!G().store.set(MODE[m].key, s)) X.msg = '저장 공간이 부족해 저장하지 못했다'; } else G().store.del(MODE[m].key); }
+  function saveLeague() { const m = X.mode, s = ST[m]; if (m === 'lg' && s && s.G && window.Mgr) { Mgr.save(); return; } if (s) { if (!G().store.set(MODE[m].key, s)) X.msg = '저장 공간이 부족해 저장하지 못했다'; } else G().store.del(MODE[m].key); }
   try { localStorage.removeItem('gg_online'); } catch (e) { }   // 예전 6팀·14슬롯 온라인 베타 저장 (형식이 달라 더 쓰지 않는다)
   const vaultById = () => Object.fromEntries(vault().cards.map(c => [c.id, c]));
 
@@ -397,7 +397,7 @@ const ModesUI = (function () {
     const chk = M.vaultCheck(v, card);
     return `<div class="panel reveal x-save"><div class="row" style="align-items:center;gap:10px"><div style="flex:1"><b>🗂️ 확장 모드 보관함</b><div class="small muted">${esc(M.POS_KO[card.pos])} 슬롯 ${chk.same.length}/${M.capOf(card.pos)} · 최고 OVR <b>${card.ovr}</b></div></div>
       <button class="btn small primary" data-act="x-save">보관함에 저장</button></div>${pitRolePick(card)}
-      <div class="tiny muted" style="margin-top:6px">저장한 선수는 온라인 랭킹전 라인업에 넣을 수 있다. 원작 기록은 그대로 남는다.</div></div>`;
+      <div class="tiny muted" style="margin-top:6px">저장한 선수는 온라인 랭킹전 라인업과 리그모드에 넣을 수 있다. 원작 기록은 그대로 남는다.</div></div>`;
   }
   function saveFromRetire() {
     const st = G().App.st; if (!st || !st.final) return;
@@ -1028,7 +1028,7 @@ const ModesUI = (function () {
       const a = avOf(p), ovr = p.fresh ? p.ovr : (p.ovr || M.dispOvr(p.r, p.pos)), tag = p.fresh ? '<span class="chip red">새로 투입</span>' : p.card ? '<span class="chip">보관함</span>' : '';
       return `<button class="x-ros-row ${role[p.id] ? 'on' : ''}" data-act="x-ros" data-v="${esc(p.id)}">
         <canvas class="x-av" width="16" height="16" data-av="${a.av}" data-color="${esc(a.color)}"></canvas>
-        <span class="x-ros-mid"><b>${role[p.id] ? '★' : ''}${esc(p.name)}</b> ${tag}<span class="tiny muted">${esc(M.isCloser(p) ? '마무리' : M.POS_KO[p.pos] || p.pos)}${p.fresh ? ' · 최고 OVR' : p.age && X.mode !== 'on' ? ` · ${p.age}세` : ''}${hurtLeft(p) ? ' · 🚑' : ''}${role[p.id] ? ` · <b>${esc(role[p.id])}</b>` : ''}</span></span>
+        <span class="x-ros-mid"><b>${role[p.id] ? '★' : ''}${esc(p.name)}</b> ${tag}<span class="tiny muted">${esc(M.isCloser(p) ? '마무리' : M.POS_KO[p.pos] || p.pos)}${p.fresh ? ' · 최고 OVR' : p.age && X.mode !== 'on' ? ` · ${p.age + (lg.G && !p.card ? 1 : 0)}세` : ''}${hurtLeft(p) ? ' · 🚑' : ''}${role[p.id] ? ` · <b>${esc(role[p.id])}</b>` : ''}</span></span>
         <b class="num x-ros-ovr">${ovr}</b></button>`;
     };
     const tab = (k, t) => `<button class="${sec === k ? 'on' : ''}" data-act="x-ros-sec" data-v="${k}">${t} ${all.filter(p => grp(p) === k).length}</button>`;
@@ -1178,7 +1178,7 @@ const ModesUI = (function () {
       const growing = p.baseR && Object.keys(p.baseR).some(k => p.r[k] < p.baseR[k] - 0.05) && (p.agStart == null || p.age < p.agStart);
       const tag = p.fresh ? '<span class="chip red">새로 투입</span>' : p.card ? '<span class="chip">보관함</span>' : '';
       const info = p.fresh ? `<span class="tiny muted">${esc(M.POS_KO[p.pos] || p.pos)} · 최고 OVR ${p.ovr} · ${lg.on ? '누르면 전성기 능력치로 1군에 합류' : '누르면 나이를 골라 1군에 합류'}</span>`
-        : `<span class="tiny muted">${esc(M.isCloser(p) ? '마무리' : M.POS_KO[p.pos] || p.pos)} · OVR ${p.ovr || M.dispOvr(p.r, p.pos)}${p.age && !lg.on ? ` · <b>${p.age}세</b>` : ''}${growing ? ` (성장 중${p.lastF ? ` · 지난 시즌 출전 성장 ×${p.lastF}` : ''})` : ''}${role[p.id] ? ` · <b>${esc(role[p.id])}</b>` : ''}</span>`;
+        : `<span class="tiny muted">${esc(M.isCloser(p) ? '마무리' : M.POS_KO[p.pos] || p.pos)} · OVR ${p.ovr || M.dispOvr(p.r, p.pos)}${p.age && !lg.on ? ` · <b>${p.age + (lg.G && !p.card ? 1 : 0)}세</b>` : ''}${growing ? ` (성장 중${p.lastF ? ` · 지난 시즌 출전 성장 ×${p.lastF}` : ''})` : ''}${role[p.id] ? ` · <b>${esc(role[p.id])}</b>` : ''}</span>`;
       const stats = p.fresh ? '' : `<div class="tiny">${lg.on ? seasonLbl(lg, { now: true }) : lg.cur.year + ' 1군'}: ${ln(s1) || '<span class="muted">출전 기록 없음</span>'}${farm && farmOn ? `<br>퓨처스: ${ln(s2) || '<span class="muted">출전 기록 없음</span>'}` : ''}${hurtLeft(p) ? ` <b class="x-warn">🚑 부상 ${hurtLeft(p)}경기 결장</b>` : ''}</div>`;
       const pick = p.fresh ? `data-act="x-fresh" data-v="${esc(p.id)}"` : !farm ? `data-act="x-ros" data-v="${esc(p.id)}"` : '';   // 새로 투입은 나이만 골라 1군으로 (라인업은 따로)
       return `<div class="x-myrow ${role[p.id] ? 'x-inlu' : ''}"><button class="x-myav" ${p.fresh ? '' : `data-act="x-myp" data-v="${esc(p.id)}"`} title="역대 기록"><canvas class="x-av" width="16" height="16" data-av="${a.av}" data-color="${esc(a.color)}"></canvas></button>
@@ -1239,7 +1239,7 @@ const ModesUI = (function () {
       ${futRows.length ? `<h4 class="x-h4">🌱 퓨처스 (2군)</h4><div class="tiny">${futRows.map(r => `${r.year}${r.now ? ' 진행' : ''}: ${[batLine(r.b), pitLine(r.p)].filter(Boolean).join(' / ') || '출전 없음'}`).join('<br>')}</div>` : ''}
       ${rows.length || futRows.length ? '' : '<div class="tiny muted" style="margin-top:8px">아직 이 모드에서 뛴 기록이 없다.</div>'}
       <div class="row" style="gap:8px;margin-top:14px"><button class="btn small" data-act="x-pinfo" data-m="lg" data-v="${esc(id)}" data-s="-" style="flex:1">🃏 카드 보기</button><button class="btn small" data-act="x-close-btn" style="flex:1">닫기</button></div>
-      ${canRetire && X.mode === 'on' ? `<button class="btn small ghost block" data-act="x-retire" data-v="${esc(id)}" data-own="1" style="margin-top:8px">🗑️ 구단에서 내보내기 <span class="tiny muted">(빈자리는 다른 선수로 채운다 · 되돌릴 수 없다)</span></button>` : canRetire ? `<button class="btn small ghost block" data-act="x-retire" data-v="${esc(isOwn ? id : p.card)}" ${isOwn ? 'data-own="1"' : ''} style="margin-top:8px">👋 현역 은퇴시키기 <span class="tiny muted">(${isOwn ? '구단에서 빠지고 신인은 오지 않는다' : '보관함에서 다시 쓸 수 있다'} · 은퇴식에서 영구결번 지정)</span></button>` : ''}`);
+      ${canRetire && X.mode === 'on' ? `<button class="btn small ghost block" data-act="x-retire" data-v="${esc(id)}" data-own="1" style="margin-top:8px">🗑️ 구단에서 내보내기 <span class="tiny muted">(빈자리는 다른 선수로 채운다 · 되돌릴 수 없다)</span></button>` : canRetire && lg.G ? `<button class="btn small ghost block" data-act="m-retask" data-v="${esc(id)}" style="margin-top:8px">👋 은퇴를 제안하기 <span class="tiny muted">(선수가 받아들여야 은퇴한다)</span></button>` : canRetire ? `<button class="btn small ghost block" data-act="x-retire" data-v="${esc(isOwn ? id : p.card)}" ${isOwn ? 'data-own="1"' : ''} style="margin-top:8px">👋 현역 은퇴시키기 <span class="tiny muted">(${isOwn ? '구단에서 빠지고 신인은 오지 않는다' : '보관함에서 다시 쓸 수 있다'} · 은퇴식에서 영구결번 지정)</span></button>` : ''}`);
   }
   // ---------- 은퇴식 · 영구결번 (구단 레전드) ----------
   function legendStat(lg, id) {
@@ -2042,6 +2042,7 @@ const ModesUI = (function () {
   function extQuit() { const w = X.watch; if (!w || !w.ext) return; clearTimeout(w.timer); w.timer = null; playOff(w); const E = w.ext; X.watch = null; E.quit(); }
   function watchEnd(toBox) {
     const w = X.watch; if (!w) return;
+    if (w.mg) { mgBack(w, toBox, !w.g.v.done); return; }
     clearTimeout(w.timer); w.timer = null;
     playOff(w);
     if (!w.g.closed) w.g.finish();
@@ -2385,6 +2386,7 @@ const ModesUI = (function () {
     if (w.paused || w.g.v.done) return;
     w.cardBack = null;
     if (w.play) return;   // 직접 승부: 공을 고를 때까지 기다린다
+    if (w.mg) { if (mgStep(w)) return; w.g.it.next(); afterStep(w); return; }
     // 타석 전: 작전 낼 순간이면 카드 (같은 타석에 두 번 띄우지 않는다)
     const key = w.g.v.log.length;
     if (w.ctl && !w.live && !w.replay) { if (w.cardKey !== key) { w.cardKey = key; const d = ctlNow(w); if (d) { playStart(w, d); G().render(); return; } } }
@@ -2461,7 +2463,7 @@ const ModesUI = (function () {
           <label class="tiny"><input type="checkbox" data-act="x-w-hl" ${w.hl ? "checked" : ""}> ${w.ctl ? (w.ctl.mode === 'all' ? '내 타석·내 투구 직접' : '하이라이트 직접 승부') : '하이라이트 + 작전 카드'}</label>
           <span class="tiny muted">${w.ctl ? (w.hl ? (w.ctl.mode === 'all' ? '내 차례마다 공 하나씩 고른다' : '자동으로 가다가 승부처에서 공 하나씩 고른다') : '끝까지 자동') : w.hl ? '교체·작전은 하이라이트에서 감독이' : '교체는 AI가 알아서'}</span></div>`}
         ${tacTxt ? `<div class="tiny x-warn" style="margin-top:4px">다음 타석 작전: ${tacTxt}</div>` : ''}${v.ctl.cmds.length ? `<div class="tiny muted">명령 ${v.ctl.cmds.length}개 — 다음 타석 전에 적용</div>` : ''}`;
-    if (w.ext || (w.ctl && !w.live && !w.replay)) return extView(w, { sb, logs, done, off, def, my, tn, pp, pst, PL });   // 빌드 104 (사용자 요청): 커리어 직접 경기 화면은 인생모드 경기 화면과 같은 모양
+    if (w.ext || w.mg || (w.ctl && !w.live && !w.replay)) return extView(w, { sb, logs, done, off, def, my, tn, pp, pst, PL });   // 빌드 104 (사용자 요청): 커리어 직접 경기 화면은 인생모드 경기 화면과 같은 모양
     const alertBox = w.paused && w.alertTxt ? `<div class="panel x-walert"><b>⚠ ${esc(w.alertTxt)}</b><div class="row" style="gap:6px;margin-top:6px"><button class="btn small" data-act="x-w-pause">계속</button></div></div>` : '';
     return `${w.ext ? `<div class="topbar"><button class="btn small" data-act="x-w-quit">✕ 그만하기</button><span class="title">${esc(w.g.title || '경기')}</span><span class="spacer"></span></div>${done ? '' : '<div class="tiny muted" style="margin:-4px 2px 6px">그만하면 이 경기는 원래 계산된 결과로 간다</div>'}` : topbar('경기 관전', MODE[X.mode].view)}${msgBox()}
       <div class="panel"><div class="tiny muted">${w.g.title ? esc(w.g.title) : M.dateTxt(lg.year, w.g.day)} · ${esc(tn(0))} @ ${esc(tn(1))}</div>${sb}</div>
@@ -2487,7 +2489,7 @@ const ModesUI = (function () {
     // 내 차례 카드 / 공 기록
     const P = w.play, LX = window.Life && Life.pxCard ? { P, v, key: w.g.id, S: pxS(), tDef: tn(def), tOff: tn(off) } : null;   // 빌드 105: 인생모드 카드 그대로
     const ask = P ? (LX ? `<div class="l-ctl l-tacw">${P.d && (P.d.lvl >= 2 || P.d.trouble) ? `<div class="x-sit-tag alarm">⚡ 승부처 · ${esc(P.d.sit)}</div>` : ''}${Life.pxCard(LX)}</div>` : playHTML(w)) : '';
-    const info = P && LX ? Life.pxInfo(LX) : '';
+    const info = P && LX ? Life.pxInfo(LX) : '', mgAsk = w.mg && w.card ? mgCardHTML(w) : '';
     // 아래 버튼 (인생모드: 끝났으면 결과, 진행 중이면 다음 내 차례까지 · 경기 스킵)
     const res = done && v.box ? (v.box.win == null ? '무승부' : v.box.win === v.sides[my].tid ? '승리' : '패배') : '';
     const ext = !!w.ext;   // 랭킹전: 자동으로 가다가 승부처에서 직접 (끝나면 박스스코어 · 진행으로)
@@ -2496,7 +2498,7 @@ const ModesUI = (function () {
     return `<div class="l-wrap l-game"><div class="l-top"><button class="l-back" data-act="${ext ? 'x-w-quit' : 'x-w-exit'}">‹ ${ext ? '그만하기' : '나가기'}</button><b class="l-brand">${esc(tn(0))} @ ${esc(tn(1))}</b><span class="spacer"></span><span class="tiny muted">${esc(w.g.title || '')}</span></div>
       <div class="panel l-sbp">${sb}</div>
       <div class="l-sit">${esc(sit)}</div>
-      <div class="panel l-pfw"><canvas id="x-pcv" width="720" height="612"></canvas>${line9}${ask}${info}</div>
+      <div class="panel l-pfw"><canvas id="x-pcv" width="720" height="612"></canvas>${line9}${ask}${mgAsk}${info}</div>
       <div class="panel">${ctrl}</div>
       <div class="panel"><h3>중계</h3><div class="x-pbps">${logs}</div></div></div>`;
   }
@@ -2622,7 +2624,7 @@ const ModesUI = (function () {
     playStep(w);
   }
   // 빌드 105: 공마다 고르기·카운트 설정 (인생모드처럼 경기 사이에도 유지)
-  function pxS() { return X.pxs || (X.pxs = { ppOff: false, ppOffP: false, ppMode: '', ppModeP: '' }); }
+  function pxS() { if (X.watch && X.watch.mg) return X.pxm || (X.pxm = { ppOff: true, ppOffP: true, ppMode: '', ppModeP: '' }); return X.pxs || (X.pxs = { ppOff: false, ppOffP: false, ppMode: '', ppModeP: '' }); }   // 감독 리그모드는 감독 지시가 기본 (공마다 고르기는 켜야 나온다)
   function pxAct(act, v) {
     const w = X.watch, P = w && w.play; if (!P) return;
     const S = pxS();
@@ -2636,6 +2638,7 @@ const ModesUI = (function () {
     else if (act === 'x-px-psug') { const sp = P.sp; if (sp) { P.foc = sp.pit || ''; P.pcrs = sp.crs || ''; } return playGo(w, 'plan', (sp && sp.tac) || ''); }
     else if (act === 'x-px-sw' || act === 'x-px-swp') {   // 공 카드에서 끄면 이 타석(타자)은 남은 공을 지금 흐름대로 끝까지
       const k = act === 'x-px-sw' ? 'ppOff' : 'ppOffP'; S[k] = !S[k];
+      if (w.mg) { S.ppOff = S.ppOffP = S[k]; if (S[k] && P.stage !== 'pitch') { const d = P.d; playOff(w); mgShow(w, d); G().render(); return; } }
       if (S[k] && P.stage === 'pitch' && (P.pp.me === 'p') === (k === 'ppOffP')) return playGo(w, 'auto');
     }
     G().render();
@@ -3282,6 +3285,7 @@ const ModesUI = (function () {
 
   function view(v) {
     if (v === 'x-vault') return viewVault();
+    if (v === 'x-league' && window.Mgr) { X.mode = 'lg'; return Mgr.view(); }   // 2026-12-22: 감독 리그모드 (mgr.js)
     if (v === 'x-onleague' && !OL_ON || v === 'x-league' || v === 'x-hub') v = G().App.view = 'x-online';   // 2026-12-19: 리그모드·감독모드 첫 화면 없앰 (저장은 지우지 않는다) · 온라인 리그전도 닫혀 있음
     if (v === 'x-online') { X.mode = 'on'; return needLogin() ? loginView('온라인 랭킹전') : viewOnline(); }
     if (v === 'x-onleague') { X.mode = 'ol'; return needLogin() ? loginView('온라인 리그전') : viewLeague(); }
@@ -3291,7 +3295,7 @@ const ModesUI = (function () {
   }
   // ---------- 우승 애니메이션: 정규시즌 1위 · 한국시리즈 우승 (한 번만) ----------
   function champCheck() {
-    const lg = X.mode && G().App.view === MODE[X.mode].view ? league() : null; if (!lg || !lg.cur || X.watch) return;
+    const lg = X.mode && G().App.view === MODE[X.mode].view ? league() : null; if (!lg || !lg.cur || X.watch || lg.G) return;
     const cur = lg.cur, ks = cur.phase === 'done' && cur.champion === lg.my && !cur.champSeen;
     const reg = !ks && ['regDone', 'post', 'done'].includes(cur.phase) && !cur.regSeen && (M.leagueStandings(lg)[0] || {}).id === lg.my;
     if (!ks && !reg) return;
@@ -3322,11 +3326,13 @@ const ModesUI = (function () {
       case 'x-w-pause': X.watch.paused = !X.watch.paused; X.watch.alertTxt = ''; G().render(); break;
       case 'x-w-resume': if (cardBack(X.watch)) break; closeSheet(); X.watch.paused = false; G().render(); break;
       // 스킵: 하이라이트 모드면 다음 하이라이트(작전 카드)까지 바로 넘긴다. 하이라이트를 끈 상태면 경기 끝까지
-      case 'x-w-end': if (X.watch && X.watch.ctl) X.watch.ctl.off = true;   // 빌드 104: 커리어 직접 경기 — 경기 스킵 (남은 경기 자동)
+      case 'x-mg-pp': { const w = X.watch; if (w && w.mg && w.card) { const S = pxS(); S.ppOff = S.ppOffP = false; w.card = null; mgShow(w, w.mgD); G().render(); } break; }
+      case 'x-w-end': if (X.watch && X.watch.mg) { X.watch.mg.off(); mgBack(X.watch); break; } if (X.watch && X.watch.ctl) X.watch.ctl.off = true;   // 빌드 104: 커리어 직접 경기 — 경기 스킵 (남은 경기 자동)
       // falls through
       case 'x-w-skip': {
-        const w = X.watch; clearTimeout(w.timer); w.timer = null; w.anim = null; w.alertTxt = ''; w.card = null;   // 카드가 떠 있을 때 스킵 = 자동
-        if (w.play) { const P = w.play; P.pp.wait = false; if (P.pp.me === 'p') P.pp.seq.push({ auto: 1 }); else if (!P.pp.seq.length) P.pp.seq.push({ t: '', lk: '' }); const n0 = w.g.v.log.length; Life.pjExt({ pp: P.pp, key: w.g.id }); if (!P.armed) { P.armed = 1; w.g.v.ctlPA = () => { const ok = !!(w.play && w.play.armed === 1); if (ok) w.play.armed = 2; return ok; }; } for (let i = 0; i < 60; i++) { const r = w.g.it.next(); if (w.g.v.log.slice(n0).some(e => e.pa) || r.done || w.g.v.done) break; } playOff(w); w.cardKey = w.g.v.log.length; }   // 직접 승부 중 스킵: 이 타석은 맡기고 다음 하이라이트까지
+        const w = X.watch; if (w && w.mg) { mgBack(w); break; }
+        clearTimeout(w.timer); w.timer = null; w.anim = null; w.alertTxt = ''; w.card = null;   // 카드가 떠 있을 때 스킵 = 자동
+        if (w.play) finishPlay(w);   // 직접 승부 중 스킵: 이 타석은 맡기고 다음 하이라이트까지
         let guard = 0;
         while (!w.g.v.done && guard++ < 3000) {
           const key = w.g.v.log.length;
@@ -3516,6 +3522,36 @@ const ModesUI = (function () {
 
   // 인생모드 경기 화면이 같은 픽셀 그림을 쓴다 (내 타석·내 등판은 공 하나하나, 나머지 타석은 경기장)
   const gfx = { PF, drawBroadcast, drawPitch, drawPlay, buildPlay, buildStealPlay, playerPal, gfxLost, gfxReset, CAPTION, lerp };
-  return { extWatch, view, after, retirePanel, restorePanel, boxSheet, gfx, fieldHTML, _x: X, _st: ST, _reload() { ST.lg = undefined; ST.on = undefined; } };
+  // ---------- 감독 리그모드 (mgr.js): 하이라이트 한 장면만 여는 경기 화면 ----------
+  //   평소에는 mgr.js가 점수만 빠르게 돌리고, 승부처(d)에서만 이 화면이 열린다. 타석이 끝나면 back()으로 돌아간다
+  function mgOpen(o) {   // o: { g, lg, d, next(w) → 이어지는 승부처 | null, back(toBox), off() }
+    const lg = o.lg, g = o.g, tc = tid => tid === lg.my ? lg.club.color : ((lg.teams.find(x => x.id === tid) || {}).color || '#3d4a5c');
+    { const U = lg.club.uni || UNI_DEF, myHome = g.v.sides[1].tid === lg.my, us = uniSide(U, myHome ? 'home' : 'away'), col = uniCols(us.id, lg.club.color, us.pat, us.acc); X.uniMap = { [lg.club.color + 'H']: col, [lg.club.color + 'A']: col }; palCache.clear(); }
+    X.watch = { g, lg, speed: 'normal', paused: true, alerts: false, hl: true, card: null, cardKey: g.v.log.length, inHL: false, quick: false, timer: null, alertTxt: '', colors: [tc(g.v.sides[0].tid), tc(g.v.sides[1].tid)], seen: g.v.log.length, anim: null, raf: null, ctl: null, mg: o };
+    mgShow(X.watch, o.d); G().App.view = 'x-watch'; G().render(); window.scrollTo(0, 0);
+  }
+  function mgShow(w, d) {   // 감독 지시 카드 · 공마다 고르기를 켰으면 공 하나하나
+    const S = pxS(); w.mgAt = w.g.v.log.length; w.mgD = d;
+    if (window.Life && Life.pxCard && !(d.off ? S.ppOff : S.ppOffP)) { w.ctl = { mode: 'hl' }; playStart(w, d); } else { w.ctl = null; showCard(w, d); }
+  }
+  function mgCardHTML(w) {
+    const c = w.card; if (!c) return '';
+    const v = w.g.v, off = v.half, def = 1 - off, bp = (v.batter() || {}).p, pc = v.cur[def], pp = pc && pc.p, BL = bp && v.bat[off].get(bp.id), o = p => p ? M.dispOvr(p.r, p.pos) : '';
+    return `<div class="l-ctl l-tacw"><div class="x-sit-tag ${c.lvl >= 2 || c.trouble ? 'alarm' : ''}">⚡ 승부처</div>
+      <div class="m-ask"><b>${c.off ? '어떤 작전을 낼까?' : '어떻게 막을까?'}</b><div class="small">타자 <b>${esc(bp ? bp.name : '')}</b> <span class="tiny muted">OVR ${o(bp)}${BL && BL.PA ? ` · 오늘 ${BL.AB}타수 ${BL.H}안타` : ''}</span><br>투수 <b>${esc(pp ? pp.name : '')}</b> <span class="tiny muted">OVR ${o(pp)}${pc ? ` · ${pc.line.NP || 0}구 ${pc.line.R || 0}실점` : ''}</span></div></div>
+      <div class="m-cards">${c.opts.map(([k, ic, t, fx]) => `<button class="btn m-card" data-act="x-w-card" data-v="${k}"><span>${ic}</span><b>${t}</b><i>${fx}</i></button>`).join('')}</div>
+      ${window.Life && Life.pxCard ? `<button class="btn small ghost block" data-act="x-mg-pp" style="margin-top:8px">⚾ 공마다 고르기 켜기</button><div class="tiny muted" style="text-align:center;margin-top:4px">켜면 승부처에서 공 하나하나 직접 고른다. 공 카드에서 다시 끌 수 있다.</div>` : ''}</div>`;
+  }
+  // 장면이 끝났다: 이어지는 승부처가 있으면 바로, 없으면 점수판으로
+  function mgStep(w) {
+    if (!w.mg || w.play || w.card || w.g.v.done || !w.g.v.log.slice(w.mgAt).some(e => e.pa)) return false;
+    const d = w.mg.next(w); if (d) { mgShow(w, d); G().render(); return true; }
+    mgBack(w); return true;
+  }
+  function finishPlay(w) { const P = w.play; P.pp.wait = false; if (P.pp.me === 'p') P.pp.seq.push({ auto: 1 }); else if (!P.pp.seq.length) P.pp.seq.push({ t: '', lk: '' }); const n0 = w.g.v.log.length; Life.pjExt({ pp: P.pp, key: w.g.id }); if (!P.armed) { P.armed = 1; w.g.v.ctlPA = () => { const ok = !!(w.play && w.play.armed === 1); if (ok) w.play.armed = 2; return ok; }; } for (let i = 0; i < 60; i++) { const r = w.g.it.next(); if (w.g.v.log.slice(n0).some(e => e.pa) || r.done || w.g.v.done) break; } playOff(w); w.cardKey = w.g.v.log.length; }
+  function mgBack(w, toBox, exit) {   // exit: 경기 도중 나가기 (고르기 전이면 다음에 다시 물어본다)
+    const ask = !!(w.card || (w.play && w.play.stage === 'plan')); if (w.play && !(exit && ask)) finishPlay(w); clearTimeout(w.timer); w.timer = null; playOff(w); if (w.raf) { cancelAnimationFrame(w.raf); w.raf = null; } X.watch = null; w.mg.back(toBox, exit, ask); }
+
+  return { mgOpen, _i: { league, setLeague, saveLeague, vault, saveVault, lgLineupTab, lgCards, lgLeagueTab, lgHist, calHTML, newsHTML, psHTML, boxSheet, sheet, closeSheet, msgBox, lineupErrs, lgTeamName, lgName, gameLabel, keepMgr, avOf, luRoleMap, legendStat, clubBookHTML, histPanel, lgFake, drawAvatars, MODE, uniSw, UNI_DEF, batLine, pitLine }, extWatch, view, after, retirePanel, restorePanel, boxSheet, gfx, fieldHTML, _x: X, _st: ST, _reload() { ST.lg = undefined; ST.on = undefined; } };
 })();
 window.ModesUI = ModesUI;

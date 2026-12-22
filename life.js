@@ -3100,7 +3100,7 @@ const Life = (() => {
       const R = rng(st, `fr|${t.id}|${d}`), log = [], idx = pos => t.roster.map((id, i) => i).filter(i => { const p = P[t.roster[i]]; return p && p.pos === pos && !p.foreign; }), low = pos => idx(pos).sort((a, b) => frO(lg, t.roster[a]) - frO(lg, t.roster[b]))[0];
       const go = (i, up, k, x) => { const dn = frSwap(lg, t, i, up, d); log.push({ k, up, dn, x }); };
       for (const id of t.fr.slice()) { const p = P[id]; if (!p || !p.il || p.il > d) continue; delete p.il; p.f0 = frGn(lg, t.id); if (!p.ilR) continue; delete p.ilR; const i = low(p.pos); if (i != null && frO(lg, id) > frO(lg, t.roster[i])) go(i, id, 'back'); }
-      for (let i = 0; i < t.roster.length; i++) { const id = t.roster[i], p = P[id]; const u = R(), w = R(); if (!p || p.foreign || u >= FR.il) continue; const up = frBest(lg, t, p.pos); if (!up) continue; const wk = FR.ilW[0] + Math.floor(w * w * (FR.ilW[1] - FR.ilW[0] + 1)); p.il = addDays(d, wk * 7); p.ilR = 1; go(i, up, 'inj', wk); }
+      for (let i = 0; i < t.roster.length; i++) { const id = t.roster[i], p = P[id]; const u = R(), w = R(); if (!p || p.foreign || u >= FR.il || lg.noInj) continue; const up = frBest(lg, t, p.pos); if (!up) continue; const wk = FR.ilW[0] + Math.floor(w * w * (FR.ilW[1] - FR.ilW[0] + 1)); p.il = addDays(d, wk * 7); p.ilR = 1; go(i, up, 'inj', wk); }
       for (let i = 0; i < t.roster.length; i++) {
         const id = t.roster[i], p = P[id], s = S0[id], u = R(); if (!p || p.foreign || (p.mv && dayDiff(p.mv, d) < FR.cool)) continue;
         const o = frO(lg, id), up = frBest(lg, t, p.pos, d); if (!up) continue; const o2 = frO(lg, up), pit = isP(p.pos);
@@ -10325,10 +10325,16 @@ const Life = (() => {
     },
   });
   T.setBoxHook((lg, box, d, n) => {   // 지금 돌리는 인생의 리그만 (리그모드·검산용 리그는 뺀다)
-    const st = [PA_ST, S0].find(s => s && (s.lg === lg || s.plg === lg)); if (!st) return;
+    const st = [PA_ST, S0, lg.G && lg.G.w].find(s => s && (s.lg === lg || s.plg === lg)); if (!st) return;
     try { Fans.onBox(st, lg, box, gdYmd(lg, lg.year, n ? lg.cur.sched.length + 1 + lg.cur.post.rounds.reduce((a, r) => a + r.games.length, 0) : d), n); } catch (e) { console.error('커뮤니티 글감', e); }
   });
-  return { view, after, load, _st: () => S0, _new: newLife, _adv: advance, _step: stepDay, _ans: answer, _set(st) { S0 = st; }, _run: runProgress, _live: () => UI.live, _ui: UI, B, px: pxImg, pjExt, pjArs, pjZhB, pxCard, pxInfo, pjTxt: (p, key) => pjBatTxt(pjStub(key || "x"), p), _imp: importSave, _t: { mig: migrateAll, s36: () => ({ PJ, pjDP, pjFit, pjPA, pjCheck, pjTend, pjBat, pjSmart, pjBatTxt }), s35: () => ({ PV, pvPA, pvGame, pvSum, pvArs, pvPref, pvLgAvg, pvHotSet }), s34: () => ({ GMX, gmMul, gmW, gmWhy }), s33: () => ({ mtWeek, mtRetire, mtScore }), s32: () => ({ opMake, opMove, opRetire, opFarewell, fcOf }), s31: () => ({ AIT, aitWeek, aitDo, aitVals }), s30: () => ({ pcAward, pcMove }), s29: () => ({ HSC, hscSave, hscYear, hscCand, hscHired, farewellMates, farewellSend, mgHire }), s28: () => ({ BP, bpMail, bpSeason, bpAnswer }), s27: () => ({ MB, faSignNow, mbScout, mbWeek, mbStart }),
+  // 감독 리그모드(mgr.js)가 같이 쓰는 리그 부분만
+  const LG = {
+    clamp, rng, WD, ymd, toD, addDays, weekKey, dayDiff, dTxt, mdTxt, jo, kAge, wonTxt, koTxt, POS_KO, isP, mail, flushWeek, kboRost, frInit, frWeek, frAge, frFill, frIntake, frPot, frNew, FR, rkCap, inFr,
+    phSave, foPre, foPost, foSign, foPool, foOf, foIs, foSlot, bkDay, brkOn, gdYmd, plgNews, plgMg, plgFa, plgName, lfaNext, lfaFlush, lfaRm, lfaRumor, lfaRmNow, mgNew, mgHire, mgDay, mgWeek, mgSeasonEnd, mgNewSeason, mgInit,
+    aitVals, aitWeek, aitWinter, tmList, tmLine, tmSum, tmHoles, ctAny, ctNew, pctTxt, mkPay, mkAge, psSched, feedRow, phRows, phTable, FIC, fOf,
+  };
+  return { LG, view, after, load, _st: () => S0, _new: newLife, _adv: advance, _step: stepDay, _ans: answer, _set(st) { S0 = st; }, _run: runProgress, _live: () => UI.live, _ui: UI, B, px: pxImg, pjExt, pjArs, pjZhB, pxCard, pxInfo, pjTxt: (p, key) => pjBatTxt(pjStub(key || "x"), p), _imp: importSave, _t: { mig: migrateAll, s36: () => ({ PJ, pjDP, pjFit, pjPA, pjCheck, pjTend, pjBat, pjSmart, pjBatTxt }), s35: () => ({ PV, pvPA, pvGame, pvSum, pvArs, pvPref, pvLgAvg, pvHotSet }), s34: () => ({ GMX, gmMul, gmW, gmWhy }), s33: () => ({ mtWeek, mtRetire, mtScore }), s32: () => ({ opMake, opMove, opRetire, opFarewell, fcOf }), s31: () => ({ AIT, aitWeek, aitDo, aitVals }), s30: () => ({ pcAward, pcMove }), s29: () => ({ HSC, hscSave, hscYear, hscCand, hscHired, farewellMates, farewellSend, mgHire }), s28: () => ({ BP, bpMail, bpSeason, bpAnswer }), s27: () => ({ MB, faSignNow, mbScout, mbWeek, mbStart }),
  s26: () => ({ LC, retire, lcOf, lcCheck, lcYear, lcRetire, lcPanel, lcMenCar }),
  s25: () => ({ PC, repAnswer, pcOf, pcPick, pcAsk, pcAnswer, pcYear, pcPanel, pcTarget, pcStatKey }),
  s24: () => ({ CP, cpOf, cpInit, cpNext, cpYear, cpCoreAge, cpMine }),

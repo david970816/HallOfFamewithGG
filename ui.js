@@ -9,7 +9,13 @@
 
   const store = {
     get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
-    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } },
+    set(k, v) {
+      const s = JSON.stringify(v), put = () => { try { localStorage.setItem(k, s); return true; } catch (e) { return false; } };
+      if (put()) return true;
+      // 저장 공간이 꽉 찼을 때: 인생모드 백업본(진행 저장은 그대로)을 지우고 다시 저장한다. 인생모드 자기 저장은 life.js가 따로 처리한다
+      try { if (/^gg_life/.test(k) || localStorage.getItem('gg_life_auto') == null) return false; localStorage.removeItem('gg_life_auto'); } catch (e) { return false; }
+      return put();
+    },
     del(k) { try { localStorage.removeItem(k); } catch (e) { } },
   };
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -869,6 +875,7 @@
         <button class="btn ${sv && !sv.done ? '' : 'go'} block" data-act="new">커리어모드 시작</button>
         ${window.ModesUI ? '<button class="btn block" data-act="x-go" data-v="x-online">🏆 온라인 랭킹전</button>' : ''}
         ${window.Life ? '<button class="btn block" data-act="l-go">🌱 인생모드</button>' : ''}
+        ${window.Mgr ? '<button class="btn block" data-act="x-go" data-v="x-league">🧢 리그모드 (감독)</button>' : ''}
         <button class="btn block" data-act="page" data-v="lineup">🧤 명예의 전당 골든글러브</button>
         ${window.ModesUI ? '<button class="btn block" data-act="x-go" data-v="x-vault">🗂️ 선수 보관함</button>' : ''}
         ${App.admin ? `<button class="btn block small ghost" data-act="admin">${App.dev ? '<span class="admin-on">관리자 모드 ON</span> · 끄기' : '관리자 모드 들어가기'}</button>` : ''}
@@ -2061,6 +2068,15 @@
     const kor = App.view === 'intl', cv = $modal.querySelector('.tro-scene');
     if (cv) playChamp(cv, { color: kor ? '#1d4ed8' : (me.team && TEAMCOLOR(me.team)) || '#1f3a68', seed: me.avatar || 1, medal: t.medal || 0, kor });
   }
+  // 감독 리그모드 우승 장면 (커리어 모드와 같은 그림). o: { t 큰 글, sub 작은 글, msg, color, seed }
+  function champScene(o) {
+    const colors = ['#d4a52f', '#f5d76e', '#ffffff', '#c4352b', '#8fb3ff']; let conf = '';
+    for (let i = 0; i < 40; i++) conf += `<i style="left:${(i * 41) % 100}%;background:${colors[i % colors.length]};animation-delay:${(0.9 + (i * 0.11) % 1.8).toFixed(2)}s;animation-duration:${(2.4 + (i % 5) * 0.3).toFixed(2)}s"></i>`;
+    App.troView = App.view;
+    $modal.innerHTML = `<div class="tro-overlay" data-act="trophy-ok"><div class="hof-confetti">${conf}</div><div class="tro-box"><canvas class="tro-scene" width="132" height="88" role="img" aria-label="그라운드에서 우승컵을 든 선수들"></canvas>
+        <div class="hof-kicker">CHAMPIONS</div><div class="tro-big">${esc(o.t)}</div><div class="tro-sub">${esc(o.sub)}</div><div class="tro-msg">${esc(o.msg)}</div><button class="btn go" data-act="trophy-ok">계속</button></div></div>`;
+    const cv = $modal.querySelector('.tro-scene'); if (cv) playChamp(cv, { color: o.color || '#1f3a68', seed: o.seed || 1, medal: 0 });
+  }
   // 23차: 명예의 전당 헌액식 (은퇴 결산 첫 진입 때 한 번, '다시 보기'로 재생)
   function showHof() {
     const st = App.st, f = st.final, me = st.me;
@@ -2835,7 +2851,7 @@
     return false;
   }
   // 확장 모드(modes-ui.js)가 쓰는 공용 도구
-  window.GG = { App, award: awardNow, store, $modal, render, save, armed, drawAvatar, TEAMCOLOR, cardData, standingsHTML, recTable, teamRoster, awardsHTML, barsHTML, cardBg, lbFetch, sbAuth, LB_ON, LOCALHOST, openCard, cardAw: a => sortAw(mergeAw(a.filter(awKeep))), cardTrophy: trophyList };   // lbFetch·LB_ON·LOCALHOST: 단장모드 온라인 서버용
+  window.GG = { App, champScene, award: awardNow, store, $modal, render, save, armed, drawAvatar, TEAMCOLOR, cardData, standingsHTML, recTable, teamRoster, awardsHTML, barsHTML, cardBg, lbFetch, sbAuth, LB_ON, LOCALHOST, openCard, cardAw: a => sortAw(mergeAw(a.filter(awKeep))), cardTrophy: trophyList };   // lbFetch·LB_ON·LOCALHOST: 단장모드 온라인 서버용
   document.addEventListener('click', e => {
     const el = e.target.closest('[data-act]');
     if (!el) return;

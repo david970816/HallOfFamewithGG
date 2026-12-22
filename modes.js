@@ -1048,7 +1048,7 @@ const Modes = (function () {
   }
   // 70차: 보관함 카드를 리그에 처음 넣는다 (라인업에 넣을 때 나이를 고른다, 20~30세). 한 번 넣으면 은퇴하기 전에는 나이를 못 바꾼다
   // 75차: 리그모드는 새 선수(보관함 카드 첫 합류)를 실제처럼 겨울에만 받는다 — 시즌이 끝난 뒤부터 다음 시즌 첫 경기 전까지
-  function canSign(lg) { if (!lg || lg.mode === 'online') return true; const c = lg.cur; return !c || c.phase === 'done' || (c.phase === 'reg' && c.day === 0); }
+  function canSign(lg) { if (!lg || lg.mode === 'online') return true; const c = lg.cur; if (lg.G) return !!c && c.phase === 'reg' && c.day === 0;   /* 감독 리그모드: 새해(나이를 먹은 뒤) ~ 개막 전 */ return !c || c.phase === 'done' || (c.phase === 'reg' && c.day === 0); }
   function activateCard(lg, vault, cardId, age) {
     const c = (vault.cards || []).find(x => x.id === cardId);
     if (!c || c.filler || !cardUsable(c, lg) || !canSign(lg)) return null;
@@ -1870,7 +1870,7 @@ const Modes = (function () {
     }
   }
   function futNews(lg, mb, d) {
-    const N = lg.cur.news || (lg.cur.news = []), pre = `[${lg.club.name} 2군] `, nm = id => (lg.cards[id] || {}).name || id;
+    const N = lg.cur.news || (lg.cur.news = []), pre = `[${lg.club.name} 2군] `, nm = id => (lg.cards[id] || lg.players[id] || {}).name || id;
     for (const r of mb.b[lg.my]) if (r[7] >= 2 || r[4] >= 3) N.push({ d, k: 'fut', txt: `${pre}퓨처스 ${nm(r[0])} ${r[7] >= 2 ? `${r[7]}홈런` : `${r[3]}타수 ${r[4]}안타`}${r[11] ? ` ${r[11]}타점` : ''}`, t: lg.my, pid: r[0] });
     for (const r of mb.p[lg.my]) if (r[9] && r[1] >= 18 && r[10] <= 1) N.push({ d, k: 'fut', txt: `${pre}퓨처스 ${nm(r[0])} ${Math.floor(r[1] / 3)}이닝 ${r[10]}자책 ${r[6]}K 호투`, t: lg.my, pid: r[0] });
   }
@@ -1985,7 +1985,7 @@ const Modes = (function () {
     if (M.log.length && M.log[M.log.length - 1].year === cur.year) return M.log[M.log.length - 1];   // 이미 평가한 시즌
     const st = h && h.stand.find(s => s.id === lg.my), rank = h ? h.myRank : 10, P = cur.post;
     const inKS = !!(P && P.rounds[3] && (P.rounds[3].hi === lg.my || P.rounds[3].lo === lg.my)), champ = cur.champion === lg.my;
-    const ok = k === 'champ' ? champ : k === 'ks' ? inKS : k === 'ps' ? rank <= 5 : st ? st.w >= st.l : false;
+    const ok = k === 'champ' ? champ : k === 'ks' ? inKS : k === 'ps' ? rank <= 5 : k === 'low' ? rank <= 8 : st ? st.w >= st.l : false;
     const d = ok ? (champ ? 18 : 10) : -12 - (rank >= 8 ? 6 : 0);
     M.trust = clamp(M.trust + d, 0, 100);
     M.log.push({ year: cur.year, goal: k, ok, rank, champ, w: st ? st.w : 0, l: st ? st.l : 0, d });
@@ -2546,7 +2546,7 @@ const Modes = (function () {
     gameDate, dateTxt, postDate,
     newLeague, signCards, activateCard, onNoAge, onDropCard, freshCards, canSign, inPre, preNext, startPreview, renameKo, ownPlayers, myPool, lgPlayer, playLeagueDay, playLeagueDays, seriesLeft, nextOpp, playLeagueMonth, playLeagueAll, leagueStandings, leaguePostInit, playLeagueSeries, playLeaguePostAll, nextLeagueSeason, monthOf, seriesWins, leaders,
     seasonSummary, leagueSummary, awardsOf, USER_CLUBS,
-    _t: { setBoxHook: f => { boxHook = f; }, aiAge0, capTop, hash, makeRng, standList, addBox, emptyStat, startLeagueSeason, slotPlayer, genPlayer, makeRosters, kboNames },   // 인생모드(life.js)도 쓴다
+    _t: { syncMyRoster, setBoxHook: f => { boxHook = f; }, aiAge0, capTop, hash, makeRng, standList, addBox, emptyStat, startLeagueSeason, slotPlayer, genPlayer, makeRosters, kboNames },   // 인생모드(life.js)도 쓴다
   };
 })();
 if (typeof module !== 'undefined') module.exports = Modes;
