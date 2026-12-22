@@ -2045,7 +2045,7 @@ const ModesUI = (function () {
     clearTimeout(w.timer); w.timer = null;
     playOff(w);
     if (!w.g.closed) w.g.finish();
-    if (w.ext) { const E = w.ext; X.watch = null; E.done(w.g.v.box, toBox); return; }   // 빌드 103: 커리어 직접 경기 — 결과를 커리어로 돌려준다
+    if (w.ext) { const E = w.ext; X.watch = null; E.done(w.g.v.box, toBox, !!w.pk); return; }   // 빌드 103: 커리어 직접 경기 — 결과를 커리어로 돌려준다
     if (w.replay) { const id = w.g.id; X.watch = null; G().App.view = MODE[X.mode].view; G().render(); if (toBox) { if (SL.lg && SL.lg.cur.box[id]) slBoxOpen(id); else boxSheet(w.g.v.box, t => slTn(w.lg, t), pid => { const p = w.lg.players[pid]; return p ? p.name : pid; }, w.g.title || ''); } return; }   // 리그전 관전: 리그는 그대로 (결과는 경기가 끝난 뒤 리그 계산으로 올라간다)
     if (w.lg.cur.phase === 'post') M.postSkipOthers(w.lg);   // 내 시리즈가 끝났으면 다른 시리즈는 결과만
     saveLeague();
@@ -2576,12 +2576,30 @@ const ModesUI = (function () {
     if (v.pendPA && w.play) { const H = v.pendPA; P.H = H; P.last = H.pit && H.pit.length ? H.pit[H.pit.length - 1] : null;
       const n = H.pit ? H.pit.length : 0; if (n > (P.shownN || 0)) { w.ppA = { start: performance.now(), P: H.pit.slice(), i: n - 1 }; P.shownN = n; }   // 방금 던진 공을 중계 시점으로
       G().render(); return; }
-    const pe = v.log.slice(n0).filter(e => e.pa).pop(); if (pe) { pe.pa.mine = 1; w.inHL = true; }
+    const nl = v.log.slice(n0), pe = nl.filter(e => e.pa).pop(); if (pe) { pe.pa.mine = 1; w.inHL = true; if (P.picked) playBadge(w, P, pe.pa, nl); }
     playOff(w); w.paused = false;
     w.seen = Math.min(w.seen, n0); afterStep(w);
   }
+  // 빌드 106: 직접 고른 타석·타자에서만 (통째로 넘긴 타석은 빼고). 알림은 결과 장면이 끝날 때쯤
+  function playBadge(w, P, pa, nl) {
+    const A = G().award; if (!A) return;
+    const q = M.lgPlayer(w.lg, P.off ? pa.b : pa.p), who = q ? q.name : '', ms = 6000;
+    if (P.off) {
+      if (['1B', '2B', '3B', 'HR'].indexOf(pa.a) < 0) return;
+      A('ppHit', who, ms); if (pa.a === 'HR') A('ppHR', who, ms);
+      if (nl.some(e => e.kind === 'end' && /끝내기/.test(e.txt || e.t || ''))) A('ppWalk', who, ms);
+    } else if (pa.a === 'K') { w.dk = (w.dk || 0) + 1; if (w.dk >= 10) A('ppK10', who, ms); }
+  }
+  // 랭킹전 시리즈 결과 뱃지 — 이번 시즌 시리즈 기록(lg.on.log)만 보고 준다 (이미 받은 건 다시 안 준다)
+  function rankBadges() {
+    const A = G().award, lg = league('on'), L = lg && lg.on && lg.on.log; if (!A || !L || !L.length || lg.on.ser) return;
+    const key = lg.on.season + '|' + L.length + '|' + lg.on.pts; if (X.rkB === key) return; X.rkB = key;
+    const who = lg.club.name; let row = 0;
+    for (const e of L) { if (e.w > e.l) { row++; A('rkWin', who); if (e.w >= M.MB.online.games) A('rkSweep', who); if (row >= 5) A('rkRow5', who); if (e.own) A('rkOwn', who); } else row = 0; }
+  }
   function playGo(w, k, val) {
     const P = w.play; if (!P) return;
+    if (k === 'plan' || k === 'go') { P.picked = 1; w.pk = 1; }
     if (k === 'lk') { const [a, b] = String(val).split(':'); if (a === 'T') P.lt = b; else P.lz = b; G().render(); return; }
     if (k === 'pit') { P.pit = val; G().render(); return; }
     if (k === 'crs') { P.crs = val; G().render(); return; }
@@ -3288,7 +3306,7 @@ const ModesUI = (function () {
         <div class="hof-msg">${ks ? `구단 역사상 <b>${n}번째</b> 우승. 우리가 해냈다! 우승 반지를 낀다.` : `정규시즌 1위 ${n}번째. 한국시리즈 직행!`}</div>
         <button class="btn go" data-act="x-champ-ok">${ks ? '🏆 우승 반지 끼기' : '가을야구로'}</button></div></div>`;
   }
-  function after() { drawAvatars(document.getElementById('app')); watchSchedule(); champCheck(); if (!needLogin()) { if (G().App.view === 'x-online' && !X.watch) onAfter(); if (G().App.view === 'x-onleague' && !X.watch) olAfter(); } if (X.watch && !X.watch.raf && document.getElementById('x-pcv')) X.watch.raf = requestAnimationFrame(pitchLoop); }
+  function after() { drawAvatars(document.getElementById('app')); watchSchedule(); champCheck(); if (!needLogin()) { if (G().App.view === 'x-online' && !X.watch) { onAfter(); rankBadges(); } if (G().App.view === 'x-onleague' && !X.watch) olAfter(); } if (X.watch && !X.watch.raf && document.getElementById('x-pcv')) X.watch.raf = requestAnimationFrame(pitchLoop); }
   function go(v) { G().App.view = v; G().render(); window.scrollTo(0, 0); }
   function busy(fn) { try { fn(); } catch (e) { console.error(e); X.msg = '오류: ' + e.message; } }
 

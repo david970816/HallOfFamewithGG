@@ -2273,6 +2273,7 @@ const Modes = (function () {
     if (w > l) O.sw++; else if (w < l) O.sl++; else O.sd++;
     const coin = w > l ? U.coinW : U.coinL; O.coins += coin;
     const c = Z.snap.club, e = { uid: Z.uid, bot: Z.bot || undefined, name: c.name, emblem: c.emblem, color: c.color, ovr: Z.snap.ovr, opPts: Z.pts, w, l, t: Z.res.length - w - l, d: O.pts - before, pts: O.pts, coin, home: Z.home, ids: Z.ids.slice(), gs: (Z.gs || []).slice() };
+    { const lu = lgLineupOf(lg, lg.my), own = id => !!id && String(id).indexOf('v:') === 0 && lg.cards[id] && !lg.cards[id].filler; if (lu && lu.bat.length && lu.bat.every(b => own(b.id)) && lu.sp.length && lu.sp.every(own)) e.own = 1; }   // 빌드 106: 타자 9명·선발 모두 보관함 선수 (뱃지)
     O.log.push(e); if (O.log.length > 100) O.log.shift();   // 이번 시즌(5일) 시리즈
     O.last = e; O.ser = null; O.dirty = true;   // dirty: 서버에 아직 안 올렸다
     e.aged = 0;   // 2026-12-15: 랭킹전은 나이를 먹지 않는다 (onAgeSeries 안 씀)

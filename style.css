@@ -1672,3 +1672,9 @@ select.l-fmi { text-align: left; max-width: 200px; }
 .badge-pop h3 { margin: 4px 0 6px; }
 .badge-pop-desc { font-size: 15px; line-height: 1.5; word-break: keep-all; margin: 0 0 8px; }
 .badge-pop-got { color: var(--gold); font-weight: 700; }
+/* 빌드 106: 경기 중 받은 뱃지 알림 */
+#badge-toast { position: fixed; left: 50%; top: calc(14px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 998; display: flex; align-items: center; gap: 10px; max-width: 88vw; width: max-content; padding: 8px 16px 8px 10px; border-radius: 14px; background: var(--ink); color: var(--paper); box-shadow: 0 6px 20px rgba(0,0,0,.3); pointer-events: none; }
+#badge-toast > span { display: flex; flex-direction: column; line-height: 1.3; }
+#badge-toast .badge-pix { margin: 0; }
+/* 2026-12-22: 우승 장면 (픽셀 그라운드) */
+.tro-scene { display: block; width: 100%; aspect-ratio: 132 / 88; image-rendering: pixelated; border-radius: 14px; margin: 0 auto 14px; box-shadow: 0 0 0 3px rgba(245,197,66,.55), 0 10px 30px rgba(0,0,0,.45); }

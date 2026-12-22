@@ -408,6 +408,8 @@
   //   ico: 10×10 도트 그림 (W 흰색 · K 진한색 · Y 금색 · R 빨강 · B 파랑 · G 초록 · N 갈색 · O 주황 · . 빈칸)
   //   tone: 메달 색 · chk(st): 은퇴할 때 검사 (top50은 온라인 순위 확인 뒤 따로 준다)
   const AWL = st => (st.final && st.final.awList) || (st.car && st.car.awList) || [];
+  const seaB = (st, f) => (st.hist || []).some(h => h.lvl === '1군' && h.bat && !h.bat.fut && f(h.bat)), seaP = (st, f) => (st.hist || []).some(h => h.lvl === '1군' && h.pit && !h.pit.fut && f(h.pit));
+  const intlSum = (st, k, F) => { const t = {}; for (const f of F) t[f] = (st.car.intlRec || []).reduce((s, r) => s + ((r[k] && r[k][f]) || 0), 0); return t; };   // 국제대회 통산
   const BADGES = [
     { id: 'top50', name: '명예의 전당 TOP50', desc: '역대 최고점수 TOP50 순위표에 이름을 올린다', tone: 'gold',
       ico: ['..........', '.WWW.WWW..', '.W...W.W..', '.WWW.W.W..', '...W.W.W..', '.WWW.WWW..', '..........', 'Y.Y.Y.Y.Y.', '.Y.Y.Y.Y..', '..........'] },
@@ -497,13 +499,53 @@
       chk: st => ((st.final && st.final.money && st.final.money.cash) || 0) >= e * 10000,
       ico: ['..........', '.YYYYYYYY.', '.YKKKKKKY.', '.YKYYYYKY.', '.YKYWWYKY.', '.YKYYYYKY.', '.YKKKKKKY.', '.YYYYYYYY.', '..........', '..........'],
     })),
+    // ---- 빌드 106 (사용자 요청): 어려운 기록 · 재미 · 국제대회 통산 ----
+    { id: 'hs30', name: '30-30', desc: '1군 한 시즌 홈런 30개와 도루 30개를 함께 넘긴다', tone: 'green', chk: st => seaB(st, b => (b.HR || 0) >= 30 && (b.SB || 0) >= 30),
+      ico: ['..........', 'WWW.WWW...', '..W.W.W...', '.WW.W.W...', '..W.W.W...', 'WWW.WWW...', '..........', 'YYYYYYYYY.', '..........', '..........'] },
+    { id: 'hs40', name: '40-40', desc: '1군 한 시즌 홈런 40개와 도루 40개를 함께 넘긴다', tone: 'purple', chk: st => seaB(st, b => (b.HR || 0) >= 40 && (b.SB || 0) >= 40),
+      ico: ['..........', 'W.W.WWW...', 'W.W.W.W...', 'WWW.W.W...', '..W.W.W...', '..W.WWW...', '..........', 'YYYYYYYYY.', '.YYYYYYY..', '..........'] },
+    { id: 'w20', name: '20승 투수', desc: '1군 한 시즌 20승을 거둔다', tone: 'navy', chk: st => seaP(st, p => (p.W || 0) >= 20),
+      ico: ['..........', 'WWW.WWW...', '..W.W.W...', 'WWW.W.W...', 'W...W.W...', 'WWW.WWW...', '..........', '.Y..Y..Y..', '.YY.Y.YY..', '..YY.YY...'] },
+    { id: 'k300', name: '300탈삼진', desc: '1군 한 시즌 탈삼진 300개를 잡는다', tone: 'red', chk: st => seaP(st, p => (p.K || 0) >= 300),
+      ico: ['W..W...W..', 'W.W...W...', 'WW...W....', 'W.W...W...', 'W..W...W..', '..........', '..WWWW....', '.WRWWRW...', '.WRWWRW...', '..WWWW....'] },
+    { id: 'sb500', name: '대도', desc: '통산 도루 500개를 넘긴다', tone: 'orange', chk: st => (st.car.bat.SB || 0) >= 500,
+      ico: ['..........', '....WW....', '....WW....', '..WWWW....', '.W..WWW...', '...WW..W..', '..WW.W....', '.W....W...', 'W......WWW', '.......WWW'] },
+    { id: 'journey', name: '저니맨', desc: '1군에서 6개 팀 이상 유니폼을 입는다', tone: 'green', chk: st => new Set((st.hist || []).filter(h => h.lvl === '1군' && h.teamId).map(h => h.teamId)).size >= 6,
+      ico: ['...NNNN...', '...N..N...', '.NNNNNNNN.', '.NOONNOON.', '.NOONNOON.', '.NNNYYNNN.', '.NOONNOON.', '.NOONNOON.', '.NNNNNNNN.', '..........'] },
+    { id: 'nomvp', name: '무관의 제왕', desc: '통산 WAR 60을 넘기고도 MVP를 한 번도 받지 못하고 은퇴한다', tone: 'navy', chk: st => (st.car.war || 0) >= 60 && !(st.car.aw.MVP || 0),
+      ico: ['..........', 'W...WW...W', 'W.W.WW.W.W', 'W..W..W..W', 'W........W', 'W........W', 'WWWWWWWWWW', '..........', '..........', '..........'] },
+    { id: 'noring', name: '반지 없는 전설', desc: '리그 우승 없이 명예의 전당에 헌액된다 (국제대회 우승은 상관없다)', tone: 'purple', chk: st => !!(st.final.hof && st.final.hof.in) && !(st.car.aw.KS || 0),
+      ico: ['...WWWW...', '..W....W..', '.W......W.', '.W......W.', '..........', '.W......W.', '..W....W..', '...WWWW...', '..........', '..........'] },
+    { id: 'intlAvg', name: '국제용 방망이', desc: '국제대회 통산 타율 3할 3푼 5리 이상 (60타석 이상)', tone: 'red', chk: st => { const t = intlSum(st, 'bat', ['PA', 'AB', 'H']); return t.PA >= 60 && t.AB > 0 && t.H / t.AB >= 0.335; },
+      ico: ['........NN', '.......NN.', '......NN..', '.....NN...', '....NN....', '...NN.....', '..N..RRBB.', '.N...RRBB.', 'N....RRBB.', '..........'] },
+    { id: 'intlEra', name: '국제용 에이스', desc: '국제대회 통산 평균자책점 1점대 이하 (20이닝 이상)', tone: 'blue', chk: st => { const t = intlSum(st, 'pit', ['outs', 'ER']); return t.outs >= 60 && t.ER * 27 / t.outs < 2; },
+      ico: ['...WWWW...', '..WWWWWW..', '.WRWWWWRW.', '.WRWWWWRW.', '.WRWWWWRW.', '..WWWWWW..', '...WWWW...', '..........', '.RRRRBBBB.', '..........'] },
+    // ---- 빌드 106: 직접 플레이(커리어모드·랭킹전) · 랭킹전 — 은퇴 때가 아니라 그 자리에서 준다 (GG.award) ----
+    { id: 'ppHit', name: '첫 손맛', desc: '커리어모드·랭킹전 직접 플레이로 첫 안타를 친다', tone: 'green',
+      ico: ['.......NN.', '......NN..', '.....NN...', '....NN....', '...NN.....', '..NN..WW..', '.NN..WRRW.', 'NN...WRRW.', '......WW..', '..........'] },
+    { id: 'ppHR', name: '내 손으로 넘겼다', desc: '커리어모드·랭킹전 직접 플레이로 홈런을 친다', tone: 'red',
+      ico: ['.......WW.', '......WRRW', '.......WW.', '.....Y....', '...Y......', '.Y........', 'GGGGGGGGGG', 'GWGGWGGWGG', 'GGGGGGGGGG', '..........'] },
+    { id: 'ppWalk', name: '끝내기의 주인공', desc: '커리어모드·랭킹전 직접 플레이로 끝내기 안타를 친다', tone: 'gold',
+      ico: ['.B..W..R..', '..B.W.R...', '...BWR....', '.YYYWYYY..', '...RWB....', '..R.W.B...', '.R..W..B..', '..........', '..WWWWW...', '...WWW....'] },
+    { id: 'ppK10', name: '내 손으로 삼진 10개', desc: '커리어모드·랭킹전에서 직접 던져 한 경기에 삼진 10개를 잡는다', tone: 'purple',
+      ico: ['.W..W.WWW.', 'WW..W.W.W.', '.W..W.W.W.', '.W..W.W.W.', 'WWW.W.WWW.', '..........', 'R..R.R..R.', 'R.R..R.R..', 'RR...RR...', 'R.R..R.R..'] },
+    { id: 'ppChamp', name: '마지막 공까지', desc: '커리어모드에서 우승이 정해지는 경기를 직접 뛰어 이긴다 (리그 우승·국제대회 결승)', tone: 'orange',
+      ico: ['.YYYYYYYY.', 'Y.YYYYYY.Y', 'Y.YYYYYY.Y', '.YYYWWYYY.', '..YYWWYY..', '...YYYY...', '....YY....', '....YY....', '..NNNNNN..', '..........'] },
+    { id: 'rkWin', name: '랭킹전 첫 승리', desc: '온라인 랭킹전 시리즈에서 처음 이긴다', tone: 'green',
+      ico: ['..........', '....WW....', '...WWW....', '....WW....', '....WW....', '....WW....', '...WWWW...', '..........', 'YYYYYYYYYY', '..........'] },
+    { id: 'rkRow5', name: '연승 행진', desc: '온라인 랭킹전 한 시즌에 시리즈 5연승을 한다', tone: 'orange',
+      ico: ['....R.....', '...RR..R..', '..RRR.RR..', '..ROORRR..', '.RROOOOR..', '.ROOYYOR..', '.ROYYYOR..', '..ROYYOR..', '...RRRR...', '..........'] },
+    { id: 'rkSweep', name: '스윕', desc: '온라인 랭킹전 시리즈를 3전 전승으로 이긴다', tone: 'blue',
+      ico: ['........NN', '.......NN.', '......NN..', '.....NN...', '....NN....', '..YYYY....', '.YYYYYY...', 'YYYYYY....', 'Y.Y.Y.....', '..........'] },
+    { id: 'rkOwn', name: '내가 키운 라인업', desc: '타자 9명과 선발투수를 모두 보관함 선수로 채우고 랭킹전 시리즈를 이긴다', tone: 'gold',
+      ico: ['..........', '.RR.BB.GG.', '.RR.BB.GG.', 'RRRBBBGGG.', 'RRRBBBGGG.', '..........', '.YYYYYYYY.', '..YYYYYY..', '...YYYY...', '..........'] },
     { id: 'investGod', name: '투자의 신', desc: '고위험 투자에 성공한다', tone: 'orange', chk: st => !!(st.final && st.final.money && st.final.money.investGod),
       ico: ['.........W', '........WW', '.......W.W', '......W...', '.W...W....', 'W.W.W.....', '...W......', '..........', 'YYYYYYYYYY', '..........'] },
   ];
   // 홈에서 보여 주는 순서 (커리어 정점 → 개인 수상 → 우승·국제대회 → 타자 → 투수 → 여정)
-  const BADGE_ORDER = ['top50', 'hof', 'retnum', 'unanimous', 'season50', 'war100', 'ggAll', 'ggSeason', 'mvp', 'mvp4', 'gg5', 'roy', 'roymvp', 'titles10',
-    'ring', 'dynasty', 'ws', 'smvp', 'wbc', 'og', 'hr500', 'hit3000', 'avg400', 'hr50', 'w200', 'k3000', 'sv400', 'era1',
-    'intl8', 'tw', 'mlb', 'three', 'oneclub', 'age43', 'underdog', 'late', 'earn100', 'earn300', 'earn500', 'earn1000', 'cash50', 'cash300', 'cash1000', 'investGod'];
+  const BADGE_ORDER = ['ppHit', 'ppHR', 'ppWalk', 'ppK10', 'ppChamp', 'rkWin', 'rkSweep', 'rkRow5', 'rkOwn','top50', 'hof', 'retnum', 'unanimous', 'season50', 'war100', 'ggAll', 'ggSeason', 'mvp', 'mvp4', 'gg5', 'roy', 'roymvp', 'titles10',
+    'ring', 'dynasty', 'ws', 'smvp', 'wbc', 'og', 'hr500', 'hit3000', 'sb500', 'avg400', 'hr50', 'hs30', 'hs40', 'w200', 'k3000', 'sv400', 'era1', 'w20', 'k300',
+    'intl8', 'intlAvg', 'intlEra', 'tw', 'mlb', 'three', 'oneclub', 'journey', 'age43', 'underdog', 'late', 'nomvp', 'noring', 'earn100', 'earn300', 'earn500', 'earn1000', 'cash50', 'cash300', 'cash1000', 'investGod'];
   BADGES.sort((a, b) => BADGE_ORDER.indexOf(a.id) - BADGE_ORDER.indexOf(b.id));
   // ---------- 65차: 영구결번 ----------
   //   명예의 전당 헌액 + 한 팀(T)에서: 1군 8시즌 이상 · WAR 40 이상 · T 소속으로 골든글러브 2회 이상
@@ -615,6 +657,20 @@
     if (st) st._newBadges = (st._newBadges || []).concat([id]);
     return true;
   }
+  // 빌드 106: 경기 중·시리즈 뒤에 바로 주는 뱃지 — 받으면 아래쪽에 잠깐 알린다. ms: 결과 장면이 끝난 뒤에 뜨게 늦추는 시간
+  let badgeQ = [], badgeT = null;
+  function awardNow(id, who, ms) {
+    if (!BADGES.some(b => b.id === id) || !giveBadge(null, id, { who: who || '' })) return false;
+    setTimeout(() => { badgeQ.push(id); if (!badgeT) badgeToast(); }, ms || 0); return true;
+  }
+  function badgeToast() {
+    const old = document.getElementById('badge-toast'); if (old) old.remove();
+    const x = BADGES.find(b => b.id === badgeQ[0]); badgeQ.shift(); if (!x) { badgeT = null; return; }
+    const t = document.createElement('div'); t.id = 'badge-toast'; t.setAttribute('role', 'status');
+    t.innerHTML = `<canvas class="badge-pix" width="16" height="16"></canvas><span><span class="tiny">🎖️ 새 뱃지</span><b>${esc(x.name)}</b></span>`;
+    document.body.appendChild(t); drawBadge(t.querySelector('canvas'), x, true);
+    badgeT = setTimeout(badgeToast, 3200);
+  }
   function badgePanel() {
     const mine = myBadges(), got = BADGES.filter(x => mine[x.id]).length;
     const waitL = store.get(KEY_BADGE_WAIT, []), waiting = id => Array.isArray(waitL) && waitL.some(w => w.id === id);
@@ -721,7 +777,7 @@
       if (!LB_ON) sub = '이 기기 기록';
     }
     const tabs = `<div class="lg-pick" style="margin-bottom:8px">${[['all', '역대 골든글러브'], ['season', '시즌 골든글러브']].map(([k, t]) => `<button class="${tab === k ? 'on' : ''}" data-act="lu-tab" data-v="${k}">${t}</button>`).join('')}</div>`;
-    if (!rows) return pageShell('골든글러브 라인업', `${tabs}<div class="panel muted small">라인업을 불러오는 중…</div>`);
+    if (!rows) return pageShell('명예의 전당 골든글러브', `${tabs}<div class="panel muted small">라인업을 불러오는 중…</div>`);
     const by = lineupPick(rows);
     const slot = (r, label, cls) => `<div class="lu-slot ${cls}">${r
       ? `<canvas class="pod-av lu-av" width="16" height="16" data-av="${+r.avatar || 1}" data-color="${esc(r.color || '#3d4a5c')}"></canvas>
@@ -744,7 +800,7 @@
     <div class="lu-bench">${slot((by.DH || [])[0], '지명타자', 'lu-dh')}${slot((by.RP || [])[0], '불펜투수', 'lu-rp')}</div>`;
     const S = seasonInfo();
     const head = tab === 'season' ? `오늘 은퇴한 선수 중 포지션별 커리어 점수 1위 · 새 시즌까지 ${leftText(S.end - Date.now())}` : '역대 포지션별 커리어 점수 1위';
-    return pageShell('골든글러브 라인업', `${tabs}<div class="panel lu-panel"><div class="tiny muted" style="margin-bottom:8px">${head} · ${esc(sub)} · 이도류는 처음 고른 포지션</div>${field}</div>`);
+    return pageShell('명예의 전당 골든글러브', `${tabs}<div class="panel lu-panel"><div class="tiny muted" style="margin-bottom:8px">${head} · ${esc(sub)} · 이도류는 처음 고른 포지션</div>${field}</div>`);
   }
   function drawPodium() {
     document.querySelectorAll('canvas.pod-av, canvas.cont-av').forEach(cv => drawAvatar(cv, +cv.dataset.av || 1, cv.dataset.color));
@@ -812,8 +868,8 @@
         ${sv && !sv.done ? contCard(sv) : ''}
         <button class="btn ${sv && !sv.done ? '' : 'go'} block" data-act="new">커리어모드 시작</button>
         ${window.ModesUI ? '<button class="btn block" data-act="x-go" data-v="x-online">🏆 온라인 랭킹전</button>' : ''}
-        ${window.Life ? '<button class="btn block" data-act="l-go">🌱 인생모드 <span class="chip red">베타</span></button>' : ''}
-        <button class="btn block" data-act="page" data-v="lineup">🧤 골든글러브 라인업</button>
+        ${window.Life ? '<button class="btn block" data-act="l-go">🌱 인생모드</button>' : ''}
+        <button class="btn block" data-act="page" data-v="lineup">🧤 명예의 전당 골든글러브</button>
         ${window.ModesUI ? '<button class="btn block" data-act="x-go" data-v="x-vault">🗂️ 선수 보관함</button>' : ''}
         ${App.admin ? `<button class="btn block small ghost" data-act="admin">${App.dev ? '<span class="admin-on">관리자 모드 ON</span> · 끄기' : '관리자 모드 들어가기'}</button>` : ''}
       </div>
@@ -1621,7 +1677,7 @@
   function cgRun(o) {   // o: { st, sides(원정·홈), names, colors, my, title, seed, rules, done(box) }
     const sides = o.sides, g = Modes.createGame('cg-' + o.seed, o.seed, sides[0], sides[1], { mine: o.my, rules: o.rules });
     g.title = o.title; g.finish = () => { let n = 0; while (!g.v.done && n++ < 20000) g.it.next(); g.closed = true; };
-    ModesUI.extWatch({ g, lg: cgLg(o.st, sides, o.names, o.colors, o.my), ids: [CME], colors: o.colors, done: box => o.done(box), quit: () => { App.view = o.back; render(); window.scrollTo(0, 0); } });
+    ModesUI.extWatch({ g, lg: cgLg(o.st, sides, o.names, o.colors, o.my), ids: [CME], colors: o.colors, done: (box, tb, pk) => o.done(box, pk), quit: () => { App.view = o.back; render(); window.scrollTo(0, 0); } });
   }
   function cgSeed(...a) { return Modes._t.hash(a.join('|')) >>> 0; }
   // 다시 계산: 시즌 시작 전 상태 → 시즌 → 이번 시즌 국가대표 소집 답을 같은 순서로
@@ -1645,9 +1701,11 @@
     const meP = cgMe(st), side = tid => { const pool = poolOf(tid); if (tid === myT) pool.push(meP); return cgSide(tid, pool, tid === myT ? meP : null, { gi, start: gi % 4 === 0 }); };
     const sides = [side(awayT), side(homeT)], my = homeT === myT ? 1 : 0, k = gm.k;
     cgRun({ st, sides, my, names: [Sim.teamName(st, awayT), Sim.teamName(st, homeT)], colors: [TEAMCOLOR(awayT) || '#3d4a5c', TEAMCOLOR(homeT) || '#3d4a5c'], title: `${r.name} ${gi + 1}차전`, seed: cgSeed(st.seed, st.year, 'ps', k), rules: { maxInn: 30 }, back: 'post',
-      done: box => {
+      done: (box, pk) => {
         if (box.win != null) { const L = cgLine(box), w = box.win, wi = sides[0].tid === w ? 0 : 1; App.cg.ps[k] = { w, runs: [box.sc[wi], box.sc[1 - wi]], ln: L }; cgRerun(); }
-        const r2 = App.res.league.post.rounds[ps.idx]; ps.shown = gi + 1; ps.playing = false;
+        const r2 = App.res.league.post.rounds[ps.idx];
+        { const p2 = App.res.league.post; if (pk && box.win === myT && p2.champion === myT && ps.idx === p2.rounds.length - 1 && r2 && gi === r2.games.length - 1) awardNow('ppChamp', st.me.name, 300); }   // 우승이 정해진 경기
+        ps.shown = gi + 1; ps.playing = false;
         if (!r2 || ps.shown >= r2.games.length) { ps.idx++; ps.shown = 0; }
         App.view = 'post'; render(); window.scrollTo(0, 0);
       } });
@@ -1666,9 +1724,10 @@
     const sp = st.me.pos === 'SP' && (n === 1 || gm.stage !== '조별리그' && n % 2 === 0);
     const sides = [cgSide('KOR', kor, meP, { start: sp, gi: n }), cgSide('NATO', opp, null, { gi: n })];
     cgRun({ st, sides, my: 0, names: ['대한민국', gm.opp], colors: ['#1d4ed8', '#b91c1c'], title: `${R0.name} ${gm.stage} · vs ${gm.opp}`, seed: cgSeed(st.seed, R0.id, gm.stage), rules: { tb: 10, maxInn: 30 }, back: 'intl',
-      done: box => {
+      done: (box, pk) => {
         App.intlAsk = null;
         if (box.win != null) {
+          if (pk && gm.stage === '결승' && box.win === 'KOR') awardNow('ppChamp', st.me.name, 300);
           const L = cgLine(box), C = App.cg, F = C.intlF[R0.id] || (C.intlF[R0.id] = { id: R0.id, g: {} });
           F.g[gm.stage] = { win: box.win === 'KOR', score: [box.sc[0], box.sc[1]], bat: L.bat, pit: L.pit };
           const s2 = JSON.parse(C.snapI[R0.id]); s2.intlForce = F; const r = Sim.choose(s2, call.v); App.st = s2;
@@ -1864,8 +1923,8 @@
   // 33차: 우승컵 드는 애니메이션 — 고교 전국대회·대학리그·프로 포스트시즌·국가대표 우승 때 한 번씩
   function trophyTitles() {
     const st = App.st, res = App.res;
-    if (App.view === 'intl' && App.intlRes && App.intlShown >= App.intlRes.games.length && /금메달|^우승/.test(App.intlRes.result) && !App.intlRes._tro) {
-      App.intlRes._tro = true; return { list: [`${App.intlRes.year} ${App.intlRes.name} ${App.intlRes.result}`], who: '대한민국 국가대표', gold: App.intlRes.result === '금메달' };
+    if (App.view === 'intl' && App.intlRes && App.intlShown >= App.intlRes.games.length && /[금은동]메달|^우승/.test(App.intlRes.result) && !App.intlRes._tro) {
+      App.intlRes._tro = true; return { list: [`${App.intlRes.year} ${App.intlRes.name} ${App.intlRes.result}`], who: '대한민국 국가대표', medal: { '금메달': 1, '은메달': 2, '동메달': 3 }[App.intlRes.result] || 0 };   // 은·동메달도 (사용자 요청)
     }
     if (!res || res._tro || !st) return null;
     const post = res.league && res.league.post;
@@ -1907,41 +1966,100 @@
     const cv = $modal.querySelector('.aw-av'); if (cv) drawAvatar(cv, me.avatar || 1, me.team ? TEAMCOLOR(me.team) : '#3d4a5c');
     return true;
   }
+  // 2026-12-22 (사용자 요청): 우승 장면 — 야간 경기장 그라운드에 팀 전체가 모여 우승컵을 든다. 금메달(올림픽·아시안게임)은 다 같이 메달을 들고 태극기를 흔든다
+  //   132×88 픽셀, t = 초. o = { color 팀 색, seed 내 얼굴, medal 금메달이면 true, kor 국가대표 }
+  function drawChamp(ctx, t, o) {
+    const W = 132, H = 88, TC = o.color, DK = '#1b1b1b', WH = '#f4f1ea', G1 = '#f5c542', G2 = '#b8860b', G3 = '#fff3b0';
+    const [M1, M2, M3] = o.medal === 2 ? ['#d3dae3', '#7f8a99', '#ffffff'] : o.medal === 3 ? ['#d98a4e', '#8a5222', '#ffd2a8'] : [G1, G2, G3];   // 메달 색: 금 · 은 · 동
+    const rect = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); };
+    const ez = p => { p = Math.max(0, Math.min(1, p)); return 1 - (1 - p) * (1 - p); };
+    // 하늘 · 조명탑 · 관중석 · 펜스 · 잔디 · 마운드
+    rect(0, 0, W, H, '#141d38'); rect(0, 12, W, 10, '#1c2850');
+    for (const [x, y] of [[9, 4], [31, 8], [52, 3], [80, 7], [101, 3], [122, 9]]) if (Math.floor(t * 2 + x) % 5) rect(x, y, 1, 1, '#cfd8ff');
+    for (const x of [14, 112]) { rect(x + 2, 10, 2, 18, '#5b6b8c'); rect(x - 2, 5, 10, 5, '#3d4a66'); for (let i = 0; i < 4; i++) { rect(x - 1 + i * 2 + (i > 1 ? 1 : 0), 6, 1, 1, '#fff8d8'); rect(x - 1 + i * 2 + (i > 1 ? 1 : 0), 8, 1, 1, '#fff8d8'); } }
+    rect(0, 24, W, 18, '#252d45');
+    const CR = [TC, '#e8e2d0', '#c98e64', '#8fb3ff', '#f1c9a5', TC];
+    for (let r = 0; r < 5; r++) for (let x = r % 2; x < W; x += 3) { const n = (x * 7 + r * 13) % 17, up = Math.sin(t * 7 - x * 0.12 + r) > 0.5 ? 1 : 0; if (n < 14) rect(x, 26 + r * 3 - up, 2, 2, CR[n % CR.length]); }
+    for (let i = 0; i < 3; i++) { const q = Math.floor(t * 6) * 37 + i * 53; rect(q % W, 26 + q % 13, 2, 2, '#ffffff'); }   // 카메라 불빛
+    rect(0, 41, W, 6, '#1f5a3a'); rect(0, 41, W, 1, '#f2c94c');
+    rect(0, 47, W, H - 47, '#3f9151'); for (let x = 0; x < W; x += 16) rect(x, 47, 8, H - 47, '#388549');
+    for (let i = 0; i < 9; i++) rect(24 + Math.max(0, 7 - i * 2), 75 + i, 85 - Math.max(0, 7 - i * 2) * 2, 1, i % 4 === 3 ? '#b98350' : '#c9915a');
+    // 불꽃놀이
+    if (t > 1.3) for (let i = 0; i < 3; i++) { const p = ((t - 1.3) * 0.7 + i * 0.37) % 1, k = Math.floor((t - 1.3) * 0.7 + i * 0.37), cx = 26 + ((k * 47 + i * 41) % 80), cy = 9 + ((k * 5 + i * 7) % 9); if (p < 0.8) for (let a = 0; a < 10; a++) { const an = a * Math.PI / 5, r = 1 + p * 11; rect(cx + Math.cos(an) * r, cy + Math.sin(an) * r * 0.8 + p * p * 3, 1, 1, p > 0.6 ? '#8a7a4a' : [G1, '#ff8f7a', '#8fd0ff'][(k + i) % 3]); } }
+    const skins = ['#f1c9a5', '#e0ac85', '#c98e64', '#f1c9a5', '#a86f4c'], dark = shade(TC);
+    // 사람: (x, 발 y) 정면. a: 'up' 만세 · 'one' 한 팔 · 'cup' 머리 위로 두 손
+    const man = (x, y, f) => {
+      x = Math.round(x); y = Math.round(y); const run = f.run ? (Math.floor(t * 10 + x) % 2 ? 1 : 0) : -1;
+      rect(x - 3, y - 6, 3, run === 1 ? 5 : 6, '#e4dfd2'); rect(x + 1, y - 6, 3, run === 0 ? 5 : 6, '#e4dfd2');
+      rect(x - 3, y - (run === 1 ? 2 : 1), 3, 1, DK); rect(x + 1, y - (run === 0 ? 2 : 1), 3, 1, DK);
+      rect(x - 4, y - 14, 9, 8, WH); rect(x - 4, y - 7, 9, 1, DK); rect(x, y - 14, 1, 7, TC); rect(x + 2, y - 12, 2, 1, TC); rect(x + 2, y - 10, 2, 1, TC);
+      const L = f.a === 'up' || f.a === 'cup', R = L || f.a === 'one', cl = f.a === 'cup' ? 1 : 0;
+      if (L) { rect(x - 6 + cl, y - 18, 2, 6, WH); rect(x - 6 + cl, y - 18, 2, 1, TC); rect(x - 6 + cl, y - 22, 2, 4, f.skin); } else { rect(x - 6, y - 14, 2, 4, WH); rect(x - 6, y - 10, 2, 3, f.skin); }
+      if (R) { rect(x + 5 - cl, y - 18, 2, 6, WH); rect(x + 5 - cl, y - 18, 2, 1, TC); rect(x + 5 - cl, y - 22, 2, 4, f.skin); } else { rect(x + 5, y - 14, 2, 4, WH); rect(x + 5, y - 10, 2, 3, f.skin); }
+      rect(x - 3, y - 20, 7, 6, f.skin); rect(x - 3, y - 19, 1, 2, f.hair); rect(x + 3, y - 19, 1, 2, f.hair);
+      rect(x - 3, y - 23, 7, 3, TC); rect(x - 2, y - 24, 5, 1, TC); rect(x - 4, y - 20, 9, 1, dark); rect(x, y - 22, 1, 1, '#ffffff');
+      rect(x - 1, y - 18, 1, 1, DK); rect(x + 2, y - 18, 1, 1, DK); rect(x - 1, y - 16, 4, 1, '#ffffff'); rect(x, y - 15, 2, 1, '#9b4a3a');
+      if (o.medal && t > 1) { rect(x - 2, y - 14, 1, 2, '#2f6fd0'); rect(x + 2, y - 14, 1, 2, '#d8402f'); if (!f.hold) { rect(x - 1, y - 12, 3, 3, M1); rect(x, y - 11, 1, 1, M3); } }
+      if (f.hold && t > 1) { const hx = x + 6, hy = y - 22; rect(hx - 2, hy - 1, 1, 3, '#2f6fd0'); rect(hx + 1, hy - 1, 1, 3, '#d8402f'); rect(hx - 2, hy - 6, 4, 6, M1); rect(hx - 3, hy - 5, 6, 4, M1); rect(hx - 1, hy - 4, 2, 2, M3); }
+    };
+    // 태극기 (국가대표): 깃대를 든 동료
+    const flag = (x, y) => { rect(x, y - 22, 1, 26, '#d9b26b'); for (let i = 0; i < 24; i++) { const w = Math.round(Math.sin(t * 6 - i * 0.45) * 1.4), X = x + 1 + i, Y = y - 22 + w; rect(X, Y, 1, 15, '#ffffff'); const d = i - 11.5; for (let j = 0; j < 15; j++) { const e = j - 7; if (d * d + e * e < 18) rect(X, Y + j, 1, 1, e < Math.sin(d * 0.75) * 1.6 ? '#cd2e3a' : '#0047a0'); }
+      if ((i >= 3 && i <= 5) || (i >= 18 && i <= 20)) for (const j of [2, 4, 10, 12]) rect(X, Y + j, 1, 1, DK); } };
+    // 등장: 양쪽에서 달려와 모인다 → 1.1초에 번쩍
+    const mate = (i, x, y, late) => { const side = x < 66 ? -1 : 1, p = ez((t - late) / 0.9), here = p >= 1, hop = here ? Math.abs(Math.sin(t * 6.5 + i * 1.7)) * 3 : 0; man(x + side * (1 - p) * 80, y - Math.round(hop), { skin: skins[(i * 3 + 1) % 5], hair: '#1b1b1b', run: !here, a: !here ? '' : o.medal ? 'one' : i % 3 === 1 ? 'one' : 'up', hold: o.medal && here }); };
+    if (o.kor) { const p = ez(t / 0.9); flag(2 - (1 - p) * 40, 52); flag(104 + (1 - p) * 40, 52); }   // 관중석 앞에서 뒤쪽으로
+    [[17, 71], [36, 69], [53, 70], [80, 70], [97, 69], [115, 71]].forEach(([x, y], i) => mate(i, x, y, 0.05 * i));
+    [[27, 82], [46, 81], [88, 81], [107, 82]].forEach(([x, y], i) => mate(i + 6, x, y, 0.1 + 0.06 * i));
+    // 나: 가운데. 우승컵(메달)을 머리 위로
+    let s = ((o.seed || 1) * 9301 + 49297) % 233280; const rnd = () => (s = (s * 9301 + 49297) % 233280) / 233280;
+    const mySkin = ['#f1c9a5', '#e0ac85', '#c98e64', '#a86f4c'][Math.floor(rnd() * 4)], myHair = ['#1b1b1b', '#3b2618', '#5a3a22'][Math.floor(rnd() * 3)];
+    const lift = ez((t - 1) / 0.45), hop = t > 1.5 ? Math.round(Math.abs(Math.sin(t * 4)) * 2) : 0, X = 66, Y = 84 - hop;
+    man(X, Y, { skin: mySkin, hair: myHair, a: lift > 0.45 ? 'cup' : '', hold: false });
+    const by = Y - 22 + Math.round((1 - lift) * 14);   // 컵 바닥 (들기 전에는 가슴 앞)
+    if (lift >= 1) for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6 + t * 0.5, r0 = 14, r1 = 17 + (i % 2) * 3; if (Math.sin(a) < 0.05) for (let r = r0; r < r1; r++) rect(X + Math.cos(a) * r, by - 9 + Math.sin(a) * r, 1, 1, '#ffe48a'); }   // 빛줄기
+    if (o.medal) {
+      for (let i = 0; i < 5; i++) { rect(X - 5 + Math.floor(i / 2), by - 1 - i, 2, 1, '#2f6fd0'); rect(X + 4 - Math.floor(i / 2), by - 1 - i, 2, 1, '#d8402f'); }
+      const cy = by - 10; for (let j = -6; j <= 6; j++) { const w = Math.floor(Math.sqrt(42 - j * j)); rect(X - w, cy + j, w * 2 + 1, 1, M2); } for (let j = -5; j <= 5; j++) { const w = Math.floor(Math.sqrt(27 - j * j)); rect(X - w, cy + j, w * 2 + 1, 1, M1); }
+      const NUM = { 1: ['.#.', '##.', '.#.', '.#.', '.#.', '.#.', '###'], 2: ['###', '..#', '..#', '###', '#..', '#..', '###'], 3: ['###', '..#', '..#', '###', '..#', '..#', '###'] }[o.medal] || [];
+      NUM.forEach((r, j) => { for (let i = 0; i < 3; i++) if (r[i] === '#') rect(X - 1 + i, cy - 3 + j, 1, 1, M2); }); rect(X - 3, cy - 4, 1, 2, M3);   // 순위 숫자
+    } else {
+      const C = ['..GGGGGGGGG..', 'GGGLGGGGGGGGG', 'G.GLGGGGGGD.G', 'G.GLGGGGGGD.G', 'GGGLGGGGGGDGG', '..GGLGGGGDD..', '...GGGGGDD...', '....GGGDD....', '.....GGD.....', '......G......', '.....GGD.....', '...BBBBBBB...', '...BBBBBBB...'];
+      C.forEach((row, j) => { for (let i = 0; i < 13; i++) { const c = { G: G1, D: G2, L: G3, B: '#5a3a22' }[row[i]]; if (c) rect(X - 6 + i, by - 13 + j, 1, 1, c); } });
+    }
+    if (lift >= 1 && Math.floor(t * 3) % 3 === 0) { const sx = X + 5, sy = by - 13; rect(sx - 2, sy, 5, 1, '#ffffff'); rect(sx, sy - 2, 1, 5, '#ffffff'); }   // 반짝
+    // 꽃가루
+    if (t > 1.1) for (let i = 0; i < 46; i++) { const sp = 14 + (i * 7) % 13, y = ((t - 1.1) * sp + i * 23) % (H + 30) - 30 , y2 = (t - 1.1) * sp < 30 && y > (t - 1.1) * sp * 3 ? -9 : y; rect((i * 29 + Math.sin(t * 2 + i) * 4 + W) % W, y2, i % 3 ? 1 : 2, 1, [G1, '#ffffff', '#ff8f7a', '#8fb3ff', TC][i % 5]); }
+  }
+  // 움직임을 줄인 기기에서는 다 모인 장면 한 장만
+  function playChamp(cv, o) {
+    const ctx = cv.getContext('2d'), still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (still) { drawChamp(ctx, 3.1, o); return; }
+    const t0 = performance.now(); drawChamp(ctx, 0, o);
+    const tick = now => { if (!cv.isConnected) return; drawChamp(ctx, Math.max(0, (now - t0) / 1000), o); requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+  }
   function maybeTrophy() {
     if (App.st && App.st.done && App.view === 'retire') return;
     if (maybeAwards()) return;   // 시상식이 먼저, 우승컵은 '시즌 결산 보기'를 누른 뒤
     const t = trophyTitles();
     if (!t) return;
-    const me = App.st.me;
+    const me = App.st.me, MD = ['', '금메달', '은메달', '동메달'][t.medal || 0];
     const colors = ['#d4a52f', '#f5d76e', '#ffffff', '#c4352b', '#8fb3ff'];
     let conf = '';
     for (let i = 0; i < 40; i++) conf += `<i style="left:${(i * 41) % 100}%;background:${colors[i % colors.length]};animation-delay:${(0.9 + (i * 0.11) % 1.8).toFixed(2)}s;animation-duration:${(2.4 + (i % 5) * 0.3).toFixed(2)}s"></i>`;
-    const cup = t.gold
-      ? '<g class="tro-cup"><path d="M70 6 L80 6 L86 22 L74 22 Z M80 6 L90 6 L86 22 Z" fill="#c4352b"/><circle cx="80" cy="30" r="11" fill="#f5c542" stroke="#b8860b" stroke-width="2"/><text x="80" y="34" text-anchor="middle" font-size="11" font-weight="900" fill="#8a6200">1</text></g>'
-      : '<g class="tro-cup"><path d="M66 6 H94 V16 Q94 34 80 36 Q66 34 66 16 Z" fill="#f5c542" stroke="#b8860b" stroke-width="2"/><path d="M66 10 Q56 10 58 20 Q60 26 67 26" fill="none" stroke="#b8860b" stroke-width="3"/><path d="M94 10 Q104 10 102 20 Q100 26 93 26" fill="none" stroke="#b8860b" stroke-width="3"/><rect x="76" y="36" width="8" height="7" fill="#d4a52f"/><rect x="70" y="43" width="20" height="5" rx="1" fill="#8a6200"/><path d="M71 12 Q72 24 78 30" stroke="#fff6c8" stroke-width="2" fill="none" opacity=".8"/></g>';
     App.troView = App.view;
     $modal.innerHTML = `<div class="tro-overlay" data-act="trophy-ok">
       <div class="hof-confetti">${conf}</div>
       <div class="tro-box">
-        <svg class="tro-svg" viewBox="0 0 160 190" aria-hidden="true">
-          <ellipse cx="80" cy="182" rx="40" ry="6" fill="rgba(0,0,0,.25)"/>
-          <g class="tro-arms" stroke-linecap="round" stroke-linejoin="round" fill="none">
-            <g class="arm-l"><path d="M66 92 L52 66 L60 44" stroke="#1b2233" stroke-width="12"/><path d="M66 92 L52 66 L60 44" stroke="#f4f4f6" stroke-width="8"/></g>
-            <g class="arm-r"><path d="M94 92 L108 66 L100 44" stroke="#1b2233" stroke-width="12"/><path d="M94 92 L108 66 L100 44" stroke="#f4f4f6" stroke-width="8"/></g>
-          </g>
-          ${cup}
-          <rect x="66" y="88" width="28" height="44" rx="6" fill="#f4f4f6" stroke="#1b2233" stroke-width="2"/>
-          <text x="80" y="118" text-anchor="middle" font-size="15" font-weight="900" fill="#c4352b">${esc(me.num)}</text>
-          <rect x="68" y="132" width="10" height="42" rx="4" fill="#e9e9ee" stroke="#1b2233" stroke-width="2"/><rect x="82" y="132" width="10" height="42" rx="4" fill="#e9e9ee" stroke="#1b2233" stroke-width="2"/>
-          <circle cx="80" cy="74" r="13" fill="#f1c9a5" stroke="#1b2233" stroke-width="2"/>
-          <path d="M66 70 Q66 56 80 56 Q94 56 94 70 Z" fill="#1b2233"/><rect x="88" y="67" width="12" height="4" rx="2" fill="#1b2233"/>
-        </svg>
-        <div class="hof-kicker">CHAMPIONS</div>
+        <canvas class="tro-scene" width="132" height="88" role="img" aria-label="${t.medal ? `그라운드에서 ${MD}을 든 선수들` : '그라운드에서 우승컵을 든 선수들'}"></canvas>
+        <div class="hof-kicker">${['CHAMPIONS', 'CHAMPIONS', 'SILVER MEDAL', 'BRONZE MEDAL'][t.medal || 0]}</div>
         <div class="tro-big">${t.list.length > 1 ? '우승!' : esc(t.list[0].replace(/^\d+ /, ''))}</div>
         ${t.list.length > 1 ? `<div class="tro-list">${t.list.map(x => `<span>🏆 ${esc(x)}</span>`).join('')}</div>` : `<div class="tro-sub">${esc(t.list[0].slice(0, 4))}년 · ${esc(t.who)}</div>`}
-        <div class="tro-msg">${esc(me.name)}, ${t.gold ? '금메달을' : '우승컵을'} 번쩍 들어 올렸다!</div>
+        <div class="tro-msg">${esc(me.name)}, 동료들과 함께 ${t.medal ? MD + '을' : '우승컵을'} 번쩍 들어 올렸다!</div>
         <button class="btn go" data-act="trophy-ok">계속</button>
       </div></div>`;
+    const kor = App.view === 'intl', cv = $modal.querySelector('.tro-scene');
+    if (cv) playChamp(cv, { color: kor ? '#1d4ed8' : (me.team && TEAMCOLOR(me.team)) || '#1f3a68', seed: me.avatar || 1, medal: t.medal || 0, kor });
   }
   // 23차: 명예의 전당 헌액식 (은퇴 결산 첫 진입 때 한 번, '다시 보기'로 재생)
   function showHof() {
@@ -2717,7 +2835,7 @@
     return false;
   }
   // 확장 모드(modes-ui.js)가 쓰는 공용 도구
-  window.GG = { App, store, $modal, render, save, armed, drawAvatar, TEAMCOLOR, cardData, standingsHTML, recTable, teamRoster, awardsHTML, barsHTML, cardBg, lbFetch, sbAuth, LB_ON, LOCALHOST, openCard, cardAw: a => sortAw(mergeAw(a.filter(awKeep))), cardTrophy: trophyList };   // lbFetch·LB_ON·LOCALHOST: 단장모드 온라인 서버용
+  window.GG = { App, award: awardNow, store, $modal, render, save, armed, drawAvatar, TEAMCOLOR, cardData, standingsHTML, recTable, teamRoster, awardsHTML, barsHTML, cardBg, lbFetch, sbAuth, LB_ON, LOCALHOST, openCard, cardAw: a => sortAw(mergeAw(a.filter(awKeep))), cardTrophy: trophyList };   // lbFetch·LB_ON·LOCALHOST: 단장모드 온라인 서버용
   document.addEventListener('click', e => {
     const el = e.target.closest('[data-act]');
     if (!el) return;
