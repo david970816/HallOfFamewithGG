@@ -540,6 +540,7 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
         const o = { base, foreign, age };
         if (i === aqI) { o.name = asia[0]; o.age = st.year - asia[2] + 1; }
         else if (foreign) { o.name = (pos === "SP" ? fNames[spCount] : i === fH2 ? fNames[4] : fNames[0]) || undefined; if (born[o.name]) o.age = st.year - born[o.name] + 1; }
+        if (o.name && o.name === (DATA.kboStarF || {})[td.id]) o.starP = 1;
         if (rp) { o.name = rp.name; if (rp.age != null) { o.age = Math.max(20, rp.age); o.starP = rp.star ? 1 : 0; } }   // 간판(S)만 스타 → 리그 전체 스타 비율이 생성 리그(8%)와 비슷하게
         const gp = genOther(st, t.id, pos, o); if (i === aqI) gp.aq = 1; t.act.push(gp.id);
       });
@@ -1914,7 +1915,7 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
     const fB = res.futBat, fP = res.futPit, minorGood = (fB && fB.PA >= 100 && OPS(fB) >= 0.850) || (fP && fP.outs >= 90 && ERA(fP) <= 3.5);
     if (g === 'minor') club = [`2군 감독: "${minorGood ? pick2(['1군 콜업은 시간문제다.', '2군에선 더 보여줄 게 없다. 올려 보내야 한다.', '이 정도면 1군에서도 통한다.']) : pick2(['아직 다듬을 게 남았다. 서두르지 않는다.', '훈련량은 2군에서 제일 많다.', '하나씩 늘고 있다. 조급해하지 않는다.'])}"`];
     else if (g === 'inj') club = [`트레이너: "${pick2(['재활 일정은 순조롭다. 본인이 누구보다 의지가 강하다.', '서두르면 더 길어진다. 천천히 만든다.'])}"`];
-    else if (tr >= 65) club = [okG ? `감독: "${pick2([`${nm}은(는) 걱정 안 하는 선수다. 알아서 한다.`, '라인업 짤 때 제일 먼저 적는 이름이다.', '팀의 중심이다. 말이 필요 없다.'])}"` : `감독: "${pick2(['성적은 아쉬워도 훈련 태도는 팀에서 최고다.', '믿고 기다린다. 반드시 돌아온다.'])}"`];
+    else if (tr >= 65) club = [okG ? `감독: "${pick2([`${josa(nm, "은", "는")} 걱정 안 하는 선수다. 알아서 한다.`, '라인업 짤 때 제일 먼저 적는 이름이다.', '팀의 중심이다. 말이 필요 없다.'])}"` : `감독: "${pick2(['성적은 아쉬워도 훈련 태도는 팀에서 최고다.', '믿고 기다린다. 반드시 돌아온다.'])}"`];
     else if (tr <= 40) club = [okG ? `프런트: "${pick2(['실력은 인정한다. 다만 구단과의 관계는 미묘하다.', '성적은 좋다. 그래도 계약 얘기만 나오면 분위기가 싸해진다.'])}"` : `코치진: "${pick2(['올겨울 보여주는 게 없으면 자리가 위험하다.', '기회는 충분히 줬다. 이제 본인 몫이다.'])}"`];
     else club = [okG ? `${coach}: "${pick2(['올해 정말 많이 늘었다. 준비하는 과정이 좋다.', '이제 팀이 기대는 선수가 됐다.', '본인이 뭘 해야 하는지 정확히 안다.'])}"` : `${coach}: "${pick2(['가진 건 있다. 꾸준함만 붙으면 된다.', '겨울에 할 숙제가 분명하다.', '자신감만 찾으면 달라질 선수다.'])}"`];
     if (me.age >= 32 && g !== 'inj') club.push(`후배 동료: "${pick2([`${nm} 선배가 먼저 나와서 훈련하니까 다들 따라 나온다.`, '덕아웃에서 제일 목소리 큰 사람. 분위기 메이커다.', '모르는 게 있으면 다 선배한테 물어본다.'])}"`);
@@ -3602,7 +3603,7 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
     return { tier: me.tier, peak: me.peak, pa: me.pa, growth: me.growth, aging: me.aging, care: me.care, trust: me.trust, pop: me.pop, dur: me.dur, fit: fitOf(me), twMult: me.twMult, scout: Math.round(me.scout.score * 10) / 10, svc: me.svc, faAt: me.faAt, lvl: me.lvl, bigInj: me.bigInj, flags: me.flags };
   }
 
-  return {
+  return { josa,
     BAL, LABEL, POSNAME, BAT, PIT, ALL, GROUP,
     newGame, makeCandidates, playSeason, pendingItem, choose, voluntaryRetire, careerScore, effR, intlOpp: INTL_OPP,
     view, debug, interest, draftRange, man, teamName, velo, ovrAt, valAt, expWAR, scoreParts, mainKeys, oppKeys, LCFG, cfgOf, leagueList, myLeagueId, findTeam,

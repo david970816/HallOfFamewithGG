@@ -749,7 +749,7 @@ const Modes = (function () {
         if (aq) { foreign = true; base += 4; }
         const rp = foreign ? null : take(pos);
         const id = td.id + ':' + i;
-        players[id] = top(aiKeyBoost(genPlayer(R, id, pos, base + MB.ai.boost, { foreign, name: rp && rp.name, star: rp ? rp.star : undefined, used: usedF })));   // 컴퓨터 구단 능력치 올림
+        players[id] = top(aiKeyBoost(genPlayer(R, id, pos, base + MB.ai.boost, { foreign, name: rp && rp.name, star: rp ? rp.star : i === fHit && !old && KF[0] === (DATA.kboStarF || {})[td.id] ? true : undefined, used: usedF })));   // 컴퓨터 구단 능력치 올림
         if (aq) players[id].aq = 1;
         t.roster.push(id);
       });
@@ -807,12 +807,12 @@ const Modes = (function () {
     for (const s of BAT_POS) if (slots.filter(x => x === s).length !== 1) errs.push(`${POS_KO[s]} 자리를 한 명이 맡아야 한다`);
     const ids = bat.map(x => x.id);
     if (new Set(ids).size !== ids.length) errs.push('같은 선수가 타순에 두 번 들어갔다');
-    for (const id of ids) { const p = byId[id]; if (!p) errs.push('없는 선수가 타순에 있다'); else if (!isBatter(p)) errs.push(`${p.name}은(는) 투수라 타순에 넣을 수 없다`); }
+    for (const id of ids) { const p = byId[id]; if (!p) errs.push('없는 선수가 타순에 있다'); else if (!isBatter(p)) errs.push(`${Sim.josa(p.name, "은", "는")} 투수라 타순에 넣을 수 없다`); }
     const pIds = [].concat(lu.sp || [], lu.CL ? [lu.CL] : [], lu.CL2 ? [lu.CL2] : [], lu.SU || [], lu.MR || [], lu.LR || []).filter(Boolean);
     if ((lu.sp || []).filter(Boolean).length < (o.nSP || 5)) errs.push(`선발 ${o.nSP || 5}명을 모두 정해야 한다`);
     if (new Set(pIds).size !== pIds.length) errs.push('같은 투수가 두 보직에 들어갔다');
-    for (const id of pIds) { const p = byId[id]; if (!p) errs.push('없는 투수가 있다'); else if (!isPitcher(p)) errs.push(`${p.name}은(는) 타자라 투수로 쓸 수 없다`); }
-    for (const id of pIds) if (ids.indexOf(id) >= 0 && byId[id] && byId[id].role !== 'TW') errs.push(`${byId[id].name}은(는) 이도류가 아니라 타자·투수를 겸할 수 없다`);
+    for (const id of pIds) { const p = byId[id]; if (!p) errs.push('없는 투수가 있다'); else if (!isPitcher(p)) errs.push(`${Sim.josa(p.name, "은", "는")} 타자라 투수로 쓸 수 없다`); }
+    for (const id of pIds) if (ids.indexOf(id) >= 0 && byId[id] && byId[id].role !== 'TW') errs.push(`${Sim.josa(byId[id].name, "은", "는")} 이도류가 아니라 타자·투수를 겸할 수 없다`);
     return Array.from(new Set(errs));
   }
 

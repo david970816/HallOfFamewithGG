@@ -148,6 +148,8 @@ const Life = (() => {
   // 메일 (5장 인생모드 v1: 중요도 점수 · 주 5통 · 주간 브리핑)
   // ================================================================
   // now=true: 바로 보낸다 (답이 필요한 메일·내 수상 — 주간 상한에서 뺀다)
+  // 하루하루의 활약(맹타·호투·평범한 홈런·2홈런·탈삼진·도루, 3~4연승)만 주간 브리핑에 모으고, 나머지 사건은 생긴 날 한 통씩 바로 보낸다 (2026-12-23 사용자 요청, 인생모드·리그모드)
+  const EV_DAY = /맹타|호투|도루 \d|무실점$|탈삼진 쇼|(^|\D)2홈런 폭발(?! \(시즌 [345][01]호)|(^|\D)[34]연(승|패)/, evBig = m => m.score != null && m.score >= 15 && !!m.title && !EV_DAY.test(m.title) && (!/호 홈런/.test(m.title) || /(^|\D)[345]0호/.test(m.title));
   function mail(st, m, now) {
     const x = Object.assign({ id: ++st.mailSeq, date: st.date, read: false, score: 0 }, m);
     if (x.stopK && stopOn(st, x.stopK)) st.halt = true;   // 23장 사건별 정지
@@ -155,6 +157,7 @@ const Life = (() => {
     if (x.need && !x.due) x.due = addDays(st.date, 7);   // 5-3 남은 시간 표시 [기본값 7일]
     if ((now || m.need || (x.score || 0) >= 30) && x.cat !== '리그' && !/브리핑|이달의/.test(x.title || '')) tlLinkMail(st, x);   // 35-6 연표 원본
     // 빌드 100 (사용자 요청): 큰 소식은 주말에 몰아 보내지 않고 그날 바로 보낸다 (팀·리그 소식은 한 주에 6통까지, 넘치면 주간 브리핑 한 줄)
+    if (!now && !m.need && evBig(m)) { now = true; if (x.grp) st.mail = st.mail.filter(z => z.read || z.grp !== x.grp); }
     if (!now && !m.need && m.score != null && x.score >= B.mailCut) { const q = st.bigWk && st.bigWk[0] === st.wk ? st.bigWk : (st.bigWk = [st.wk, 0]); if (q[1] < 6) { q[1]++; now = true; if (x.grp) st.mail = st.mail.filter(z => z.read || z.grp !== x.grp); } }
     if (now || m.need || m.score == null) { st.mail.unshift(x); st.newMail = (st.newMail || 0) + 1; st.newIndiv = (st.newIndiv || 0) + 1; }   // 빌드 98: 점수 없이 직접 보낸 메일(답장·확인)은 바로 온다 (예전에는 주간 정리에서 사라졌다)
     else st.cand.push(x);
@@ -225,7 +228,7 @@ const Life = (() => {
     const rest = list.filter(x => indiv.indexOf(x) < 0 && x.score >= B.briefCut);
     for (const x of indiv.reverse()) { x.date = st.date; st.mail.unshift(x); st.newMail = (st.newMail || 0) + 1; st.newIndiv = (st.newIndiv || 0) + 1; }
     if (brief) { const b = brief(rest); if (b) { b.date = st.date; b.id = ++st.mailSeq; b.read = false; b.brief = true; st.mail.unshift(b); st.newMail = (st.newMail || 0) + 1; } }
-    if (st.mail.length > 250) st.mail.length = 250;
+    if (st.mail.length > 400) st.mail.length = 400;
   }
 
   // ================================================================
@@ -2340,7 +2343,7 @@ const Life = (() => {
       <div class="tiny muted">${mdTxt(A.open)} 개장 · 전체 ${A.n}명 · 이적 ${A.rows.length}명 · 재계약 ${A.stay.length}명${who.length ? ` · 협상 중 ${who.length}명` : ' · 마감'}</div>
       ${who.length ? `<div class="l-awc-row next"><span class="cat">🔴 협상 중 — 날짜가 지나면 속보로 온다</span><span class="small">${who.map(x => `${pn(x.id, x.name)}(${esc(pk(x.pos))}, ${esc(tName(st, x.from))})`).join(', ')}</span></div>` : ''}
       ${L.map(row).join('') || '<div class="small muted" style="margin-top:8px">아직 계약한 선수가 없다.</div>'}
-      ${(A.rh || []).length ? `<h4 style="margin:12px 0 4px">👂 시장에 도는 소문</h4>${A.rh.map(r => `<div class="l-hrow small"><span class="tiny muted">${mdTxt(r[0])}</span> ${esc(r[1].replace(/^\S+ (\[찌라시\] )?/, ''))}</div>`).join('')}<div class="tiny muted" style="margin-top:4px">맞는 소문도 있고 헛소문도 있다.</div>` : ''}</div></div>`;
+      ${(A.rh || []).length ? `<h4 style="margin:12px 0 4px">👂 시장에 도는 소문</h4>${A.rh.map(r => `<div class="l-hrow small"><span class="tiny muted">${mdTxt(r[0])}</span> ${esc(r[1].replace(/^\S+ (\[(?:찌라시|뉴스)\] )?/, ''))}</div>`).join('')}<div class="tiny muted" style="margin-top:4px">맞는 소문도 있고 헛소문도 있다.</div>` : ''}</div></div>`;
   }
   // 역제안 회신 (17-4)
   function faReply(st, tid) {
@@ -2804,9 +2807,16 @@ const Life = (() => {
   // ================================================================
   // M6 (19장 감독 AI · 21장 사람·관계·팬·메일 · 26장 국내 리그 사건)
   // ================================================================
-  // ---------- 빌드 98 (사용자 요청): 속보와 찌라시 — 다른 구단 감독 자리 · FA 시장 소문. 소문은 맞을 때도 틀릴 때도 있다 ----------
+  // ---------- 빌드 98 (사용자 요청): 속보와 뉴스(예전 이름 찌라시) — 다른 구단 감독 자리 · FA 시장 소문. 소문은 맞을 때도 틀릴 때도 있다 ----------
   //   '제목 || 본문' · 칸: X 선수 P 포지션 F 원소속 A·B 구단 M 금액 · T 구단 N 감독 C·D 후보 R 최근 성적
   const RM = {
+    // 트레이드 소문 (2026-12-23 사용자 요청, 리그모드): tr 진짜로 이야기 중 · trq 떠보기(헛소문) · trnear 임박 · trno 결렬 · trme 우리 구단이 구한다 · trsell 우리 구단이 내놨다
+    tr: ['{A}, {X} 트레이드 문의 || {P}이(가) 급한 {A}이(가) {B}에 먼저 연락했다는 이야기가 돈다. {B}은(는) 대가를 보고 정하겠다는 입장이라고 한다.', '{A}·{B}, 트레이드 논의 중? || {X}의 이름이 오르내린다. 두 구단 단장이 원정 숙소에서 만났다는 목격담도 나왔다.', '{X}, {A} 유니폼 입나 || {B} 사정에 밝은 관계자는 “카드만 맞으면 못 할 이유가 없다”고 했다.', '{P} 구하는 {A}, 시선은 {B} {X} || {A} 스카우트가 {B} 경기를 사흘째 지켜봤다고 한다.', '{B}, {X} 놓고 고민 || {A}이(가) 낸 조건이 나쁘지 않다는 말이 나온다. 현장은 반대, 운영팀은 찬성이라는 소문이다.'],
+    trq: ['{A}, {P} 찾아 여러 구단 접촉 || {B} {X}의 이름도 나왔지만 이야기가 깊어지지는 않았다고 한다.', '“{X}, 트레이드 카드로 나왔다”? || {B}이(가) 여러 구단의 반응을 살폈다는 소문이다. {A}의 이름이 가장 먼저 나온다.', '{A} 단장 “{P} 보강, 문은 열려 있다” || 방송 인터뷰에서 나온 말이다. 팬들은 벌써 {B} {X}을(를) 떠올리는 분위기다.', '{B} “{X} 트레이드? 생각해 본 적 없다” || {A}이(가) 관심을 보인다는 소문에 구단이 선을 그었다.', '{A} 트레이드설, 이번에는 {X} || 온라인에 도는 글이다. 두 구단 모두 답하지 않았다.'],
+    trnear: ['{A}·{B} 트레이드 임박설 || {X}이(가) 짐을 쌌다는 이야기가 돈다. 이르면 하루 이틀 안에 발표가 나온다고 한다.', '{X}, 훈련 도중 숙소로 || {B} 더그아웃 분위기가 어수선했다는 목격담이다. {A}행 이야기가 다시 나온다.', '{A} 홍보팀, 발표문 준비 중? || {B}과(와) 큰 틀에서 뜻을 모았다는 소문이다. 구단은 “확정되면 알리겠다”고만 했다.', '{B} 단장, {A} 사무실 방문 || {X} 트레이드의 마지막 조율이라는 말이 나온다.'],
+    trno: ['{A}·{B} 트레이드 없던 일로 || {X}을(를) 두고 이야기했지만 대가에서 뜻이 갈렸다고 한다.', '{X}, {B}에 남는다 || {A}이(가) 마지막에 발을 뺐다는 소문이다. 두 구단 모두 말을 아꼈다.', '{A}, {X} 영입 포기 || {B}이(가) 부른 대가가 너무 컸다는 이야기다. 다른 {P}을(를) 찾아본다고 한다.'],
+    trme: ['{A}, {P} 구하러 나섰다 || 감독이 직접 보강을 요청했다는 이야기다. 운영팀이 여러 구단에 연락을 돌렸다고 한다.', '{A} 운영팀 전화통에 불났다 || {P} 보강을 두고 여러 구단과 이야기 중이라는 소문이다.', '{P} 약점 {A}, 트레이드로 푸나 || 여러 구단이 {A}의 문의를 받았다고 한다.'],
+    trsell: ['{A}, {X} 트레이드 시장에 내놨나 || 여러 구단이 {A}의 연락을 받았다고 한다. 감독의 뜻이라는 이야기도 돈다.', '{X}, {A} 떠나나 || 구단은 “정해진 것은 없다”고 했다. 팬 게시판은 이미 뜨겁다.', '{A} {X} 놓고 구단들 눈치 싸움 || 대가로 무엇을 받을지가 관건이라는 말이 나온다.'],
     link: ['{A}, {X} 영입전 참전설 || {A}이(가) {P} 보강 1순위로 {X}을(를) 올려 뒀다는 이야기가 돈다. {B}도 조건을 물어봤다고 한다.', '{X} 잡으러 {A}·{B} 움직인다 || 두 구단 관계자가 같은 날 에이전트 사무실에 다녀갔다는 목격담이 올라왔다.', '“{X}, {A}와 저녁 식사” 목격담 || 강남의 한 식당에서 {A} 관계자와 있는 모습을 봤다는 글이 퍼지고 있다. 사진은 없다.', '{P} 급한 {A}, 시선은 {X} || 구단 사정에 밝은 관계자는 “{A}의 첫 번째 카드는 {X}”이라고 했다. {B}은(는) 가격을 보고 움직인다는 말이 나온다.', '{X} 측 “{A} 쪽 이야기 흥미롭다” || 에이전트가 주변에 이렇게 말했다는 소문이다. {B}과(와)도 연락은 이어 가고 있다고 한다.', '{A}의 겨울 계획표에 {X} 이름 || 내부 회의 자료에 이름이 있었다는 제보다. 구단은 “해마다 만드는 명단”이라며 선을 그었다.', '{X}, {A}·{B} 2파전 양상 || 다른 구단은 한발 물러섰다는 분석이다. 원소속 {F}의 움직임이 변수로 꼽힌다.', '{A} 단장, {X} 질문에 웃기만 || 공항에서 만난 취재진의 질문에 “좋은 선수다”라는 말만 남겼다. 부정은 하지 않았다.'],
     offer: ['{A}, {X}에게 {M} 제시설 || 업계에 도는 숫자다. 옵션이 포함된 금액인지는 확인되지 않았다.', '{X} 첫 제안서는 {A}… {M} || {A}이(가) 가장 먼저 구체적인 조건을 냈다고 한다. {X} 측은 바로 답하지 않았다.', '[단독] {A} “{X}, {M}까지 가능” || 구단 고위 관계자가 이 선까지는 쓸 수 있다고 말한 것으로 전해졌다. {B}의 대응이 관심이다.', '{M} 들고 온 {A}, {X} 흔들리나 || {F}이(가) 생각한 금액보다 높다는 말이 나온다.', '{X} 몸값 {M} 이야기 나오는 이유 || {A}이(가) 낸 조건이 기준이 됐다는 분석이다. 시장이 생각보다 뜨겁다.', '{A}의 {X} 제안, 기간이 관건 || 총액은 {M} 안팎으로 알려졌다. 양쪽이 생각하는 계약 기간이 다르다고 한다.'],
     raise: ['{X} 쟁탈전 과열… {B}이(가) 더 얹었다 || {A}보다 높은 {M}을(를) 불렀다는 소문이다. 에이전트는 “아직 정해진 것은 없다”고 했다.', '{A} 조건 올렸다… {X}에게 {M} || 첫 제안에서 물러섰던 {A}이(가) 다시 들어왔다고 한다. {B}은(는) 내부 회의 중이라는 이야기다.', '“{M}이면 간다” {X} 측 기준선 유출? || 온라인에 도는 숫자다. 에이전트 측은 “그런 말을 한 적 없다”고 했다.', '{A}·{B} 자존심 싸움으로 번진 {X} 영입전 || 하루 사이 금액이 뛰어 {M} 이야기까지 나온다. 지켜보던 구단들은 고개를 젓는 분위기다.', '{X} 놓고 막판 베팅… {M} 등장 || 어느 구단인지를 두고 {A}과(와) {B}의 이름이 함께 오르내린다.'],
@@ -2824,12 +2834,12 @@ const Life = (() => {
     hire: ['{T}, 새 감독에 {N} 선임 || {W}\n취임식은 곧 열린다.', '{T} 새 사령탑은 {N} || {W}\n첫 훈련에서 선수들과 인사를 나눴다.', '{N}, {T} 지휘봉 잡는다 || {W}\n“이름값이 아니라 실력으로 쓰겠다”는 첫마디를 남겼다.', '{T}의 선택은 {N} 감독 || {W}\n구단은 방향이 가장 잘 맞는 지도자라고 설명했다.'],
     last: ['계약 마지막 해 {N} 감독, {T}과(와) 재계약은? || {R}. 구단은 시즌이 끝난 뒤 이야기하자는 입장이다.', '{T} {N} 감독 거취, 시즌 막판 최대 관심사 || {R}. 올해로 계약이 끝난다. 벌써 다른 이름을 거론하는 사람도 있다.', '{N} 감독 “계약 이야기는 나중에” || {R}. {T}과(와)의 계약은 올 시즌까지다.'],
   };
-  const RM_SRC = ['스포츠 속보', '구단 출입 기자', '야구 소식통', '온라인 찌라시', '야구 커뮤니티', '익명 제보', '이적 시장 소식통'];
-  // 같은 문장이 금방 다시 나오지 않게 고르고, 칸을 채워 소식함으로 보낸다. tag: 속보 · 찌라시 · 단독
+  const RM_SRC = ['스포츠 속보', '구단 출입 기자', '야구 소식통', '온라인 뉴스', '야구 커뮤니티', '익명 제보', '이적 시장 소식통'];
+  // 같은 문장이 금방 다시 나오지 않게 고르고, 칸을 채워 소식함으로 보낸다. tag: 속보 · 뉴스 · 단독
   function rmMail(st, k, v, o) {
     if (st.plgQuiet) return null; o = o || {}; const L = RM[k], U = st.rmU || (st.rmU = {}), used = U[k] || (U[k] = []), R = rng(st, 'rm|' + k + '|' + st.date + '|' + Object.values(v).join('')), idx = L.map((_, i) => i).filter(i => used.indexOf(i) < 0), i = idx[Math.floor(R() * idx.length)] || 0;
     used.push(i); while (used.length > Math.floor(L.length * 0.6)) used.shift();
-    const [t, b] = L[i].replace(/\{(\w)\}/g, (a, c) => v[c] == null ? '' : v[c]).split(' || '), bk = o.tag === '속보', tt = /^\[/.test(t) ? t : `[${o.tag || '찌라시'}] ${t}`;
+    const [t, b] = L[i].replace(/\{(\w)\}/g, (a, c) => v[c] == null ? '' : v[c]).split(' || '), bk = o.tag === '속보', tt = /^\[/.test(t) ? t : `[${o.tag || '뉴스'}] ${t}`;
     return mail(st, Object.assign({ cat: '리그', from: bk ? '스포츠 속보' : RM_SRC[1 + Math.floor(R() * (RM_SRC.length - 1))], title: `${bk ? '🚨' : '👂'} ${tt}`, body: b + (bk ? '' : '\n\n※ 확인되지 않은 소문이다.'), rm: 1 }, o.m || {}), true);
   }
   // ---------- FA 소문: 개장 때 계약 날짜에 맞춰 미리 짜 둔다. 진짜 행선지가 섞여 있지만 헛소문도 있다 ----------
@@ -2855,7 +2865,7 @@ const Life = (() => {
     const m = rmMail(st, e.k, { X: x.name, P: POS_KO[x.pos] || x.pos, F: nm(x.from), A: nm(e.a), B: nm(e.b), M: rmAmt(st, lg, x, e.f) }, { m: { act: 'l-lfa', dy: A.y, date: e.d } }); if (!m) return;
     (A.rh || (A.rh = [])).unshift([e.d, m.title]); Fans.ev(st, 'rm', { d: e.d, t: e.k === 'hold' ? x.from : e.a, n: x.name, o: x.ovr, from: x.from, h: rmH(m) });
   }
-  const rmH = m => m ? `${m.title.replace(/^\S+ (\[찌라시\] )?/, '')} || ${m.body.split('\n\n※')[0]}` : undefined;   // 커뮤니티 글로 옮길 때
+  const rmH = m => m ? `${m.title.replace(/^\S+ (\[(?:찌라시|뉴스)\] )?/, '')} || ${m.body.split('\n\n※')[0]}` : undefined;   // 커뮤니티 글로 옮길 때
   const lfaRmNow = st => { const A = st.lfa; return !!(A && A.rm && A.rm.length && A.q && A.q.length && A.rm[0].d <= A.q[0].d); };
   // ---------- 감독 소문 ----------
   function mgRec(st, tid) { const S = M.leagueStandings(st.lg), s = S.find(x => x.id === tid), d = mgT(st, tid), w = d.wl.filter(x => x === 'W').length; return s ? `현재 ${s.rank}위(${s.w}승 ${s.l}패)${d.wl.length >= 10 ? `, 최근 ${d.wl.length}경기 ${w}승` : ''}${d.streak <= -3 ? `, ${-d.streak}연패 중` : ''}` : '성적 부진'; }
@@ -4219,7 +4229,7 @@ const Life = (() => {
         if (cur.day && cur.day % 6 === 0) frWeek(st, lg, plgDate(lg.year, cur.day, lg));
         M.playLeagueDay(lg); cur.myBox = {}; cur.myGames = [];
         if (cur.day === bkDay(lg)) plgNews(st, lg, 'half');
-        plgMg(st, lg, mgDay); if (cur.day % 6 === 0) { plgMg(st, lg, mgWeek); plgMg(st, lg, s => aitWeek(s)); lg.lineup = lg.lineups[lg.my]; }
+        plgMg(st, lg, mgDay); plgMg(st, lg, s => trDue(s)); if (cur.day % 6 === 0) { plgMg(st, lg, mgWeek); plgMg(st, lg, s => trPlan(s)); lg.lineup = lg.lineups[lg.my]; }
       } else if (cur.phase === 'regDone') { plgNews(st, lg, 'reg'); M.leaguePostInit(lg); }
       else if (cur.phase === 'post') {
         const n = cur.post.rounds.reduce((a, r) => a + r.games.length, 0); if (plgDate(lg.year, cur.sched.length + 2 + n, lg) > st.date) break;
@@ -4795,7 +4805,7 @@ const Life = (() => {
     }
     // 정규시즌 하루
     if (cur.day === 0 && !st.opened && !(st.fa && !st.fa.done)) { const r = campStep(st, o); if (r) return r; st.opened = true; rosterCheck(st, true); }
-    { const dt = proDate(st); if (weekKey(dt) !== st.wk) { st.date = dt; mgWeek(st); aitWeek(st); mtWeek(st); frInit(st, lg); frWeek(st, lg, dt); relWeek(st); evWeek(st); lkWeek(st); weekTurn(st); return "week"; } }
+    { const dt = proDate(st); if (weekKey(dt) !== st.wk) { st.date = dt; mgWeek(st); trDue(st); trPlan(st); mtWeek(st); frInit(st, lg); frWeek(st, lg, dt); relWeek(st); evWeek(st); lkWeek(st); weekTurn(st); return "week"; } }
     st.date = proDate(st); farewellTick(st);
     { const r = natCatchUp(st, st.date, o); if (r) return r; }
     if (st.date >= ymd(lg.year, DR.day[0], DR.day[1]) && !(st.drafts && st.drafts[lg.year])) drWatch(st, lg.year);   // 매년 지명식 구경
@@ -4814,7 +4824,7 @@ const Life = (() => {
       return 'break';
     }
     if (weekKey(st.date) !== st.lastCheck) { const l0 = st.lvl; st.lastCheck = weekKey(st.date); rosterCheck(st); if (l0 !== st.lvl && o) return 'stop'; }   // 월요일 1·2군 검토 · 빌드 98: 바뀌면 그날 경기 전에 멈춰서 먼저 알린다
-    trainDay(st); reqDaily(st); mgrInitiative(st); promDay(st); futDaily(st); foDaily(st);
+    trainDay(st); reqDaily(st); mgrInitiative(st); promDay(st); futDaily(st); foDaily(st); trDue(st);
     setLineup(st);
     const plays = (cur.sched[cur.day] || []).some(([a, h]) => a === lg.my || h === lg.my);
     const imp = plays && proImportant(st);
@@ -6552,16 +6562,16 @@ const Life = (() => {
     const sg = P.L.filter(c => c.to).length, NH = foOf(st).his.filter(e => e.y === y && e.k === '영입' && e.d === st.date), byT = f => lg.teams.map(t => [tName(st, t.id), f(t)]).filter(x => x[1].length).map(x => `${x[0]}: ${x[1].join(', ')}`).join('\n');
     if (Object.keys(kept).length) Fans.ev(st, 'fore', { y: y + 1, x: byT(t => kept[t.id] || []) });
     if (NH.length) Fans.ev(st, 'fonew', { y: y + 1, x: byT(t => NH.filter(e => e.t === t.id).map(e => `${e.name}(${POS_KO[e.pos] || e.pos})`)), top: NH.slice().sort((a, b) => b.o - a.o).slice(0, 3).map(e => [e.t, e.name]) });
-    if (sg) say('', 20, { cat: '리그', title: `[스토브리그] 외국인·아시아쿼터 선수 ${sg}명 새로 계약`, body: foHis0(st, y), line: true });
+    if (sg) say('', 20, { cat: '리그', title: `[스토브리그] 외국인·아시아쿼터 선수 ${sg}명 새로 계약`, body: `■ 새로 온 선수\n${foHis0(st, y)}${Object.keys(kept).length ? `\n\n■ 재계약\n${byT(t => kept[t.id] || [])}` : ''}`, line: true });
   }
   const foHis0 = (st, y) => foOf(st).his.filter(e => e.y === y && e.k === '영입').map(e => `${tName(st, e.t)} ${e.name}(${e.aq ? '아시아쿼터 ' : ''}${POS_KO[e.pos] || e.pos}, OVR ${e.o})`).join('\n');
   // 시즌 중: 부진·장기 부상 외국인 교체 (등록 마감 전까지)
-  function foDaily(st) {
+  function foDaily(st, skip) {   // skip: 손대지 않을 구단 (리그모드의 내 구단은 감독이 요청할 때만 바꾼다)
     const lg = st.lg, cur = lg.cur; if (st.phase !== 'pro' || !cur || cur.phase === 'post' || cur.phase === 'off') return;
     const F = foOf(st), md = st.date.slice(5), y = lg.year; if (md > FOR.cut.last) return;
     const C = FOR.cut, chk = C.dates.indexOf(md) >= 0 && F.seen['d' + y + md] !== 1, inj = cur.inj || {};
     if (chk) F.seen['d' + y + md] = 1;
-    lg.teams.forEach(t => t.roster.forEach((id, i) => {
+    lg.teams.forEach(t => t.id !== skip && t.roster.forEach((id, i) => {
       const p = lg.players[id]; if (!foIs(p)) return;
       let why = null; const R = rng(st, `fxc|${id}|${st.date}`);
       if (inj[id] && inj[id] - cur.day >= C.injG && !F.seen['i' + id]) { F.seen['i' + id] = 1; if (R() < C.injP) why = `장기 부상(${inj[id] - cur.day}경기)`; }
@@ -7837,11 +7847,31 @@ const Life = (() => {
       if (!best) for (const [s, x] of T.slice(0, 14)) for (const y of L[s].filter(y => y !== x && ok(y)).slice(0, 10)) for (let i = 0; i < give0.length; i++) for (let j = i + 1; j < give0.length; j++) look(s, [give0[i].id, give0[j].id], [x.id, y.id]);
       if (!best) continue;
       const hs = best.give.map(id => O[id].pos).sort((p, q) => holeAt(H, best.s, q) - holeAt(H, best.s, p))[0];
-      aitDo(st, b.id, best.s, best.give, best.recv, [k, holeAt(H, best.s, hs) > 0 ? hs : null]); return true;
+      (st.aitHold || aitDo)(st, b.id, best.s, best.give, best.recv, [k, holeAt(H, best.s, hs) > 0 ? hs : null]); return true;
     }
     A.log.unshift(`${st.date} 트레이드 시도 → 결렬 (${tried ? '조건이 맞는 상대 없음' : '급한 구단 없음'})`); A.log = A.log.slice(0, 20); return false;
   }
-  function aitWinter(st) { for (let i = 0; i < AIT.win; i++) if (!aitWeek(st, true)) break; }   // 새 시즌 준비: 최대 몇 건
+  // ---------- 트레이드 소문 (2026-12-23 사용자 요청, 인생모드·리그모드): 소문이 먼저 돌고 며칠 뒤에 발표된다. 깨지기도 하고 헛소문도 있다 ----------
+  //   st.tp = { d 발표 날, a 구단, b 구단, g·r 선수, y 이유, ok, nr 임박 소문 날 } · o = { my 건드리지 않을 구단, fo 아직 계약 안 한 FA, winter }
+  const trRm = (st, k, a, b, id) => { const p = st.lg.players[id]; if (p) rmMail(st, k, { A: tName(st, a), B: tName(st, b), X: p.name, P: POS_KO[p.pos] || p.pos }); };
+  const trStar = (lg, A) => A.filter(id => lg.players[id]).sort((x, y) => M.dispOvr(lg.players[y].r, lg.players[y].pos) - M.dispOvr(lg.players[x].r, lg.players[x].pos))[0];
+  function trPlan(st, o) {
+    o = o || {}; const lg = st.lg, y = lg.year, md = st.date.slice(5), R = rng(st, 'trp|' + st.date), fo = o.fo || new Set(); let g = null; if (st.tp || (!o.winter && (lg.cur.phase !== 'reg' || md < AIT.open || md > AIT.dead))) return;
+    st.aitHold = (s, a, b, gv, rc, why) => { g = { a, b, g: gv, r: rc, y: why }; }; try { aitWeek(st, o.winter); } finally { delete st.aitHold; } if (g && g.g.concat(g.r).some(id => fo.has(id))) g = null;
+    if (!g) {   // 헛소문: 약한 자리가 있는 구단이 다른 구단 선수를 떠본다
+      if (R() >= 0.3) return; const H = tmHoles(st, lg), O = lg.teams.filter(t => t.id !== o.my), t = O[Math.floor(R() * O.length)], h = Object.entries(H[t.id] || {}).filter(x => x[0] !== 'DH' && x[1] > 0).sort((p, q) => q[1] - p[1])[0]; if (!h) return;
+      const C = O.filter(x => x !== t).map(x => [x.id, trStar(lg, x.roster.filter(id => { const p = lg.players[id]; return id !== 'ME' && p && !p.foreign && !fo.has(id) && p.pos === h[0]; }))]).filter(x => x[1]), c = C[Math.floor(R() * C.length)]; if (c) trRm(st, 'trq', t.id, c[0], c[1]); return;
+    }
+    const due = addDays(st.date, 3 + Math.floor(R() * 4)), dl = `${y}-${o.winter ? '12-30' : AIT.dead}`, d = due > dl ? dl : due; st.tp = Object.assign(g, { yr: y, d, ok: R() < 0.85 ? 1 : 0, nr: R() < 0.6 ? addDays(d, -1) : null });
+    if (d <= st.date) { st.tp.ok = 1; trDue(st, o); return; } trRm(st, 'tr', g.a, g.b, trStar(lg, g.r));
+  }
+  function trDue(st, o) {   // 임박 소문 → 발표 (또는 결렬)
+    const T0 = st.tp, lg = st.lg; if (!T0) return; o = o || {}; if (T0.yr !== lg.year) { delete st.tp; return; } const x = trStar(lg, T0.r);
+    if (st.date < T0.d) { if (T0.ok && T0.nr && st.date >= T0.nr && x) { T0.nr = null; trRm(st, 'trnear', T0.a, T0.b, x); } return; }
+    delete st.tp; const A = lg.teams.find(t => t.id === T0.a), B9 = lg.teams.find(t => t.id === T0.b), fo = o.fo || new Set(), hurt = id => M.isHurt(lg, id, lg.cur.day), can = A && B9 && T0.a !== o.my && T0.b !== o.my && T0.g.every(id => A.roster.indexOf(id) >= 0) && T0.r.every(id => B9.roster.indexOf(id) >= 0) && T0.g.concat(T0.r).every(id => lg.players[id] && lg.players[id].tdY !== lg.year && !fo.has(id) && !hurt(id));
+    if (can && T0.ok) { if (!st.ait || st.ait.y !== lg.year) st.ait = { y: lg.year, n: 0, log: (st.ait && st.ait.log) || [] }; aitDo(st, T0.a, T0.b, T0.g, T0.r, T0.y); } else if (x) trRm(st, 'trno', T0.a, T0.b, x);
+  }
+  function aitWinter(st) { delete st.tp; for (let i = 0; i < AIT.win; i++) if (!aitWeek(st, true)) break; }   // 새 시즌 준비: 최대 몇 건
   function aitDo(st, aId, bId, aGive, bGive, why) {   // why: [a가 채운 자리, b가 채운 자리]
     const lg = st.lg, cur = lg.cur, ta = lg.teams.find(t => t.id === aId), tb = lg.teams.find(t => t.id === bId);
     ta.roster = ta.roster.filter(id => aGive.indexOf(id) < 0).concat(bGive); tb.roster = tb.roster.filter(id => bGive.indexOf(id) < 0).concat(aGive);
@@ -9069,7 +9099,7 @@ const Life = (() => {
   // 조사: '삼성이(가)' → '삼성이', '구자욱(OVR 83)이(가)' → '구자욱(OVR 83)이' (괄호·태그는 건너뛰고 앞 글자의 받침을 본다)
   const JO_RX = /([^\s<>()])((?: ?\([^()<>]*\)|<\/?[a-z][^>]*>|['"’”」])*)(이\(가\)|을\(를\)|은\(는\)|과\(와\)|와\(과\)|\(으\)로)/g, JO = { '이(가)': ['이', '가'], '을(를)': ['을', '를'], '은(는)': ['은', '는'], '과(와)': ['과', '와'], '와(과)': ['과', '와'], '(으)로': ['으로', '로'] };
   const joFix = s => String(s).replace(JO_RX, (a, c, x, j) => { const n = c.charCodeAt(0), f = n >= 0xAC00 && n <= 0xD7A3 ? (n - 0xAC00) % 28 : /[036MNmn]/.test(c) ? 1 : /[178LRlr]/.test(c) ? 8 : 0; return c + x + JO[j][f && !(j === '(으)로' && f === 8) ? 0 : 1]; });
-  const koTxt = s => joFix(s).replace(KO_RX, (a, b, k) => b + KO_MAP[k]).replace(/ ?\[기본값[^\]<]*\]/g, '').replace(/(<h3[^>]*>[^<]*?) \((?:S\d+|\d+-\d+|\d+장)\)/g, '$1');
+  const koTxt = s => joFix(s).replace(/찌라시/g, '뉴스').replace(KO_RX, (a, b, k) => b + KO_MAP[k]).replace(/ ?\[기본값[^\]<]*\]/g, '').replace(/(<h3[^>]*>[^<]*?) \((?:S\d+|\d+-\d+|\d+장)\)/g, '$1');
   const view = v => koTxt(view0(v));
   function view0(v) {
     const st = load();
@@ -10375,7 +10405,7 @@ const Life = (() => {
   // 감독 리그모드(mgr.js)가 같이 쓰는 리그 부분만
   const LG = {
     clamp, rng, WD, ymd, toD, addDays, weekKey, dayDiff, dTxt, mdTxt, jo, kAge, wonTxt, koTxt, POS_KO, isP, mail, flushWeek, kboRost, frInit, frWeek, frAge, frFill, frIntake, frPot, frNew, FR, rkCap, inFr,
-    plSheet, linkNames, psBack: () => { G().$modal.innerHTML = UI.psPrev || ''; UI.psPrev = null; }, phSave, foPre, foPost, foSign, foPool, foOf, foIs, foGrp, foK, foSlot, bkDay, brkOn, gdYmd, plgNews, plgMg, plgFa, plgName, lfaNext, lfaFlush, lfaRm, lfaRumor, lfaRmNow, mgNew, mgHire, mgDay, mgWeek, mgSeasonEnd, mgNewSeason, mgInit,
+    plSheet, linkNames, psBack: () => { G().$modal.innerHTML = UI.psPrev || ''; UI.psPrev = null; }, phSave, foPre, foPost, foDaily, rmMail, trPlan, trDue, trRm, foSign, foPool, foOf, foIs, foGrp, foK, foSlot, bkDay, brkOn, gdYmd, plgNews, plgMg, plgFa, plgName, lfaNext, lfaFlush, lfaRm, lfaRumor, lfaRmNow, mgNew, mgHire, mgDay, mgWeek, mgSeasonEnd, mgNewSeason, mgInit,
     aitVals, aitWeek, aitWinter, tmList, tmLine, tmSum, tmHoles, ctAny, ctNew, pctTxt, mkPay, mkAge, psSched, feedRow, MF, mlSort, gmPut, psNews, psBody, loading, luPro, luField, luText, clubInfo, clubN, clubFut, clubRoster, phRows, phTable, FIC, fOf, awRows,
   };
   return { LG, view, after, load, _st: () => S0, _new: newLife, _adv: advance, _step: stepDay, _ans: answer, _set(st) { S0 = st; }, _run: runProgress, _live: () => UI.live, _ui: UI, B, px: pxImg, pvPits, pjExt, pjCur: () => PJ_X, pjArs, pjZhB, pxCard, pxInfo, pjTxt: (p, key) => pjBatTxt(pjStub(key || "x"), p), _imp: importSave, _t: { mig: migrateAll, s36: () => ({ PJ, pjDP, pjFit, pjPA, pjCheck, pjTend, pjBat, pjSmart, pjBatTxt }), s35: () => ({ PV, pvPA, pvGame, pvSum, pvArs, pvPref, pvLgAvg, pvHotSet }), s34: () => ({ GMX, gmMul, gmW, gmWhy }), s33: () => ({ mtWeek, mtRetire, mtScore }), s32: () => ({ opMake, opMove, opRetire, opFarewell, fcOf }), s31: () => ({ AIT, aitWeek, aitDo, aitVals }), s30: () => ({ pcAward, pcMove }), s29: () => ({ HSC, hscSave, hscYear, hscCand, hscHired, farewellMates, farewellSend, mgHire }), s28: () => ({ BP, bpMail, bpSeason, bpAnswer }), s27: () => ({ MB, faSignNow, mbScout, mbWeek, mbStart }),

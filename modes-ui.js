@@ -746,7 +746,7 @@ const ModesUI = (function () {
       const sum = M.leagueSummary(lg, false), mine = sum.standings.find(s => s.id === lg.my), inPS = mine.rank <= 5;
       return `<div class="panel reveal"><div class="res-head"><h2>${lg.year}</h2><span class="muted">정규시즌 종료 · ${M.MB.league.games}경기</span></div></div>
         <div class="panel reveal"><h3>최종 순위</h3>${G().standingsHTML(st, { standings: sum.standings, post: { seeds: sum.standings.slice(0, 5).map(s => s.id) } }, {})}
-          <div class="small" style="margin-top:10px">${inPS ? `<b>${esc(mine.name)}</b>, ${mine.rank}위로 가을야구 진출!` : `${esc(mine.name)}은(는) ${mine.rank}위. 올해 가을야구는 TV로 본다.`}</div></div>
+          <div class="small" style="margin-top:10px">${inPS ? `<b>${esc(mine.name)}</b>, ${mine.rank}위로 가을야구 진출!` : `${esc(Sim.josa(mine.name, "은", "는"))} ${mine.rank}위. 올해 가을야구는 TV로 본다.`}</div></div>
         <div class="panel">${inPS ? `<button class="btn go block" data-act="x-lg-post">가을야구 시작 ▶</button><div class="tiny muted" style="margin-top:6px">다른 팀끼리 붙는 시리즈는 결과만 바로 나온다. 우리 경기는 관전하거나 시뮬로.</div>` : `<button class="btn go block" data-act="x-lg-postall">포스트시즌 결과 보기 ▶</button>`}</div>${recentP}`;
     }
     const P = cur.post;
@@ -1130,7 +1130,7 @@ const ModesUI = (function () {
         const va = a.id, vb = b.id; pkSet(lu, a.k, vb); pkSet(lu, b.k, va);
       } else {
         const L = a.bench ? b : a, B = a.bench ? a : b;
-        if (!M.fitsSlot(P(B.id), L.slot)) { X.msg = `${P(B.id).name}은(는) ${pkLabel(L.k)} 자리에 설 수 없다`; return; }
+        if (!M.fitsSlot(P(B.id), L.slot)) { X.msg = `${Sim.josa(P(B.id).name, "은", "는")} ${pkLabel(L.k)} 자리에 설 수 없다`; return; }
         pkSet(lu, L.k, B.id);
       }
     }
@@ -2864,15 +2864,16 @@ const ModesUI = (function () {
     if (X.mode === 'on' && lg.on) { lg.on.dirty = true; onSync(lg).then(ok => { if (ok) { onRankLoad(lg, true); onRerender(); } }); }   // 서버 구단 사진(이름·로고·색)도 새로 · 2026-12-07: 저장되면 순위표도 바로 새로
     G().render(); clubSheet();
   }
+  const ON_WAIT = 30000;   // 올리기에 실패하면 30초 뒤에 다시 (예전에는 실패 → 다시 그리기 → 바로 재시도가 끝없이 돌았다)
   function onSync(lg, row) {
     if (!onSrv() || !lg || !lg.on) return Promise.resolve(false);
     row = row || M.onRow(lg);
     const sig = JSON.stringify(row);
-    if (!row.force && sig === ON.sent) return Promise.resolve(false);
+    if (!row.force && sig === ON.sent) { if (row.season === lg.on.season && lg.on.dirty) { lg.on.dirty = false; saveOn(lg); } return Promise.resolve(false); }   // 이미 올린 내용 그대로면 다시 올릴 것이 없다
     const id = onId(); ON.busy = true;
     return onPost('online_save', { d: Object.assign({ env: onEnv(), uid: id.uid, k: id.k }, row) })
-      .then(() => { ON.sent = sig; ON.err = false; if (row.season === lg.on.season) { lg.on.dirty = false; saveOn(lg); } return true; })
-      .catch(() => { ON.err = true; return false; })
+      .then(() => { ON.sent = sig; ON.err = false; ON.failAt = 0; if (row.season === lg.on.season) { lg.on.dirty = false; saveOn(lg); } return true; })
+      .catch(() => { ON.err = true; ON.failAt = Date.now(); clearTimeout(ON.retry); ON.retry = setTimeout(onRerender, ON_WAIT + 500); return false; })
       .then(ok => { ON.busy = false; return ok; });
   }
   function onRerender() { if (G().App.view === 'x-online' && !X.watch && !G().$modal.innerHTML) G().render(); }
@@ -2900,7 +2901,7 @@ const ModesUI = (function () {
   }
   function onAfter() {
     const lg = league('on'); if (!lg || !lg.on || !onSrv() || ON.busy || !bindCheck()) return;
-    if (lg.on.dirty && !lg.on.ser) onSync(lg).then(ok => { if (ok) onRankLoad(lg, true); else onRerender(); });
+    if (lg.on.dirty && !lg.on.ser && Date.now() - (ON.failAt || 0) >= ON_WAIT) onSync(lg).then(ok => { if (ok) onRankLoad(lg, true); else onRerender(); });
     else if (!ON.rank || ON.rank.s !== (X.onRankS || lg.on.season) || (X.tab === 'rank' && Date.now() - ON.rank.at > 60000)) onRankLoad(lg);
     else if (X.tab === 'rank' && (X.onRankK || 'team') !== 'team') onPRankLoad(lg);
   }

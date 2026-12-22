@@ -1594,7 +1594,7 @@
       </div>
       <div class="panel reveal"><h3>최종 순위</h3>
         ${standingsHTML(st, { standings: stand, post }, cfg)}
-        <div class="small" style="margin-top:10px">${mine ? (inPS ? `<b>${esc(mine.name)}</b>, ${rk}로 가을야구 진출!` : `${esc(mine.name)}은(는) ${rk}. 올해 가을야구는 TV로 본다.`) : ''}</div>
+        <div class="small" style="margin-top:10px">${mine ? (inPS ? `<b>${esc(mine.name)}</b>, ${rk}로 가을야구 진출!` : `${esc(Sim.josa(mine.name, "은", "는"))} ${rk}. 올해 가을야구는 TV로 본다.`) : ''}</div>
       </div>
       <div class="dock"><div class="in"><button class="btn go block" data-act="ps-start">포스트시즌 시작 ▶</button><button class="btn block small ghost" data-act="ps-skip" style="margin-top:8px">포스트시즌 건너뛰고 결산 보기</button></div></div>`;
   }
@@ -2677,7 +2677,7 @@
     const dur = 2800, t0 = performance.now();
     const tick = now => {
       if (App.view !== 'campload') return;
-      const p = Math.min(1, (now - t0) / dur);
+      const p = Math.max(0, Math.min(1, (now - t0) / dur));
       if (ctx) drawCamp(ctx, C.k, (now - t0) / 1000, { color, skin });
       const bar = document.querySelector('.ld-bar span'), msg = document.querySelector('.ld-msg');
       if (bar) bar.style.width = Math.round(p * 100) + '%';

@@ -32,7 +32,7 @@ const Mgr = (() => {
   function save(quiet) {
     const lg = load(); if (!lg) return; const c = lg.cur, B = Object.keys(c.myBox || {}); jSync(lg);
     if (B.length > CFG.box) for (const id of (c.myGames || []).slice(0, -CFG.box)) delete c.myBox[id];   // 박스스코어는 최근 경기만 (지난 경기는 설명으로 남는다)
-    if (lg.G.w.mail.length > 160) lg.G.w.mail = lg.G.w.mail.filter((m, i) => i < 160 || (m.need && !m.done));
+    if (lg.G.w.mail.length > 300) lg.G.w.mail = lg.G.w.mail.filter((m, i) => i < 300 || (m.need && !m.done));
     if (!GG().store.set('gg_mgr', lg)) { if (c.news) c.news = c.news.slice(-30); lg.G.w.mail = lg.G.w.mail.slice(0, 60); c.myBox = {}; if (!GG().store.set('gg_mgr', lg) && !quiet) X.msg = '저장 공간이 부족해 저장하지 못했다. 다른 모드의 저장을 정리해 보자.'; }
   }
   // ---------- 예전 리그모드 저장 정리 (한 번만): 보관함 선수의 기록은 옮기고, 쉬던 선수는 풀어 준다 ----------
@@ -120,8 +120,13 @@ const Mgr = (() => {
   const gameDate = lg => { const c = lg.cur; if (c.phase === 'reg') return L.gdYmd(lg, lg.year, c.day); if (c.phase === 'post') return L.gdYmd(lg, lg.year, c.sched.length + 2 + c.post.rounds.reduce((a, r) => a + r.games.length, 0)); return null; };
   const alive = lg => { const c = lg.cur, P = c.post; if (c.phase !== 'post' || P.seeds.indexOf(lg.my) < 0) return false; return !P.rounds.some(r => r.winner && r.winner !== lg.my && (r.hi === lg.my || r.lo === lg.my)); };
   // 자동 진행 중에 새로 온 소식이 구경할 만하면 멈춘다. 다른 구단 트레이드는 주간 브리핑 대신 바로 소식함으로
+  // 다른 구단 트레이드 소문·발표는 인생모드와 같은 코드(L.trPlan·L.trDue)를 쓴다. 우리 구단과 아직 계약하지 않은 FA는 뺀다
+  const trOpt = (lg, winter) => ({ my: lg.my, fo: faOpenIds(lg), winter });
+  const trPlan = (lg, winter) => { const o = trOpt(lg, winter); lockAit(lg); L.plgMg(lg.G.w, lg, s => L.trPlan(s, o)); };
+  const trDue = lg => { const o = trOpt(lg); L.plgMg(lg.G.w, lg, s => L.trDue(s, o)); };
+  const trRm = (lg, k, a, b, id) => L.plgMg(lg.G.w, lg, s => L.trRm(s, k, a, b, id));
   function newsStop(lg) {
-    const w = lg.G.w, tr = w.cand.filter(x => /^\[트레이드\]/.test(x.title || '')); if (tr.length) { w.cand = w.cand.filter(x => tr.indexOf(x) < 0); for (const x of tr) { x.date = w.date; x.id = ++w.mailSeq; w.mail.unshift(x); } }
+    const w = lg.G.w;
     if (!R || R.mode !== 'auto') return; const k = lg.G.set.nw || 'all', id0 = R.nid == null ? w.mailSeq : R.nid; R.nid = w.mailSeq; if (k === 'off') return;
     const re = k === 'all' ? /^\[트레이드\]|감독|시상식|세 은퇴$/ : /시상식/, L0 = w.mail.filter(m => m.id > id0 && !m.read && re.test(m.title || '') && !/^🧢 .*(환영|취임)/.test(m.title)); if (!L0.length) return;
     for (const m of L0) m.mg1 = 1; halt();
@@ -156,10 +161,13 @@ const Mgr = (() => {
     say(lg, { cat: '구단', from: `${lg.club.name} 단장`, title: inn ? `🍂 ${s.rank}위로 가을야구 진출!` : `정규시즌 ${s.rank}위로 마감`, body: `${s.w}승 ${s.l}패${s.t ? ` ${s.t}무` : ''}\n\n${inn ? '가을야구는 승부처가 더 자주 나옵니다. 투수 운용에 신경 써 주세요.' : '올해 가을야구에는 나가지 못했습니다. 남은 포스트시즌은 다른 구단끼리 치릅니다.'}` }); halt();
   }
   function daily(lg) {
-    const G = lg.G, w = G.w, c = lg.cur, md = w.date.slice(5), y = lg.year;
+    const G = lg.G, w = G.w, c = lg.cur, md = w.date.slice(5), y = lg.year, my0 = lg.my;
     week(lg);
     if (md === '09-17') draft(lg);
-    reqDaily(lg); mktMail(lg, md);
+    reqDaily(lg); mktMail(lg, md); trDue(lg);
+    if (c.phase === 'reg' && c.day > 0) L.plgMg(w, lg, s => { const ph = s.phase; s.phase = 'pro'; try { L.foDaily(s, my0); } finally { s.phase = ph; } });
+    for (const r of lg.G.req) if (r.k === 'trade' && r.rm && r.rm <= w.date) { delete r.rm; if (r.id) trRm(lg, 'trsell', lg.my, lg.my, r.id); else L.rmMail(w, 'trme', { A: tn(lg, lg.my), P: pko(r.pos) }); }
+    if (c.phase === 'done' && c.mgEnd && ['10-20', '11-18', '11-26', '12-05', '12-15'].indexOf(md) >= 0) { if (w.ait) w.ait.n = Math.min(w.ait.n, 3); trPlan(lg, true); }
     if (c.phase === 'reg' && c.day === 0 && md === '02-01') { say(lg, { cat: '구단', from: '수석코치', title: '🌴 스프링캠프 시작', body: `개막은 ${L.mdTxt(L.gdYmd(lg, y, 0))}입니다. 그 전까지 라인업을 정하고, 보관함 선수도 이때까지만 합류할 수 있습니다.` }); }
     if (c.phase === 'reg' && c.day === 0 && w.date === L.addDays(L.gdYmd(lg, y, 0), -1)) { say(lg, { cat: '구단', from: '수석코치', title: '⚾ 내일이 개막입니다', body: `개막 상대: ${tn(lg, (M.nextOpp(lg) || {}).opp)}\n라인업을 마지막으로 확인해 주세요. 개막하면 보관함 선수는 다음 겨울까지 못 들어옵니다.` }); halt(); }
     if (c.phase !== 'done') return;
@@ -327,7 +335,7 @@ const Mgr = (() => {
   // ---------- 매주 (여섯 경기마다): 다른 구단 소식 · 신뢰도 · 선수 기분 ----------
   function weekly(lg) {
     const w = lg.G.w, c = lg.cur, d = gameDate(lg); w.date = d > w.date ? d : w.date; week(lg);
-    L.frWeek(w, lg, w.date); L.plgMg(w, lg, L.mgWeek); lockAit(lg); L.plgMg(w, lg, s => L.aitWeek(s));
+    L.frWeek(w, lg, w.date); L.plgMg(w, lg, L.mgWeek); trPlan(lg);
     const s = M.leagueStandings(lg).find(x => x.id === lg.my), g = s.w + s.l;
     if (g >= 24) { const tgt = { champ: 0.6, ks: 0.56, ps: 0.505, half: 0.48, low: 0.4 }[c.goal || 'ps'], x = s.w / g - tgt; addTrust(lg, x > 0.06 ? 1.2 : x > 0 ? 0.5 : x > -0.05 ? -0.3 : x > -0.12 ? -0.9 : c.goal === 'low' ? -1.2 : -1.9); }
     const tr = trust(lg);
@@ -506,7 +514,7 @@ const Mgr = (() => {
   function finish(lg) { const vv = I().vault(); I().keepMgr(lg, vv); I().saveVault(vv); lg.G.end = { d: lg.G.w.date }; lg.G.out = null; }
   // ---------- 새해: 나이 · 은퇴 · 신인 · 외국인 ----------
   function roll(lg) {
-    const w = lg.G.w, y = lg.year, my = lg.my; faFlush(lg); if (!lg.dq || lg.dq.y !== y) draft(lg, true);
+    const w = lg.G.w, y = lg.year, my = lg.my; faFlush(lg); delete w.tp; if (!lg.dq || lg.dq.y !== y) draft(lg, true);
     const was = {}; for (const id of lg.own) { const p = lg.players[id]; if (p) was[id] = { id, name: p.name, num: p.num, pos: p.pos, age: p.age, o: ov(p), f: p.foreign, up: !M.inFarm(lg, id) }; } const cb = {}; for (const id in lg.cards) cb[id] = ov(lg.cards[id]);
     const F = toWorld(lg); L.phSave(w, lg); w.date = L.ymd(y, 12, 31); L.foPre(w); lg.my = '__'; const own0 = lg.own; lg.own = null; let gone = [];
     try {
@@ -565,7 +573,7 @@ const Mgr = (() => {
     const l = G.last && G.last[k]; if (l && L.dayDiff(l, G.w.date) < 14) return `조금 뒤에 다시 요청할 수 있다 (${14 - L.dayDiff(l, G.w.date)}일)`; return '';
   }
   // 답은 마감일을 넘기지 않는다
-  function request(lg, k, o) { const w = lg.G.w, Rn = rng(lg, `req|${k}|${w.date}`), n = 3 + Math.floor(Rn() * 5), dl = lg.cur.phase === 'reg' && lg.cur.day > 0 ? lg.year + '-' + (k === 'fo' ? CFG.foDead : CFG.dead) : '9', d0 = L.addDays(w.date, n), due = d0 > dl ? dl : d0; lg.G.req.push(Object.assign({ i: ++w.mailSeq, k, at: w.date, due, st: 'look' }, o)); (lg.G.last || (lg.G.last = {}))[k] = w.date; }
+  function request(lg, k, o) { const w = lg.G.w, Rn = rng(lg, `req|${k}|${w.date}`), n = 3 + Math.floor(Rn() * 5), dl = lg.cur.phase === 'reg' && lg.cur.day > 0 ? lg.year + '-' + (k === 'fo' ? CFG.foDead : CFG.dead) : '9', d0 = L.addDays(w.date, n), due = d0 > dl ? dl : d0; lg.G.req.push(Object.assign({ i: ++w.mailSeq, k, at: w.date, due, st: 'look', rm: k === 'trade' && Rn() < 0.6 ? L.addDays(w.date, 1) : null }, o)); (lg.G.last || (lg.G.last = {}))[k] = w.date; }
   function reqDaily(lg) {
     const G = lg.G, w = G.w; for (const r of G.req.slice()) {
       if (r.st !== 'look' || w.date < r.due) continue; const late = lg.cur.phase === 'reg' && lg.cur.day > 0 && w.date.slice(5) > (r.k === 'fo' ? CFG.foDead : CFG.dead), O = late ? [] : r.k === 'fo' ? foFind(lg, r) : tradeFind(lg, r); r.st = 'end';
@@ -803,7 +811,8 @@ const Mgr = (() => {
   }
   const after = () => link(document.querySelector('.l-wrap'));
   function link(root) {   // 화면에 나온 선수 이름을 누를 수 있게
-    const lg = load(); if (!root || !lg || !lg.G || lg.G.end || (R && R.on && !R.pause)) return;
+    const lg = load(); if (!root || !lg || !lg.G) return; mAct(root);   // 화면에 이미 있는 선수 단추는 진행 중에도 리그모드 것으로 바꾼다 (안 바꾸면 눌러도 반응이 없었다)
+    if (lg.G.end || (R && R.on && !R.pause)) return;
     try { L.linkNames(root, lg.G.w); mAct(root); } catch (e) { console.error('이름 연결', e); }
   }
   // ---------- 누르기 ----------
