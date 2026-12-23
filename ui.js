@@ -282,7 +282,9 @@
   }
   function viewPatch() {
     if (!CT.patches.length) return pageShell('패치노트', '<div class="panel muted small">아직 패치노트가 없다.</div>');
-    return pageShell('패치노트', CT.patches.map(d => `<div class="panel guide-sec"><h3>${esc(d.date)}</h3><ul class="patch-list">${d.items.map(i => `<li>${esc(i)}</li>`).join('')}</ul></div>`).join(''));
+    const days = []; for (const d of CT.patches) { const x = days.find(y => y.date === d.date); if (x) x.items = x.items.concat(d.items); else days.push({ date: d.date, items: d.items }); }   // 같은 날짜는 하나로
+    // 날짜를 누르면 열고 닫는다. 맨 위(최신)만 열려 있다 (사용자 요청)
+    return pageShell('패치노트', days.map((d, i) => `<details class="panel guide-sec pt-day"${i ? '' : ' open'}><summary><b>${esc(d.date)}</b><span class="tiny muted">${d.items.length}개</span></summary><ul class="patch-list">${d.items.map(t => `<li>${esc(t)}</li>`).join('')}</ul></details>`).join(''));
   }
 
   // 39차: 역대 최고점수 TOP 50 — 1~3위는 시상대 위에서 금·은·동 메달을 건다.
@@ -884,10 +886,10 @@
       </div>
       <div class="home-actions">
         ${sv && !sv.done ? contCard(sv) : ''}
-        <button class="btn ${sv && !sv.done ? '' : 'go'} block" data-act="new">커리어모드 시작</button>
+        <button class="btn ${sv && !sv.done ? '' : 'go'} block" data-act="new"><canvas class="cont-av home-face" data-av="${sv && sv.me && sv.me.avatar || 7}" data-color="#1f3a8a" width="16" height="16"></canvas> 커리어모드 시작</button>
         ${window.ModesUI ? '<button class="btn block" data-act="x-go" data-v="x-online">🏆 온라인 랭킹전</button>' : ''}
-        ${window.Life ? '<button class="btn block" data-act="l-go">🌱 인생모드 (선수)</button>' : ''}
-        ${window.Mgr ? '<button class="btn block" data-act="x-go" data-v="x-league">🧢 리그모드 (감독)</button>' : ''}
+        ${window.Life ? '<button class="btn block" data-act="l-go">🌱 인생모드 (선수로 리그참가)</button>' : ''}
+        ${window.Mgr ? '<button class="btn block" data-act="x-go" data-v="x-league">🧢 리그모드 (감독으로 리그참가)</button>' : ''}
         <button class="btn block" data-act="page" data-v="lineup">🧤 명예의 전당 골든글러브</button>
         ${window.ModesUI ? '<button class="btn block" data-act="x-go" data-v="x-vault">🗂️ 선수 보관함</button>' : ''}
         ${App.admin ? `<button class="btn block small ghost" data-act="admin">${App.dev ? '<span class="admin-on">관리자 모드 ON</span> · 끄기' : '관리자 모드 들어가기'}</button>` : ''}
@@ -1567,7 +1569,7 @@
     opts = opts || {};
     App.loading = { year: opts.year || st.year, stage: stageOver || opts.stage || st.me.stage, p: 0 };
     App.view = 'loading'; render(); window.scrollTo(0, 0);
-    const dur = stageOver ? 2000 : (opts.stage || st.me.stage) === 'pro' ? 2200 : 1500;
+    const dur = 800;   // 2026-12-23 (사용자 요청): 로딩은 1초쯤
     let t0 = performance.now(), base = 0, paused = false;
     const tick = () => {
       if (App.view !== 'loading' || paused) return;
@@ -1840,9 +1842,9 @@
       C.n = Math.min(C.picks.length, C.n + 1); const p = C.picks[C.n - 1];
       if (p && p[3]) { C.big = true; render(); return; }   // 내 이름: 축하 화면을 띄우고 기다린다
       if (C.n >= C.picks.length) { render(); return; }
-      render(); const b = document.getElementById('cd-list'); if (b) b.scrollTop = b.scrollHeight; C.T = setTimeout(step, p[2] === App.st.me.hometown ? 900 : 350);
+      render(); const b = document.getElementById('cd-list'); if (b) b.scrollTop = b.scrollHeight; C.T = setTimeout(step, p[2] === App.st.me.hometown ? 750 : 260);
     };
-    C.T = setTimeout(step, 700);
+    C.T = setTimeout(step, 400);
   }
   function viewCDraft() {
     const st = App.st, C = App.cd, all = C.picks, n = C.n, p = all[n - 1], nx = all[n], tc = t => TEAMCOLOR(t) || '#3d4a5c', done = n >= all.length && !C.big;
@@ -2686,7 +2688,7 @@
     let s = ((me.avatar || 1) * 9301 + 49297) % 233280; const rnd = () => (s = (s * 9301 + 49297) % 233280) / 233280;
     const skin = ['#f1c9a5', '#e0ac85', '#c98e64', '#a86f4c'][Math.floor(rnd() * 4)];
     const msgs = ['캠프 입소', '몸 풀기', `${r.label} 집중 훈련`, `${r.label} 집중 훈련`, '연습경기 점검', '캠프 마무리'];
-    const dur = 2800, t0 = performance.now();
+    const dur = 1000, t0 = performance.now();
     const tick = now => {
       if (App.view !== 'campload') return;
       const p = Math.max(0, Math.min(1, (now - t0) / dur));
@@ -2864,7 +2866,15 @@
     return false;
   }
   // 확장 모드(modes-ui.js)가 쓰는 공용 도구
-  window.GG = { App, champScene, award: awardNow, store, $modal, render, save, armed, drawAvatar, TEAMCOLOR, cardData, standingsHTML, recTable, teamRoster, awardsHTML, barsHTML, cardBg, lbFetch, sbAuth, LB_ON, LOCALHOST, openCard, cardAw: a => sortAw(mergeAw(a.filter(awKeep))), cardTrophy: trophyList };   // lbFetch·LB_ON·LOCALHOST: 단장모드 온라인 서버용
+  // 2026-12-23 (사용자 요청): 저장 칸 — 모드마다 저장 공간을 얼마나 쓰는지 (인생모드·리그모드 설정이 같이 쓴다)
+  const SAVE_G = [['커리어모드', /^dugout_save_/], ['인생모드', /^gg_life/], ['리그모드', /^gg_(mgr|league)/], ['온라인 랭킹전', /^gg_on/], ['선수보관함', /^gg_vault/], ['기록·뱃지', /./]];
+  function saveBox(cur) {
+    const N = SAVE_G.map(() => 0); let a = 0; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i), n = k.length + (localStorage.getItem(k) || '').length; a += n; N[SAVE_G.findIndex(g => g[1].test(k))] += n; } } catch (e) { }
+    const MAX = 5242880, p = Math.min(100, Math.round(a / MAX * 100)), mb = n => n >= 10486 ? `${(n / 1048576).toFixed(2)}MB` : n ? `${Math.max(1, Math.round(n / 1024))}KB` : '없음';
+    return `<div class="panel"><h3>저장</h3><div class="small">진행 상황은 이 브라우저에 자동으로 저장된다.</div><div class="row l-stat" style="gap:8px"><div class="l-bar${p > 85 ? ' red' : ''}"><i style="width:${p}%"></i></div><b class="num">${p}%</b></div><div class="tiny muted">저장 공간 약 5MB 중 ${mb(a)} 사용</div>
+      <div class="sv-g">${SAVE_G.map(([t], i) => `<div class="${t === cur ? 'me' : ''}"><span>${t}</span><div class="l-bar"><i style="width:${N[i] ? Math.max(1, Math.round(N[i] / MAX * 100)) : 0}%"></i></div><b class="num">${mb(N[i])}</b></div>`).join('')}</div>${N[0] ? `<div class="sv-tip${p >= 70 ? ' warn' : ''}">${p >= 70 ? '⚠️ <b>저장 공간이 얼마 남지 않았다.</b> ' : '💡 저장 공간이 부족하면 '}진행 중인 커리어모드를 은퇴까지 마무리하자. 커리어모드가 쓰던 ${mb(N[0])}가 비워진다. 은퇴한 선수는 선수보관함에 남길 수 있다.</div>` : p >= 70 ? '<div class="sv-tip warn">⚠️ <b>저장 공간이 얼마 남지 않았다.</b> 하지 않는 모드를 마무리하면 공간이 비워진다.</div>' : ''}</div>`;
+  }
+  window.GG = { saveBox, App, champScene, award: awardNow, store, $modal, render, save, armed, drawAvatar, TEAMCOLOR, cardData, standingsHTML, recTable, teamRoster, awardsHTML, barsHTML, cardBg, lbFetch, sbAuth, LB_ON, LOCALHOST, openCard, cardAw: a => sortAw(mergeAw(a.filter(awKeep))), cardTrophy: trophyList };   // lbFetch·LB_ON·LOCALHOST: 단장모드 온라인 서버용
   document.addEventListener('click', e => {
     const el = e.target.closest('[data-act]');
     if (!el) return;

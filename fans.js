@@ -100,7 +100,7 @@ const Fans = (() => {
   }
 
   // ---------------- 글 만들기 ----------------
-  const KIND = { trade: '트레이드', fa: 'FA', stay: '재계약', rm: '뉴스', rmm: '뉴스', mgr: '감독', fo: '외국인', hot: '활약', aw: '시상식', champ: '우승', me: '내 소식' };
+  const KIND = { trade: '트레이드', fa: 'FA', stay: '재계약', rm: '뉴스', rmm: '뉴스', mgr: '감독', fo: '외국인', hot: '활약', aw: '시상식', champ: '우승', inj: '부상', flow: '선수단', youth: '유망주', me: '내 소식' };
   const PRESS = ['야구속보', '오늘의야구', '스토브리그통신', '야구소식통', '더그아웃뉴스', '기록실', '이적시장알림'];
   // o: g 묶음(N 소식 · P 반응) · k 종류 · t 이 글을 쓴 팬의 팀(반응 글) · at 시각 · d 날짜 · c 댓글 묶음 · w 분위기 · big 관심도
   function post(st, key, ctx, o) {
@@ -132,6 +132,13 @@ const Fans = (() => {
     else if (f.k === 'fonew') story(st, f, 'fo', ['fonew'], { YR: f.y, LS: f.x }, ['fo'], (f.top || []).map(r => [r[0], 'fonew', null, 'N', { IN: r[1] }]));
     else if (f.k === 'fore') story(st, f, 'stay', ['fore'], { YR: f.y, LS: f.x }, ['fo'], []);
     else if (f.k === 'fogo') story(st, f, 'fo', ['fogo'], { F: f.n, EV: f.x, T: tn(f.t) }, ['fogo'], [[f.t, 'fogo', null, 'L']]);
+    else if (f.k === 'foback') story(st, f, 'fo', ['foback'], { F: f.n, EV: f.x, FR: f.from === f.t ? undefined : tn(f.from), T: tn(f.t) }, ['foback'], [[f.t, 'foback', null, 'W']].concat(f.from !== f.t ? [[f.from, 'fobacklose', null, 'L', { O: tn(f.t) }]] : []));
+    else if (f.k === 'forts') story(st, f, 'fo', ['forts'], { YR: f.y, HL: f.a || '없음', RL: f.b || '없음' }, ['forts'], my ? [[my, 'forts']] : []);
+    else if (f.k === 'flow') { const up = f.e === 'hot' || f.e === 'up'; story(st, f, 'flow', ['fl' + f.e], { F: f.n, EV: f.x || undefined, T: tn(f.t) }, [up ? 'flup' : 'fldn'], mine(f.t) || f.o >= 82 ? [[f.t, 'fl' + f.e, null, up ? 'W' : 'L']] : [], { big: mine(f.t) ? 1.4 : 1.1 }); }
+    else if (f.k === 'youth') story(st, f, 'youth', [f.e], { EV: f.x, HL: f.hl }, [f.e], my ? [[my, f.e]] : [], { big: 1.4 });
+    else if (f.k === 'ext') story(st, f, 'stay', ['ext'], { F: f.n, CT: f.x, T: tn(f.t) }, ['ext'], f.o >= 78 || mine(f.t) ? [[f.t, 'ext', null, 'W']] : [], { big: mine(f.t) ? 1.5 : 1.2 });
+    else if (f.k === 'wnews') story(st, f, 'champ', ['wnews'], { EV: f.x, HL: f.hl, T: tn(f.t) }, ['wnews'], [[f.t, 'wnews', null, 'W']], { at: 1310, big: 1.6 });
+    else if (f.k === 'inj') story(st, f, 'inj', [f.tj ? 'injtj' : 'inj'], { F: f.n, EV: f.x, T: tn(f.t) }, ['inj'], [[f.t, 'inj', null, 'L']].concat(mine(f.t) && f.o >= 72 ? [[f.t, 'inj', null, 'L']] : []), { big: mine(f.t) ? 1.6 : 1.2 });
     else if (f.k === 'aw') { const x = { MV: f.mv, RO: f.ro, PO: f.po, YR: f.y }; story(st, f, 'aw', ['aw'], x, ['award'], my ? [[my, 'award']] : [], { big: 1.6 }); }
     else if (f.k === 'champ') { const x = { YR: f.y, T: tn(f.t), O: tn(f.l), P: (roster(st, f.t)[0] || {}).name }; story(st, f, 'champ', ['champ'], x, ['champ'], [[f.t, 'champ', null, 'W'], [f.t, 'champ', null, 'W'], [f.l, 'kslost', ['kslost'], 'L']], { at: 1290, big: 1.8 }); }
     else if (f.k === 'me') mePosts(st, f, tn);
