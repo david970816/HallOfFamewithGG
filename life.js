@@ -6707,7 +6707,8 @@ const Life = (() => {
     const ch = new Set(), me9 = (lg.G && lg.G.foMe) || null, out9 = new Set(open.filter(o => o.t.id === me9 && !o.rk).map(o => o.t.roster[o.i])); let hd = 0;
     // 리그모드 (2026-12-24 사용자 요청): 내 구단의 빈자리는 저절로 채우지 않는다. 내 차례에 후보를 따로 빼 두고 새해에 감독이 고른다 (lg.G.foN)
     const hold9 = () => { if (hd || !me9) return; hd = 1; const t = lg.teams.find(x => x.id === me9), ru = FOR.rule(y + 1), cnt = { B: 0, SP: 0, A: 0 }, N = { y: y + 1, L: [] }; for (const id of t.roster) { const p = lg.players[id]; if (foIs(p) && !out9.has(id)) cnt[foGrp(p)]++; }
-      for (const [g, m, k] of [['B', ru.b, 5], ['SP', ru.n - ru.b, 7], ['A', ru.a, 5]]) { const n = m - cnt[g]; if (n <= 0) continue; const C = P.L.filter(c => !c.to && c.g === g).sort((a, b) => b.tgt - a.tgt).slice(0, k); for (const c of C) c.to = '?'; N.L.push({ g, n, K: C.map(c => c.k) }); } if (N.L.length) lg.G.foN = N; };
+      cnt.F = cnt.B + cnt.SP;   // 2026-12-25 (사용자 요청): 내 구단은 외국인 3명을 투수·타자 구분 없이 채운다
+      for (const [g, m, k] of [['F', ru.n], ['A', ru.a, 5]]) { const n = m - cnt[g]; if (n <= 0) continue; const top = (q, z) => P.L.filter(c => !c.to && c.g === q).sort((a, b) => b.tgt - a.tgt).filter((c, i, A) => q !== 'B' || A.findIndex(x => x.pos === c.pos) === i).slice(0, z), C = g === 'F' ? top('B', 4).concat(top('SP', 5)) : top(g, k); for (const c of C) c.to = '?'; N.L.push({ g, n, K: C.map(c => c.k) }); } if (N.L.length) lg.G.foN = N; };
     for (const o of open) { if (o.t.id === me9) { hold9(); continue; } const rk = o.rk && lg.players[o.rk], np = foSign(st, o.t, o.i, o.want, false, o.why); if (!np) continue; ch.add(o.t.id);
       if (rk) { const g0 = gone.find(g => g.t === o.t.id && g.rookie === rk.name); if (g0) g0.rookie = np.name + '(외국인)'; delete lg.players[o.rk]; } if (o.t.id === my) foTellMe(st, o.t, np, null); }
     hold9(); if (me9 && out9.size) { const t = lg.teams.find(x => x.id === me9); t.roster = t.roster.filter(id => !out9.has(id)); }

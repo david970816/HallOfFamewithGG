@@ -317,7 +317,7 @@ const ModesUI = (function () {
   function hofCard(i) {
     const e = (vault().hof || [])[+i]; if (!e) return;
     const c = e.card, t = M.hofTotals(c), keys = c.role === 'P' ? Sim.PIT : Sim.BAT;
-    sheet(`${cardFace({ name: c.name, num: c.num, color: c.color, av: +c.avatar || 1, ovr: c.ovr, ovrLbl: '최고 OVR', sub: `${M.POS_KO[c.pos]}${c.tw ? ' · 이도류' : ''}${c.team ? ' · 원작 ' + c.team : ''}`, emblem: (c.team || '⚾').slice(0, 2), r: c.r, keys, hof: true, foot: `🏛 헌액 · ${cardFoot(c)}` })}
+    sheet(`${cardFace({ name: c.name, num: c.num, color: c.color, av: +c.avatar || 1, ovr: c.ovr, ovrLbl: '최고 OVR', sub: `${M.POS_KO[c.pos]}${c.tw ? ' · 이도류' : ''}${c.team ? ' · 원작 ' + c.team : ''}`, emblem: (c.team || '⚾').slice(0, 2), r: c.r, keys, hof: true, foot: '🏛 헌액' })}
       <h4 class="x-h4">원작 커리어</h4><div class="small">통산 WAR <b>${c.career.war}</b> · ${c.career.seasons}시즌 · ${rAge(c)}세 은퇴${c.career.hof ? ' · <b>원작 명예의 전당</b>' : ''}</div>
       ${c.career.aw && c.career.aw.length ? `<div class="stamps sm">${c.career.aw.map(a => `<span class="stamp ${/MVP|우승|골든/.test(a) ? 'gold' : ''}">${esc(a)}</span>`).join('')}</div>` : ''}
       <h4 class="x-h4">리그·온라인 통산 <span class="tiny muted">${t.seasons}시즌 · 생활 ${t.lives}번</span></h4>
@@ -328,7 +328,7 @@ const ModesUI = (function () {
   function cardDetail(id) {
     const c = vault().cards.find(x => x.id === id); if (!c) return;
     const keys = c.role === 'P' ? Sim.PIT : Sim.BAT, opp = c.role === 'P' ? Sim.BAT : Sim.PIT;
-    sheet(`${cardFace({ name: c.name, num: c.num, color: c.color, av: +c.avatar || 1, ovr: c.ovr, ovrLbl: c.filler ? 'OVR' : '최고 OVR', sub: `${M.POS_KO[c.pos]}${c.tw ? ' · 이도류' : ''}${c.filler ? ' · 생성 선수' : c.team ? ' · 원작 ' + c.team : ''}`, emblem: (c.team || '⚾').slice(0, 2), r: c.r, keys, opp: c.tw ? opp : null, oppLbl: c.role === 'P' ? '타격' : '투구', hof: c.career && c.career.hof, foot: c.filler ? '' : cardFoot(c) })}
+    sheet(`${cardFace({ name: c.name, num: c.num, color: c.color, av: +c.avatar || 1, ovr: c.ovr, ovrLbl: c.filler ? 'OVR' : '최고 OVR', sub: `${M.POS_KO[c.pos]}${c.tw ? ' · 이도류' : ''}${c.filler ? ' · 생성 선수' : c.team ? ' · 원작 ' + c.team : ''}`, emblem: (c.team || '⚾').slice(0, 2), r: c.r, keys, opp: c.tw ? opp : null, oppLbl: c.role === 'P' ? '타격' : '투구', hof: c.career && c.career.hof, foot: '' })}
       <div class="tiny muted" style="margin-top:6px">${c.filler ? "생성 선수 — 모든 능력치 65. 이 포지션에 선수가 모자라서 들어 있다. 보관함 슬롯을 차지하니, 꽉 찬 슬롯에 새 선수를 넣으려면 지우면 된다." : c.primeAge ? `원작 ${c.primeYear}시즌(${c.primeAge}세) 개막 능력치로 고정` : '나이별 기록이 없어 대표 카드 능력치로 고정'}${c.tw ? ` · 반대쪽 OVR ${c.oppOvr}` : ''}</div>
       ${c.filler ? "" : `<div class="small" style="margin-top:10px">원작 통산 WAR <b>${c.career.war}</b> · 점수 ${c.career.score} · ${c.career.seasons}시즌 · ${rAge(c)}세 은퇴${c.career.hof ? ' · <b>명예의 전당</b>' : ''}</div>`}
       ${c.career.aw && c.career.aw.length ? `<div class="stamps sm">${c.career.aw.map(a => `<span class="stamp ${/MVP|우승|골든/.test(a) ? 'gold' : ''}">${esc(a)}</span>`).join('')}</div>` : ''}
@@ -847,10 +847,6 @@ const ModesUI = (function () {
   // ---------- 야구카드 (원작 카드 앞면과 같은 모양) ----------
   //   o: { name, num, color, av, ovr, ovrLbl, sub, emblem, r, keys, opp, oppLbl, hof, foot }
   const gradeOf = ovr => ovr >= 88 ? 'legend' : ovr >= 80 ? 'gold' : ovr >= 70 ? 'silver' : 'bronze';
-  // 카드 아래 한 줄: 전성기 연도·나이 · 노화 유형 (예전 카드는 노화 유형이 저장돼 있지 않아 표준형으로 친다)
-  const AGING_KO = { iron: '철인형', long: '장수형', std: '표준형', early: '조기 쇠퇴형', meteor: '혜성형', flash: '반짝 각성형' };
-  const GROWTH_KO = { early: '조숙형', std: '보통', late: '대기만성형' };
-  const cardFoot = c => `성장 ${GROWTH_KO[c.growth] || '보통'} · ${c.aging ? AGING_KO[c.aging] || '표준형' : '표준형(기본)'} 노화`;
   function cardFace(o) {
     const g = o.hof ? 'hof' : gradeOf(o.ovr), gl = o.hof ? 'HALL OF FAME' : { bronze: 'BRONZE', silver: 'SILVER', gold: 'GOLD', legend: 'LEGEND' }[g];
     const bg = G().cardBg ? G().cardBg(o.color || '#3d4a5c') : (o.color || '#3d4a5c');
@@ -891,7 +887,7 @@ const ModesUI = (function () {
     const at = slot && slot !== '-' ? slot : p.pos;
     const ovrAt = slotOvr(p, at), own = vc ? vc.ovr : M.dispOvr(p.r, p.pos), pt = penTxt(p, at);
     const a = avOf(p), posTxt = `${M.isCloser(p) ? '마무리' : M.POS_KO[p.pos] || p.pos}${p.role === 'TW' ? ' · 이도류' : ''}${p.aq ? ' · 아시아쿼터' : p.foreign ? ' · 외국인' : ''}${p.filler ? ' · 생성 선수 (모든 능력치 65)' : vc ? ' · 보관함 선수' : p.user ? ' · 유저 선수' : ''}`;
-    sheet(`${cardFace({ name: p.name, num: p.num, color: a.color, av: a.av, ovr: own, ovrLbl: vc && !p.filler ? '최고 OVR' : 'OVR', sub: posTxt, emblem: X.mode && league() ? league().club.emblem : '⚾', r: p.r, keys: main, opp: p.role === 'TW' ? opp : null, oppLbl: pitch ? '타격' : '투구', hof: vc && vc.career && vc.career.hof, foot: vc && !vc.filler ? cardFoot(vc) : '' })}
+    sheet(`${cardFace({ name: p.name, num: p.num, color: a.color, av: a.av, ovr: own, ovrLbl: vc && !p.filler ? '최고 OVR' : 'OVR', sub: posTxt, emblem: X.mode && league() ? league().club.emblem : '⚾', r: p.r, keys: main, opp: p.role === 'TW' ? opp : null, oppLbl: pitch ? '타격' : '투구', hof: vc && vc.career && vc.career.hof, foot: '' })}
       ${slot && at !== p.pos && ovrAt !== own ? `<div class="tiny muted" style="margin-top:6px">${esc(M.POS_KO[slot] || slot)} 자리 기준 OVR <b>${ovrAt}</b></div>` : ''}
       ${pt ? `<div class="tiny x-warn" style="margin:4px 0 0">${esc(pt)}</div>` : ''}
       ${note ? `<div class="tiny muted" style="margin-top:4px">${note}</div>` : ''}
@@ -979,7 +975,7 @@ const ModesUI = (function () {
     }
     const pa = M.primeAgeOf(c), ages = Array.from({ length: M.MB.age.startMax - M.MB.age.startMin + 1 }, (_, i) => M.MB.age.startMin + i);
     sheet(`<h3>${esc(c.name)} · 시작 나이</h3>
-      <div class="small muted" style="margin-bottom:8px">최고 OVR ${c.ovr}. 최고 OVR만 카드와 같고, 성장 속도와 노화 시점은 넣을 때마다 새로 정해진다. 어리게 넣을수록 낮게 시작하고, 많이 뛸수록 잘 자란다 (성장 유형도 반영). <b>한 번 넣으면 은퇴하기 전에는 나이를 바꿀 수 없다.</b></div>
+      <div class="small muted" style="margin-bottom:8px">최고 OVR ${c.ovr}. 최고 OVR만 카드와 같고, 성장 속도와 노화 시점은 넣을 때마다 새로 정해진다. 어리게 넣을수록 낮게 시작하고, 많이 뛸수록 잘 자란다. <b>한 번 넣으면 은퇴하기 전에는 나이를 바꿀 수 없다.</b></div>
       <div class="x-agebtns x-agebtns-11">${ages.map(a => { const s = M.startPreview(c, a); return `<button class="x-agebtn" data-act="x-age-pick" data-v="${a}" data-id="${esc(pid)}"><b class="num">${a}세</b><span class="tiny">OVR ${s.ovr}</span></button>`; }).join('')}</div>
       <div class="tiny muted" style="margin-top:6px">나이를 누르고 한 번 더 누르면 투입된다.${X.mode === 'on' ? ` 랭킹전은 <b>갱신(시리즈) 1번에 1살</b>, 시즌이 바뀌면 이 나이로 돌아온다 · 오늘 새 투입 <b>${M.actLeft(league())}/${M.MB.online.actMax}장</b> 남음` : ''}</div>
       <button class="btn small block" data-act="x-close-btn" style="margin-top:12px">취소</button>`);
