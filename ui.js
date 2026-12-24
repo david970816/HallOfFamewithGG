@@ -255,6 +255,7 @@
     $modal.innerHTML = `<div class="notice-overlay" data-act="ask-close" role="dialog" aria-modal="true" aria-labelledby="ask-title"><div class="notice-pop ask-pop">
       <div class="notice-pop-kicker">✉️ 문의하기</div>
       <h3 id="ask-title">건의·문의·오류 제보</h3>
+      <label class="ask-lab">모드<select id="ask-mode"><option value="">모드를 골라 주세요</option>${['커리어모드', '인생리그 모드 (선수)', '감독 리그모드 (감독)', '온라인 랭킹전', '기타·모드와 상관없음'].map(t => `<option>${t}</option>`).join('')}</select></label>
       <label class="ask-lab">종류<select id="ask-kind"><option>오류 제보</option><option>건의</option><option>기타 문의</option></select></label>
       <label class="ask-lab">내용<textarea id="ask-body" rows="6" maxlength="2000" placeholder="오류라면 어떤 화면에서 어떤 상황에 생겼는지 적어 주세요."></textarea></label>
       <label class="ask-lab">답장 받을 메일 <span class="muted">(선택)</span><input id="ask-mail" type="email" maxlength="100" placeholder="답장이 필요하면 적어 주세요" autocomplete="email"></label>
@@ -267,12 +268,13 @@
     const $ = id => document.getElementById(id), stat = $('ask-status'), btn = $('ask-send');
     if (!stat || !btn || btn.disabled) return;
     const say = (t, ok) => { stat.textContent = t; stat.classList.toggle('ok', !!ok); };
-    const kind = $('ask-kind').value || '문의', body = $('ask-body').value.trim(), mail = $('ask-mail').value.trim();
+    const mode = $('ask-mode').value, kind = $('ask-kind').value || '문의', body = $('ask-body').value.trim(), mail = $('ask-mail').value.trim();
+    if (!mode) { say('어떤 모드에 대한 문의인지 골라 주세요.'); $('ask-mode').focus(); return; }
     if (!body) { say('내용을 적어 주세요.'); return; }
     if (mail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)) { say('메일 주소를 다시 확인해 주세요.'); return; }
     if (!ASK_KEY) { say('문의 기능을 준비하고 있습니다. 잠시 뒤에 다시 시도해 주세요.'); return; }
     btn.disabled = true; btn.textContent = '보내는 중…'; say('');
-    const data = { access_key: ASK_KEY, subject: `[골글 들고 명전으로] ${kind}`, from_name: '골글 들고 명전으로 문의', 종류: kind, 내용: body, 빌드: String(window.GAME_BUILD), 기기: navigator.userAgent, botcheck: $('ask-bot').checked };
+    const data = { access_key: ASK_KEY, subject: `[골글 들고 명전으로] ${mode} · ${kind}`, from_name: '골글 들고 명전으로 문의', 모드: mode, 종류: kind, 내용: body, 빌드: String(window.GAME_BUILD), 기기: navigator.userAgent, botcheck: $('ask-bot').checked };
     if (mail) { data.email = mail; data.replyto = mail; }
     fetch('https://api.web3forms.com/submit', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(data) })
       .then(r => r.json()).then(j => {

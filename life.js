@@ -3124,7 +3124,7 @@ const Life = (() => {
   const FR = {
     pos: ['C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF', 'DH', 'C', '2B', 'SS', 'CF', '1B', 'SP', 'SP', 'SP', 'SP', 'SP', 'RP', 'RP', 'RP', 'RP', 'RP', 'RP'],
     in: [66, 54], inCol: 3, potW: 8,   // 입단 때 OVR 상한: 1순위 ~ 마지막 순위 · 대졸 +3 · 지켜보는 선수(라이벌·동료)는 상한 없이, 성장 한계 +8
-    pot: [64, 9, 6], potLim: [48, 94], star0: 78, ret: [37, 33, 60],   // 성장 한계 OVR: 평균 · 퍼짐 · 지명 순위 보정(1순위 +6 ~ 마지막 −6). 대부분은 1군 주전까지 크지 못한다
+    pot: [62, 9, 6], potLim: [48, 94], star0: 78, ret: [37, 33, 60],   // 성장 한계 OVR: 평균 · 퍼짐 · 지명 순위 보정(1순위 +6 ~ 마지막 −6). 대부분은 1군 주전까지 크지 못한다
     il: 0.009, ilW: [2, 8], up: 2, pUp: 0.35, cool: 10, ops: 0.56, pa: 70, era: 7.5, outs: 60, pDn: 0.3, star: 74, base: 43,
   };
   const frT = (lg, tid) => ((lg.teams.find(t => t.id === tid) || {}).fr) || [];
@@ -3205,10 +3205,9 @@ const Life = (() => {
   }
   // 겨울 ① 나이·성장 (엔진의 컴퓨터 구단 선수와 같은 규칙)
   function frAge(st, lg) {
-    const R = rng(st, 'frage|' + lg.year), acc = G().S ? G().S.BAL.agingAccel : 0.1; lg.frOld = [];
+    const R = rng(st, 'frage|' + lg.year); lg.frOld = []; lg.dvN = [];
     for (const t of lg.teams) for (const id of t.fr || []) {
-      const p = lg.players[id]; if (!p) continue; delete p.il; delete p.ilR; delete p.mv; delete p.fg; delete p.f0; p.age = (p.age || 22) + 1; const slow = M.ptSlow(lg, p);
-      for (const k of isP(p.pos) ? PIT : BAT) { let v = p.r[k]; if (p.age <= 27) v += (p.age <= 24 ? 1 + R() * 2 : R() * 1.5) * slow; else if (p.age >= 32) v -= (2 + R() * 2) * (1 + acc * (p.age - 32)) * 0.7; p.r[k] = Math.round(clamp(v, 20, 99) * 10) / 10; }
+      const p = lg.players[id]; if (!p) continue; delete p.il; delete p.ilR; delete p.mv; delete p.fg; delete p.f0; p.age = (p.age || 22) + 1; M.devYear(lg, p, R);
       lg.players[id] = Object.assign({}, p, { r: Object.assign({}, p.r) }); rkCap(lg.players[id]); frTop(lg.players[id]);
     }
     for (const t of lg.teams) for (const id of t.roster) { const p = lg.players[id]; if (p) { delete p.mv; delete p.fg; delete p.f0; } }
@@ -3222,14 +3221,38 @@ const Life = (() => {
     const R = rng(st, 'frboom|' + lg.year), N = lg.bmN = [];
     for (const t of lg.teams) for (const id of t.roster.concat(t.fr || [])) {
       const p = lg.players[id]; if (!p || id === 'ME' || p.foreign) continue; const a = p.age || 22, r1 = R(), r2 = R(), r3 = R(), o = M.dispOvr(p.r, p.pos), pot = p.pot || o; let q = p;
-      if (!p.bm && !p.bmd && a <= 30 && o < BM.ovr && pot < FR.star0 && r1 < (a <= 27 ? BM.p : BM.late)) { q = Object.assign({}, p, { pot: Math.min(BM.max, Math.round(pot + BM.up[0] + r2 * BM.up[1])), bm: r3 < 0.5 ? 2 : 3, bmd: lg.year + 1 }); N.push({ id, k: 'up', o }); }
+      if (!p.bm && !p.bmd && !p.mtd && a <= 30 && o < BM.ovr && pot < FR.star0 && r1 < (a <= 27 ? BM.p : BM.late)) { q = Object.assign({}, p, { pot: Math.min(BM.max, Math.round(pot + BM.up[0] + r2 * BM.up[1])), bm: r3 < 0.5 ? 2 : 3, bmd: lg.year + 1 }); if (r2 * 7 % 1 < 0.3) M.devFlash(q, a + q.bm + 2 + (r3 * 9 % 1 < 0.5 ? 1 : 0)); /* 셋 중 하나쯤은 반짝형: 몇 해 뒤 급하게 떨어진다 */ N.push({ id, k: 'up', o }); }
       else if (!p.bm && !p.bmd && a <= BM.bAge && p.pot >= FR.star0 && o < p.pot - 4 && r1 < BM.bust) { q = Object.assign({}, p, { pot: Math.max(o, Math.round(p.pot - BM.down[0] - r2 * BM.down[1])), bmd: lg.year + 1 }); N.push({ id, k: 'dn', o }); }
       if (q.bm) { const d = Math.min(BM.step, rkCapOf(a) - o, (q.pot - o) / q.bm), r = Object.assign({}, q.r); if (d > 0) for (const k of isP(q.pos) ? PIT : BAT) r[k] = Math.round(clamp(r[k] + d, 20, 99) * 10) / 10; q = Object.assign({}, q, { r, bm: q.bm - 1, bg: lg.year }); if (!q.bm) delete q.bm; }
       if (q !== p) lg.players[id] = q;
     }
   }
+  // 올겨울 달라진 선수 (2026-12-24 사용자 요청): 반등 · 급락 · 혜성형 · 랜덤 잠재력. 우리 팀은 모두, 다른 구단은 이름난 선수만
+  const DVT = {
+    cb: ['트레이닝코치', p => `✨ ${p}, 몸이 몇 년 전으로 돌아간 것 같습니다`, '비시즌 훈련에서 움직임이 확실히 달라졌습니다. 올해는 기대해 봐도 좋겠습니다. 언제까지 이어질지는 아무도 모릅니다.', p => `${p}, 세월을 거스르다`, '서른을 넘긴 나이에 오히려 몸이 좋아졌다는 평가를 받고 있다.'],
+    crash: ['트레이닝코치', p => `📉 ${p}, 몸이 예전 같지 않습니다`, '이번 겨울 들어 눈에 띄게 떨어졌습니다. 기용을 다시 생각해 보셔야 할 것 같습니다.', p => `${p}, 급격한 하락세`, '겨울 사이 기량이 크게 떨어졌다는 말이 나온다.'],
+    mt: ['타격·투수코치', p => `☄️ ${p}, 완전히 다른 선수가 됐습니다`, '누구도 예상하지 못한 성장입니다. 지금이 가장 좋은 때일 수 있으니 기회를 많이 주시면 좋겠습니다.', p => `${p}, 혜성처럼 등장`, '지난해와는 전혀 다른 모습으로 리그를 놀라게 하고 있다.'],
+    mtE: ['트레이닝코치', p => `🌠 ${p}, 짧은 전성기가 지나간 것 같습니다`, '지난 시즌의 힘이 보이지 않습니다. 앞으로는 더 빠르게 떨어질 수 있습니다.', p => `${p}, 짧았던 전성기 끝나나`, '반짝 활약 뒤 기량이 떨어지고 있다.'],
+    cbE: ['트레이닝코치', p => `🌇 ${p}, 제2의 전성기가 끝나 갑니다`, '그동안 잘 버텨 줬지만 이제는 나이를 속이기 어려워 보입니다.', null, ''],
+    px: ['육성코치', p => `📈 ${p}, 생각보다 더 클 것 같습니다`, '성장 한계를 다시 봐야겠습니다. 처음 예상보다 더 높은 곳까지 갈 수 있는 선수입니다.', null, ''],
+  };
+  function dvTell(lg, add) {
+    const N = lg.dvN || [], seen = new Set(); delete lg.dvN; let n = 0;
+    for (const x of N.map(q => { const p = lg.players[q.id], t = p && !p.ret ? teamOfAny(lg, q.id) : null; return t ? { q, p, t, o: M.dispOvr(p.r, p.pos) } : null; }).filter(Boolean).sort((a, b) => Math.max(b.o, b.q.o) - Math.max(a.o, a.q.o))) {
+      const { q, p, t, o } = x, D = DVT[q.k], my = t === lg.my, w = `${p.name}(${POS_KO[p.pos] || p.pos}, ${kAge(p.age)}세) OVR ${q.o === o ? o : `${q.o} → ${o}`}`; if (!D || seen.has(q.id)) continue;
+      if (my && lg.G && Math.max(o, q.o) >= 66) { seen.add(q.id); add({ cat: '구단', from: D[0], title: D[1](p.name), body: `${w}\n\n${D[2]}` }); }
+      else if (D[3] && Math.max(o, q.o) >= (my ? 72 : 81) && n < 5) { n++; seen.add(q.id); add({ cat: '리그', from: 'KBO', title: `[뉴스] ${(lg.teams.find(z => z.id === t) || {}).name || t} ${D[3](p.name)}`, body: `${w}\n\n${D[4]}` }); }
+    }
+  }
+  function dvHalf(lg, m) {   // 전반기를 마치고: 정말 잘하고 있는 노장
+    const L = []; for (const t of lg.teams) for (const id of t.roster) {
+      const p = lg.players[id], s = p && p.cb && lg.cur.stats[id]; if (!s) continue; const b = s.b, q = s.p, ops = b && b.PA >= 150 ? (b.H + b.BB) / b.PA + (b.H + b.D + 2 * b.T + 3 * b.HR) / Math.max(1, b.AB) : 0, era = q && q.outs >= 90 ? q.ER * 27 / q.outs : 99;
+      if (isP(p.pos) ? era <= 3.3 : ops >= 0.82) L.push(`${p.name}(${t.name}, ${kAge(p.age)}세) ${isP(p.pos) ? `평균자책점 ${f2(era)}` : `타율 ${f3(b.H / b.AB)} ${b.HR}홈런`}`);
+    }
+    if (L.length) m(PLG.half, `✨ [뉴스] 제2의 전성기 — ${L[0].split('(')[0]}${L.length > 1 ? ` 외 ${L.length - 1}명` : ''}`, `나이를 잊은 활약이 이어지고 있다.\n\n${L.join('\n')}`);
+  }
   function frTell(st, lg, add) {   // 새해 소식함으로
-    const N = lg.bmN || []; delete lg.bmN;
+    const N = lg.bmN || []; delete lg.bmN; dvTell(lg, add);
     for (const x of N) {
       const p = lg.players[x.id], tid = p && teamOfAny(lg, x.id); if (!p || !tid || p.ret) continue; const o = M.dispOvr(p.r, p.pos), my = tid === lg.my, w = `${p.name}(${POS_KO[p.pos] || p.pos}, ${kAge(p.age)}세)`, tm = (lg.teams.find(t => t.id === tid) || {}).name || tid;
       if (x.k === 'up') add(my && lg.G ? { cat: '구단', from: '퓨처스 감독', title: `🌱 ${p.name}, 겨울 사이 몰라보게 달라졌습니다`, body: `${w} OVR ${x.o} → ${o}\n\n큰 기대를 받던 선수는 아니었는데 이번 겨울 훈련에서 완전히 다른 선수가 됐습니다. 앞으로 한두 해 더 클 것 같습니다. 1군 기회를 줄지 지켜봐 주세요.` } : { cat: '리그', from: 'KBO', title: `[뉴스] ${tm} ${p.name}, 깜짝 성장으로 화제`, body: `${w} OVR ${x.o} → ${o}\n\n주목받지 못하던 선수가 겨울 캠프에서 놀라운 모습을 보이고 있다.` });
@@ -3239,8 +3262,8 @@ const Life = (() => {
   function frGrow(st, lg) {
     const R = rng(st, 'frgrow|' + lg.year);
     for (const t of lg.teams) for (const id of t.roster.concat(t.fr || [])) {
-      const p = lg.players[id]; if (!p || id === 'ME' || p.foreign || !(p.pot >= FR.star0) || !(p.age <= 27) || p.bm || p.bg === lg.year) continue;
-      const o = M.dispOvr(p.r, p.pos), nat = 2 * Math.max(0, 24 - p.age) + 0.75 * Math.min(3, 27 - p.age), d = Math.min(4, rkCapOf(p.age) - o, (p.pot - o - nat) / (28 - p.age) * (0.6 + R() * 0.8)) * M.ptSlow(lg, p); if (!(d > 0)) continue;
+      const p = lg.players[id], e9 = p ? M.devEnd(p) : 27; if (!p || id === 'ME' || p.foreign || !(p.pot >= FR.star0) || !(p.age <= e9) || p.bm || p.mtd || p.bg === lg.year) continue;
+      const o = M.dispOvr(p.r, p.pos), nat = 2 * Math.max(0, 24 - p.age) + 0.75 * clamp(27 - p.age, 0, 3), g9 = p.dt ? p.dt[0] : 1, d = Math.min(4, rkCapOf(p.age) - o, (p.pot - o - nat) / (e9 + 1 - p.age) * (0.6 + R() * 0.8) * (g9 === 2 && p.age < 24 ? 0.6 : g9 === 0 ? 1.2 : 1)) * M.ptSlow(lg, p); if (!(d > 0)) continue;
       const r = Object.assign({}, p.r); for (const k of isP(p.pos) ? PIT : BAT) r[k] = Math.round(clamp(r[k] + d, 20, 99) * 10) / 10; lg.players[id] = Object.assign({}, p, { r });
     }
   }
@@ -4247,6 +4270,7 @@ const Life = (() => {
   function plgNews(st, lg, k, x) {
     if (st.plgQuiet) return;
     const y = lg.year, cur = lg.cur, fav = st.fav ? ` (선호 구단 ${tName(st, st.fav)})` : '', m = (ev, title, body, more) => cand(st, 'none', ev, Object.assign({ cat: '리그', from: 'KBO', title, body }, more || {}));
+    if (k === 'half') dvHalf(lg, m);
     if (k === 'open') { const h = lg.hist[lg.hist.length - 1]; m(PLG.open, `⚾ ${y} KBO 리그 개막`, `프로야구 ${y} 시즌이 시작됐다. 10개 구단 ${cur.sched.length}일 일정.${h ? `\n지난해 우승: ${h.championName || plgName(lg, h.champion)}` : ''}\n\nKBO › 리그 → 프로(KBO)에서 순위·기록·구단 라인업을 볼 수 있다.${fav}`); }
     else if (k === 'half' && lg.G && st.as && st.as.y === y && st.as.s >= 3) m(PLG.half, `⭐ ${y} 올스타 휴식기 · 전반기 1위 ${M.leagueStandings(lg)[0].name}`, `정규시즌 절반이 지났습니다. 올스타전이 열리는 나흘 동안 경기가 없습니다.\n\n■ 전반기 순위\n${plgStand(lg, 10)}`, { act: 'l-asg' });
     else if (k === 'half') { if (!(lg.G && st.as && st.as.y === y && st.as.s >= 3)) { st.as = asMake(st, lg); st.as.s = 3; } m(PLG.half, `⭐ ${y} KBO 올스타 명단 · 전반기 1위 ${M.leagueStandings(lg)[0].name}`, `${asTxt(st.as, 'D')}\n\n${asTxt(st.as, 'N')}\n\n■ 전반기 순위\n${plgStand(lg, 5)}`, { act: 'l-asg' }); }
@@ -4279,7 +4303,7 @@ const Life = (() => {
     foPost(st, gone);   // 고교·대학 때도 겨울마다 외국인 시장이 열린다
     frIntake(st, lg);
     for (const t of lg.teams) for (const id of t.roster) if (lg.players[id] && lg.players[id].age == null) lg.players[id].age = 22;
-    lg.season++; lg.year++; T.startLeagueSeason(lg); plgMg(st, lg, mgNewSeason); plgMg(st, lg, aitWinter); lg.lineup = lg.lineups[lg.my]; yearTrim(st, lg);
+    delete lg.dvN; lg.season++; lg.year++; T.startLeagueSeason(lg); plgMg(st, lg, mgNewSeason); plgMg(st, lg, aitWinter); lg.lineup = lg.lineups[lg.my]; yearTrim(st, lg);
     for (const g of gone) if (g.ovr >= 72) plgNews(st, lg, 'ret', g);
   }
   function plgSync(st) {   // 오늘 날짜까지 프로 리그를 돌린다 (고교·대학 하루마다)

@@ -24,7 +24,8 @@ const Modes = (function () {
     sbK: 4.6,                  // 72차: 5.5 → 4.6 (도루 시도 곡선을 올려서) · 도루 시도: 1루 주자가 타석마다 (원작 600타석당 시도 수 / 600) × sbK 확률로 뛴다
     // 타자·투수 맞대결 보정: 원작은 타자·투수를 따로 계산해서, 맞대결로 곱하면 공격이 조금 세진다 → 리그 평균을 KBO 수준으로
     tune: { bb: 0.93, k: 1.04, hr: 0.8, babip: 0.955 },
-    tuneLife: { bb: 0.93, k: 1.0, hr: 0.86, babip: 0.995 },   // 빌드 102 (사용자 요청): 인생모드 프로 리그는 타저투고라 타격을 올렸다 (.255·3.80 → .27·4.4 안팎, 실제 KBO 최근 3년 수준). 랭킹전은 그대로
+    tuneLife: { bb: 0.95, k: 0.98, hr: 0.84, babip: 1.022, hp: 0.2 },   // 2026-12-24 (사용자 요청): 타격을 조금 더 올리고, hp = 화면 파워 80대 후반~95 타자의 홈런을 더 (95부터 갑자기 뛰던 것을 완만하게)
+    // 이전 값 { bb: 0.93, k: 1.0, hr: 0.86, babip: 0.995 } — 빌드 102 (사용자 요청): 인생모드 프로 리그는 타저투고라 타격을 올렸다 (.255·3.80 → .27·4.4 안팎, 실제 KBO 최근 3년 수준). 랭킹전은 그대로
     // 자기 포지션이 아닌 곳을 맡을 때 감점 (내부 눈금). 같은 내야끼리는 절반
     offPos: { def: 20, arm: 12, bat: 3, catcher: 30, rpAsSp: 12 },
     league: { games: 144, teams: 10 },
@@ -542,7 +543,7 @@ const Modes = (function () {
             const men = (base[1] || base[2]) ? 1 + (pr.men - 1) * MB.zone.menK : 1;   // 멘탈: 주자가 2 · 3루에 있을 때만
             const TU = away.tu && home.tu ? away.tu : MB.tune, hf = sides[off] === home ? MB.homeAdv : -MB.homeAdv;   // 홈 어드밴티지 (홈 타자 +, 원정 −)
             const CX = 1 + MB.cat.amp * cL, pw = (x, y) => Math.pow(x / y, CX);   // 좋은 포수: 좋은 투수는 더 좋게, 나쁜 투수는 덜 무너지는 게 아니라 '투수 색깔이 더 진하게' (배합으로 장점을 살린다)
-            let bb = b.bb * pw(pr.bb, P0.bb) * TU.bb * pf.bb * (1 + hf) * (1 - MB.cat.fr * cL), k = b.k * pw(pr.k, P0.k) * TU.k * pf.k * (1 - hf) * (1 + MB.cat.fr * cL), hr = b.hr * pw(pr.hr, P0.hr) * TU.hr * pf.hr * (1 + hf) * (men > 1 ? 1 + (men - 1) * 0.5 : 1);
+            let bb = b.bb * pw(pr.bb, P0.bb) * TU.bb * pf.bb * (1 + hf) * (1 - MB.cat.fr * cL), k = b.k * pw(pr.k, P0.k) * TU.k * pf.k * (1 - hf) * (1 + MB.cat.fr * cL), hr = b.hr * pw(pr.hr, P0.hr) * TU.hr * (TU.hp ? 1 + TU.hp * powUp(bx.p.r.pow) : 1) * pf.hr * (1 + hf) * (men > 1 ? 1 + (men - 1) * 0.5 : 1);
             let babip = clamp(b.babip * pw(pr.babip, P0.babip) * defMul[def] * men * TU.babip * pf.babip, 0.18, 0.5);
             if (HD) { bb *= HD.bb || 1; k *= HD.k || 1; babip = clamp(babip * (HD.babip || 1), 0.18, 0.5); }   // 주자에 신경 쓴 대가
             let T = tac; tac = null;
@@ -1988,6 +1989,65 @@ const Modes = (function () {
   function capAll(lg) { if (lg.capV === 1) return 0; const gen = new Set(DATA.teams.map(t => t.id)); for (const id in lg.players) { const p = lg.players[id]; if (p && p.r && gen.has(id.split(":")[0])) capTop(p); }   /* 원래 구단에서 만든 선수만 (온라인 리그전의 유저 구단 선수는 그대로) */ for (const t of lg.teams) if (!t.user && t.id !== lg.my) lg.lineups[t.id] = autoLineup(t.roster.map(id => lg.players[id]).filter(Boolean)); lg.capV = 1; return 1; }
   const aiAge0 = (id, p, y) => p && p.by && y ? y - p.by : 21 + hash(id) % 15;   // 실제 선수는 실제 나이
   const ptSlow = (lg, p) => p.ptY === lg.year ? 0.55 : 1;   // 그해 새 포지션을 익힌 선수는 덜 자란다 (리그모드 포지션 훈련 · 1군 · 퓨처스 · 유망주 추가 성장에 모두 쓴다)
+  // ================================================================
+  // 선수마다 다른 성장 · 노화 (2026-12-24 사용자 요청): 인생모드 · 리그모드의 구단 선수 모두 (보관함 선수는 카드 유형을 그대로 쓴다)
+  //   p.dt = [성장 유형, 노화 유형, 노화 시작 나이, 혜성형이 터지는 나이] · p.pot 지금 닿을 수 있는 잠재력(고정) · p.px 아직 안 열린 랜덤 잠재력
+  //   p.cb = [남은 해, 되찾은 양] 제2의 전성기 · p.mtd 혜성형이 이미 터졌다 · p.pk 최고 OVR · lg.dvN 올겨울 소식
+  // ================================================================
+  const powUp = v => v <= 60 ? 0 : v < 70 ? (v - 60) / 10 : v <= 78 ? 1 : v < 97 ? (97 - v) / 19 : 0;   // 내부 파워 70 = 화면 90 · 85 = 화면 95
+  const DVG = ['early', 'std', 'late'], DVA = ['iron', 'long', 'std', 'early', 'meteor', 'flash'];
+  MB.dev = {
+    g: [0.25, 0.5, 0.25], a: [0.08, 0.2, 0.495, 0.2, 0.025, 0], end: [27, 27, 29],
+    px: [[0.45, 0, 2], [0.4, 3, 5], [0.15, 6, 10]], pxP: 0.2, pxGood: 0.25, pxPlay: 0.1,   // 랜덤 잠재력: [확률, 최소, 최대] · 겨울마다 열릴 확률 (좋은 성적 · 출전)
+    prime: 0.15, k: 0.78,   // 전성기: 해마다 조금 오르거나 내릴 확률 · k: 노화 속도
+    ev: { iron: [0.28, 0.1, 0.06], long: [0.12, 0.09, 0.09], std: [0.08, 0.08, 0.12], early: [0.06, 0.08, 0.16], meteor: [0.05, 0.03, 0.2], flash: [0.05, 0.03, 0.2] },   // 노화 해마다 [멈춤, 반등, 급락]
+    crash: 1.9, cb: [2.5, 5], hard: 41, hardIron: 43,
+  };
+  const dvSet = (g, a, st, from) => ({ g: DVG[g], a: DVA[a], st, from: from || 0, raw: from ? [g, a, st, from] : [g, a, st] });
+  function devOf(lg, p) {   // 유형은 태어날 때 정해진다. 첫 겨울에 p.dt로 적어 두고, 그 전에는 같은 씨앗으로 계산
+    if (p.dt) return dvSet(p.dt[0], p.dt[1], p.dt[2], p.dt[3]);
+    const R = makeRng(hash(`dev|${lg.seed}|${p.id}`)), D = MB.dev, pick = W => { let u = R(); for (let i = 0; i < W.length; i++) if ((u -= W[i]) < 0) return i; return 1; }, age = p.age || 22;
+    const g = pick(D.g); let a = pick(D.a); const j = R(), fr = 25 + Math.floor(R() * 4), len = 1 + Math.floor(R() * 2);
+    if (age >= 36 && dispOvr(p.r, p.pos) >= 68) a = 0; else if (age >= 34 && dispOvr(p.r, p.pos) >= 72 && a > 1) a = 1;   // 이미 서른 중반에도 잘하는 선수
+    if (a === 4) { if (age < fr && !p.foreign) return dvSet(g, 4, fr + len, fr); a = 2; }
+    return dvSet(g, a, S.BAL.aging[DVA[a]][0] + (j < 0.25 ? -1 : j > 0.75 ? 1 : 0));
+  }
+  function devPx(lg, p) { if (p.px != null) return p.px; const R = makeRng(hash(`devpx|${lg.seed}|${p.id}`)); let u = R(); for (const [q, lo, hi] of MB.dev.px) if ((u -= q) < 0) return lo + Math.floor(R() * (hi - lo + 1)); return 0; }   // 아직 안 열린 랜덤 잠재력
+  const devEnd = p => p.dt ? MB.dev.end[p.dt[0]] : 27;   // 몇 살까지 크나
+  const devNat = a => 2 * Math.max(0, 24 - a) + 0.75 * Math.min(3, Math.max(0, 27 - a));
+  function devFlash(p, st) { if (p.dt) p.dt = [p.dt[0], 5, st]; }   // 깜짝 성장 뒤 오래 못 가는 선수
+  function devYear(lg, p, R) {   // 한 해 (나이는 이미 한 살 먹은 뒤). p.r을 바로 고친다
+    if (p.id === 'ME') return; const D = MB.dev, X = devOf(lg, p), keys = isPitcher(p) ? S.PIT : S.BAT, a = p.age, o0 = dispOvr(p.r, p.pos), slow = ptSlow(lg, p), end = D.end[DVG.indexOf(X.g)], note = k => (lg.dvN || (lg.dvN = [])).push({ id: p.id, k, o: o0 });
+    const each = f => { for (const k of keys) p.r[k] = clamp(Math.round((p.r[k] + f(k)) * 10) / 10, 20, 99); rateCache.delete(p); }, cur = () => dispOvr(p.r, p.pos), up = t => { for (let n = 0; n < 120 && cur() < t; n++) each(() => 0.5); };
+    p.dt = X.raw; if (p.mtd == null && a >= X.st - 3) p.pk = Math.max(p.pk || (a > X.st + 1 ? Math.min(92, o0 + 3 * (a - 1 - X.st)) : 0), o0);
+    if (!p.foreign) {
+      if (p.pot == null && a <= end) p.pot = Math.max(o0, Math.min(94, Math.round(o0 + devNat(a - 1))));
+      if (p.px == null) p.px = a <= end ? devPx(lg, p) : 0;
+      if (p.px > 0 && a <= end) {   // 랜덤 잠재력: 뛰면서 잘할수록 열린다
+        const s = lg.cur && lg.cur.stats && lg.cur.stats[p.id], b = s && s.b, q = s && s.p; let u = D.pxP;
+        if (b && b.PA >= 200 && !isPitcher(p)) { const ops = (b.H + b.BB) / b.PA + (b.H + b.D + 2 * b.T + 3 * b.HR) / Math.max(1, b.AB); u += D.pxPlay + (ops >= 0.8 ? D.pxGood : ops < 0.64 ? -0.12 : 0); } else if (q && q.outs >= 150) { const era = q.ER * 27 / q.outs; u += D.pxPlay + (era <= 3.4 ? D.pxGood : era > 5.2 ? -0.12 : 0); }
+        if (R() < u) { const n = Math.min(p.px, 1 + Math.floor(R() * 4)); p.px -= n; p.pot = Math.min(97, p.pot + n); if (n >= 3) note('px'); }
+      } else if (a > end) p.px = 0;
+    }
+    if (X.a === 'meteor' && a === X.from && !p.mtd && !p.bm && o0 >= 52) { up(Math.min(92, o0 + 13 + Math.floor(R() * 8))); p.mtd = 1; p.pot = Math.max(p.pot || 0, cur()); p.px = 0; p.pk = cur(); note('mt'); return; }   // 혜성형: 한두 해 반짝
+    if (a <= end && !p.mtd && a < X.st) {
+      const m = (X.g === 'early' ? (a <= 21 ? 1.4 : a <= 24 ? 1 : 0.6) : X.g === 'late' ? (a <= 23 ? 0.7 : a <= 24 ? 0.9 : 1.4) : 1) * (X.a === 'meteor' && !p.mtd ? 0.7 : 1) * slow;
+      each(() => (a <= 24 ? 1 + R() * 2 : R() * 1.5) * m); const cap = p.foreign || p.pot == null ? 99 : Math.max(o0, p.pot); if (cur() > cap) lowerTo(p, cap); return;
+    }
+    if (a < X.st) {   // 전성기: 대부분 그대로, 가끔 조금 오르거나 내린다
+      if (p.mtd) return; const u = R(), d = 0.6 + R() * 1.6; if (u < D.prime) each(() => d * (0.6 + R() * 0.8)); else if (u > 1 - D.prime) each(() => -d * (0.6 + R() * 0.8)); if (p.pot && cur() > p.pot) p.pot = cur(); return;
+    }
+    const y = a - X.st, B = S.BAL.aging[X.a] || [0, 3, 6], off = isPitcher(p) ? { stf: 1, brk: 1, men: 2, ctl: 2 } : { pow: 1, arm: 1, con: 1, eye: 2 }, drop = f => each(k => -(B[1] + R() * (B[2] - B[1])) * (1 + S.BAL.agingAccel * Math.min(y, 6)) * D.k * (y < (off[k] || 0) ? 0.45 : 1.1) * f);
+    if (p.mtd === 1) { p.mtd = 2; note('mtE'); }
+    if (p.cb) { if (--p.cb[0] > 0) return; const d = p.cb[1]; delete p.cb; each(() => -d * 0.8); drop(0.6); note('cbE'); return; }   // 제2의 전성기가 끝났다
+    const [h, c, z] = D.ev[X.a], u = R();
+    if (u < h) { each(() => -R() * 0.5); return; }
+    if (u < h + c) { if (y >= 1 && a >= 32 && p.pk - o0 >= 3) { const d = D.cb[0] + R() * (D.cb[1] - D.cb[0]); each(() => d); if (cur() > p.pk) lowerTo(p, p.pk); p.cb = [1 + Math.floor(R() * 3), Math.round(d * 10) / 10]; note('cb'); } return; }
+    if (u < h + c + z) { drop(D.crash); note('crash'); return; }
+    drop(1);
+  }
+  const devRetire = (lg, p, R) => { const D = MB.dev, a = p.age, o = dispOvr(p.r, p.pos), iron = p.dt && p.dt[1] === 0; return a >= (iron ? D.hardIron : D.hard) || (a >= MB.ai.retireAge && R() < (a - MB.ai.retireAge + 1) * 0.3 * (o >= 75 ? 0.3 : o >= 70 ? 0.6 : 1)) || (a >= 33 && o < 52); };   // 아직 잘하면 더 뛴다
+  const devT = X => [{ early: '조숙형', std: '표준형', late: '대기만성형' }[X.g], { iron: '철인형', long: '장수형', std: '표준형', early: '조기 하락형', meteor: '혜성형', flash: '반짝형' }[X.a]];
   function aiSeason(lg, fill) {   // fill(구단, 은퇴 선수) → 대신 들어올 선수 id (182차 인생모드 퓨처스 승격) · 없으면 신인 생성
     const R = makeRng(hash(`${lg.seed}|ai|${lg.season}`)), BAL = S.BAL, out = [];
     const boost = !lg.aiV, keyUp = (lg.aiV || 0) < 2;   // 예전 리그: 한 번 능력치 올림 (2단계: 제구·멘탈·선구)
@@ -2002,12 +2062,13 @@ const Modes = (function () {
         if (keyUp) aiKeyBoost(p);
         if (p.age == null) p.age = aiAge0(id, p, lg.year);
         p.age++; const slow = ptSlow(lg, p);
-        if (p.age <= 27) for (const k of keys) p.r[k] = clamp(p.r[k] + (p.age <= 24 ? 1 + R() * 2 : R() * 1.5) * slow, 22, 99);   // 어린 선수는 큰다
+        if (lg.life) devYear(lg, p, R);
+        else if (p.age <= 27) for (const k of keys) p.r[k] = clamp(p.r[k] + (p.age <= 24 ? 1 + R() * 2 : R() * 1.5) * slow, 22, 99);   // 어린 선수는 큰다
         else if (p.age >= 32) { const y = p.age - 32; for (const k of keys) p.r[k] = clamp(p.r[k] - (2 + R() * 2) * (1 + BAL.agingAccel * y) * 0.7, 20, 99); }
         for (const k of keys) p.r[k] = Math.round(p.r[k] * 10) / 10;
         if (capped(lg) && dispOvr(p.r, p.pos) > MB.cap.max) lowerTo(p, MB.cap.max);   // 2026-12-15: 기존 구단 선수는 82에서 더 안 큰다
         rateCache.delete(p);   // 능력치가 바뀌었으니 경기용 비율 다시 계산
-        const retire = p.age >= MB.ai.hardAge || (p.age >= MB.ai.retireAge && R() < (p.age - MB.ai.retireAge + 1) * 0.3) || (p.age >= 33 && dispOvr(p.r, p.pos) < 52);
+        const retire = lg.life ? devRetire(lg, p, R) : p.age >= MB.ai.hardAge || (p.age >= MB.ai.retireAge && R() < (p.age - MB.ai.retireAge + 1) * 0.3) || (p.age >= 33 && dispOvr(p.r, p.pos) < 52);
         if (!retire) return;
         const fid = fill ? fill(t, p) : null; if (fid && lg.players[fid]) { t.roster[i] = fid; out.push({ id, rid: fid, t: t.id, name: p.name, age: p.age, ovr: dispOvr(p.r, p.pos), rookie: lg.players[fid].name, up: 1 }); return; }
         const [pos, kind] = ROSTER[i] || [p.pos, 's'];
@@ -2830,7 +2891,7 @@ const Modes = (function () {
     REG_MAX, regMax, regLeft, regSet, regSame, regSameSet, luIds, olApply, olSeat, olUids, olRefresh,
     SLG, slT0, slSeasonOf, slNextSeason, slDoneCount, slTime, slStarted, slSched, slNew, slAdvance, slNext, slTeamOf, slSummary, slPostNext, slWatchGame,
     onDayKey, onAgeSeries, onRetire, onAgeReset, actLeft, restOf, onSeasonKey, onSeasonLast, onSeasonLen, onSeasonPrev, onSeasonName, onMonthSeasons, onInit, onRoll, onSnap, onBot, onClean, onFreeLeft, onCanStart, onStart, onGameObj, onPlayGame, onPlaySeries, onDelta, onRow, onPStats, OPP,
-    MB, lowerTo, capOf, BAT_POS, VAULT_POS, POS_KO, MONTHS, simPos, natural, bodyOf, strainOf, STR, dispOvr, ovrOf, effR, offPenalty,
+    devOf, devPx, devEnd, devYear, devFlash, devT, MB, lowerTo, capOf, BAT_POS, VAULT_POS, POS_KO, MONTHS, simPos, natural, bodyOf, strainOf, STR, dispOvr, ovrOf, effR, offPenalty,
     primeOf, cardFromCareer, ensureFillers, vaultCheck, vaultAdd, vaultRemove, cardPlayer, isBatter, isPitcher,
     ageCards, resetLives, retireCard, retireOwn, retireNum, legendLine, farmMove, inFarm, farmOn, futStandings, futRoster, seasonReport, leagueOffseason, hofInduct, cardLimited: limited, hofTotals, aiSeason, mgrGoal, mgrDone, clubInit, playF, MILE, startAgeOf, primeAgeOf, livesLeft, usesOf, cardUsable,
     moOf, moAdd, moSet, slOn, slSet, moTxt, moGood, moWord, moIc, playGame, createGame, benchPitchers, setPAHook, handOf, watchDay, watchPost, playPostGame, postNext, postSkipOthers, myHurt, ptSlow, hurtFix, hurtSub, famOf, MPOS, isHurt, isNat, isCloser, nextSp, canReorderRot, autoLineup, myAutoLineup, autoBench, BN_N, PB_N, bnN, clearMyLineup, fillEmpty, hasEmpty, bpN, spTurnAt, BP_N, BP_ROLE, bpOn, bpSync, bpInit, bpList, bpRole, pitRest, pitWhy, restNeed, REST_NP, condOf, tiredDrop, nowDay, benchPitchers, fitsSlot, myLineupFit, checkLineup, makeRosters,
