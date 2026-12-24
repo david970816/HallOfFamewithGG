@@ -3104,29 +3104,77 @@ const ModesUI = (function () {
     boxSheet(b, t => t === M.OPP ? (b.opp ? b.opp.name : lgTeamName(lg, t)) : lgTeamName(lg, t), pid => (b.nm && b.nm[pid]) || lgName(lg, pid), '온라인 시리즈');
   }
   function onOppSheet() {
-    const lg = league('on'), Z = lg && lg.on.ser; if (!Z) return;
-    snapSheet(Z.snap, Z.bot ? '연습 상대 (AI)' : '이 유저가 마지막으로 올린 라인업');
+    const lg = league('on'), Z = lg && lg.on.ser; if (!Z) return; const s = lg.on.season;
+    snapSheet(Z.snap, Z.bot ? '연습 상대 (AI)' : '이 유저가 마지막으로 올린 라인업', { s, bot: Z.bot, wait: !Z.bot && onSrv() });
+    if (Z.bot || !onSrv()) return; const C = X.cv;   // 2026-12-24: 시즌 기록은 서버에서 따로 받는다
+    onPost('online_csnap', { e: onEnv(), s, r: null, u: Z.uid }).then(rows => { C.ps = rows && rows[0] ? rows[0].ps : []; }).catch(() => { C.err = true; }).then(() => { C.wait = false; if (X.cv === C && G().$modal.querySelector('.x-cv')) cvDraw(true); });
   }
   // 2026-12-16: 상대 라인업 보기 (지금 시리즈 · 랭킹 · 내 전적). snap = 서버 라인업 사진 { club, lu, P, ovr }
-  function snapSheet(snap, sub) {
-    const P = snap.P || {}, L = snap.lu || {}, f = a => (a || []).filter(Boolean), c = snap.club || {};
-    const nm = id => P[id] ? `${esc(P[id].n)} <span class="tiny muted">${M.dispOvr(P[id].r, P[id].pos)}</span>` : '<span class="muted">-</span>';
-    const pen = [].concat(L.CL ? [['마무리', L.CL]] : [], f(L.SU).map(id => ['셋업', id]), f(L.MR).map(id => ['중계', id]), f(L.LR).map(id => ['롱릴리프', id]));
-    sheet(`<h3>${esc(c.emblem || '⚾')} ${esc(c.name || '상대 구단')} 라인업</h3><div class="tiny muted" style="margin-bottom:8px">${esc(sub)}${snap.ovr ? ` · 팀 OVR ${snap.ovr}` : ''}</div>
-      <table class="lg x-box"><tr><th>타순</th><th>위치</th><th>선수 · OVR</th></tr>${(L.bat || []).map((b, i) => `<tr><td>${i + 1}</td><td>${esc(M.POS_KO[b.slot] || b.slot)}</td><td>${nm(b.id)}</td></tr>`).join('')}</table>
-      <table class="lg x-box" style="margin-top:8px"><tr><th>보직</th><th>투수 · OVR</th></tr>${f(L.sp).map((id, i) => `<tr><td>${i + 1}선발</td><td>${nm(id)}</td></tr>`).join('')}${pen.map(([t, id]) => `<tr><td>${t}</td><td>${nm(id)}</td></tr>`).join('')}</table>
-      ${f(L.BN).length ? `<div class="tiny" style="margin-top:8px"><b>벤치</b> ${f(L.BN).map(nm).join(' · ')}</div>` : ''}
-      <button class="btn small block" data-act="x-close-btn" style="margin-top:12px">닫기</button>`);
+  // 2026-12-24 (사용자 요청): 구단 창 = 라인업 · 선수단 두 탭, 이름을 누르면 능력치와 그 시즌 기록 (인생모드·리그모드와 같은 칸)
+  //   o: { s 시즌, ps 서버 선수 기록, bot 연습 상대, wait 기록 받는 중, err }
+  function snapSheet(snap, sub, o) { X.cv = Object.assign({ snap, sub, tab: 'lu' }, o); cvDraw(); }
+
+  const cvPit = p => p.role === 'P' || /^(SP|RP|CL)$/.test(p.pos);
+  // 선수 목록: 등록한 라인업의 선수 + 그 시즌에 뛴 선수 { id: { n, pos, r(능력치, 없을 수 있다), st(기록, 없을 수 있다) } }. 남이 올린 값이라 숫자로 바꿔 쓴다
+  function cvPlayers(C) {
+    const out = {}, num = v => Math.max(0, Math.floor(+v) || 0), P = C.snap.P || {};
+    for (const id in P) { const q = P[id], r = {}; if (!q || !q.r) continue; for (const k in q.r) r[k] = +q.r[k] || 20; out[id] = { n: String(q.n || '선수'), pos: String(q.pos || 'DH'), role: q.role, b: q.b, t: q.t, r }; }
+    for (const x of Array.isArray(C.ps) ? C.ps.slice(0, 40) : []) {
+      if (!x || typeof x !== 'object' || !x.id) continue; const st = M._t.emptyStat(), id = String(x.id), take = (K, a, z) => { if (Array.isArray(a)) K.forEach((k, i) => { z[k] = i >= a.length && /^(CG|SHO)$/.test(k) ? '-' : num(a[i]); }); };   // 완투·완봉은 빌드 124부터 올린다
+      take(M.PS_B, x.b, st.b); take(M.PS_P, x.p, st.p); if (Array.isArray(x.f)) st.f = [0, 1, 2, 3, 4, 5].map(i => num(x.f[i]));
+      if (!out[id]) out[id] = { n: String(x.n || '선수').slice(0, 12), pos: String(x.pos || ''), gone: true }; out[id].st = st;
+    }
+    return out;
+  }
+  const cvOvr = p => p.r ? M.dispOvr(p.r, p.pos) : null, cvNm = (id, p) => `<span class="l-pn" data-act="x-cv-p" data-v="${esc(id)}">${esc(p.n)}</span>`;
+  const cvNote = C => C.bot ? '연습 상대는 시즌 기록이 없다.' : C.wait ? '기록 불러오는 중…' : C.err || !Array.isArray(C.ps) ? '시즌 기록을 불러오지 못했다. 잠시 뒤 다시 열어 보자.' : '';
+  function cvDraw(keep) {
+    const C = X.cv; if (!C) return; if (C.pl) return cvPlayer(C.pl); const old = keep && G().$modal.querySelector('.sheet'), y = old ? old.scrollTop : C.y || 0; C.y = 0;
+    const c = C.snap.club || {}, A = cvPlayers(C);
+    sheet(`<div class="x-cv"><h3>${esc(c.emblem || '⚾')} ${esc(c.name || '상대 구단')}</h3><div class="tiny muted" style="margin-bottom:8px">${esc(C.sub)}${C.snap.ovr ? ` · 팀 OVR ${C.snap.ovr}` : ''}</div>
+      <div class="x-seg" style="margin-bottom:8px">${[['lu', '라인업'], ['ro', '선수단']].map(([k, t]) => `<button class="${C.tab === k ? 'on' : ''}" data-act="x-cv-t" data-v="${k}">${t}</button>`).join('')}</div>
+      ${C.tab === 'ro' ? cvRoster(C, A) : cvLineup(C, A)}
+      <button class="btn small block" data-act="x-close-btn" style="margin-top:12px">닫기</button></div>`);
+    const s = G().$modal.querySelector('.sheet'); if (s) s.scrollTop = y;
+  }
+  function cvLineup(C, A) {
+    const L = C.snap.lu || {}, f = a => (a || []).filter(Boolean), col = (C.snap.club || {}).color, map = {};
+    const it = id => A[id] ? { id, name: A[id].n, ovr: cvOvr(A[id]), av: M._t.hash(id) % 99991 + 1, color: col } : null;
+    for (const b of L.bat || []) map[b.slot] = [M.POS_KO[b.slot] || b.slot, b.id]; map.SP = ['1선발', f(L.sp)[0]]; map.CL = ['마무리', L.CL];
+    const was = X.faGet, field = fieldHTML(k => ({ attrs: '', info: '', label: (map[k] || [k])[0], item: map[k] ? it(map[k][1]) : null, empty: '-' }), []); X.faGet = was;   // 뒤에 깔린 내 라인업 화면의 칸 정보는 그대로 둔다
+    const fld = field.replace(/data-act="x-fa" data-v="([^"]*)"/g, (a, k) => map[k] && A[map[k][1]] ? `data-act="x-cv-p" data-v="${esc(map[k][1])}"` : 'data-noop="1"');
+    const row = (lab, id) => { const p = A[id]; return `<div class="l-lurow"><span class="l-lul">${esc(lab)}</span>${p ? `<b>${cvNm(id, p)}</b> <span class="tiny muted">OVR ${cvOvr(p)}</span>${p.st ? `<div class="tiny muted">${window.Life.LG.luLine(p.st, cvPit(p)) || '이번 시즌 기록 없음'}</div>` : ''}` : '<span class="muted">-</span>'}</div>`; };
+    const pen = [].concat(L.CL ? [['마무리', L.CL]] : [], L.CL2 ? [['마무리', L.CL2]] : [], f(L.SU).map(id => ['셋업', id]), f(L.MR).map(id => ['중계', id]), f(L.LR).map(id => ['롱릴리프', id]));
+    return `${fld}<div class="l-lutxt"><h4>타순</h4>${(L.bat || []).map((b, i) => row(`${i + 1}번 ${M.POS_KO[b.slot] || b.slot}`, b.id)).join('')}<h4>선발 로테이션</h4>${f(L.sp).map((id, i) => row(`${i + 1}선발`, id)).join('')}${pen.length ? `<h4>불펜</h4>${pen.map(x => row(x[0], x[1])).join('')}` : ''}${f(L.BN).length ? `<h4>벤치</h4>${f(L.BN).map(id => row(A[id] ? M.POS_KO[A[id].pos] || A[id].pos : '벤치', id)).join('')}` : ''}</div>`;
+  }
+  function cvRoster(C, A) {
+    const L = Object.keys(A).map(id => { const p = A[id], pit = cvPit(p), s = p.st, ov = cvOvr(p); return { g: pit ? 0 : p.pos === 'C' ? 1 : /^(LF|CF|RF|OF)$/.test(p.pos) ? 3 : 2, w: s ? pit ? s.p.outs : s.b.PA : 0, ov: ov || 0,
+      h: `<div class="l-lurow"><span class="l-lul">${esc(M.POS_KO[p.pos] || p.pos)}</span><b>${cvNm(id, p)}</b> <span class="tiny muted">${ov == null ? '지금 라인업에는 없음' : `OVR ${ov}`}</span><div class="tiny muted">${s && window.Life.LG.luLine(s, pit) || (Array.isArray(C.ps) ? '이번 시즌 기록 없음' : '')}</div></div>` }; });
+    const note = cvNote(C);
+    return `<div class="tiny muted">${note || `${esc(cvSn(C))} 성적 · 이 구단이 직접 치른 시리즈의 기록만 쌓인다`}</div><div class="l-lutxt">${['투수', '포수', '내야수·지명타자', '외야수'].map((n, g) => { const Q = L.filter(x => x.g === g).sort((a, b) => b.w - a.w || b.ov - a.ov); return Q.length ? `<h4>${n} (${Q.length})</h4>${Q.map(x => x.h).join('')}` : ''; }).join('')}</div>`;
+  }
+  const cvSn = C => { const n = C.s ? M.onSeasonName(C.s) : ''; return !n || n === '프리시즌' ? n || '이번 시즌' : `${n}시즌`; };
+  function cvPlayer(id) {
+    const C = X.cv, p = C && cvPlayers(C)[id]; if (!p) return; const G9 = window.Life.LG, c = C.snap.club || {}, pit = cvPit(p), tw = p.role === 'TW' || p.pos === 'TW', ov = cvOvr(p), s = p.st, sn = cvSn(C), dv = v => G9.dispV(v);
+    if (!C.pl) { const o = G().$modal.querySelector('.sheet'); C.y = o ? o.scrollTop : 0; } C.pl = id;
+    const bars = K => K.map(k => `<div class="row l-stat"><span style="width:58px">${G9.KO[k]}</span><div class="l-bar"><i style="width:${Math.min(100, dv(p.r[k]))}%"></i></div><b class="num" style="width:30px;text-align:right">${dv(p.r[k])}</b></div>`).join('');
+    const hasP = s && s.p.outs > 0, hasB = s && s.b.PA > 0;
+    const tbl = q => G9.phTable({}, [{ y: sn, t: c.name || '', s: G9.phFlat(s, q) }], q, null, true).replace(/<th>연도<\/th>/g, '<th>시즌</th>');   // 리그 전체 기록이 필요한 수치(wRC+ · OPS+ · WAR 등)는 뺀다
+    const rec = hasP || hasB ? `${G9.lgDetail({ year: sn, noLg: true, cur: { stats: { [id]: s } } }, id, pit)}<h4>시즌 성적</h4>${(pit ? [[hasP, true], [hasB, false]] : [[hasB, false], [hasP, true]]).filter(x => x[0]).map(x => tbl(x[1])).join('')}` : `<h4>${esc(sn)} 기록</h4><div class="small muted">${cvNote(C) || '이번 시즌 기록이 아직 없다.'}</div>`;
+    sheet(`<div class="x-cv l-sheet l-psheet" style="max-height:none;overflow:visible"><div class="row" style="gap:10px;align-items:center"><canvas class="x-av" width="16" height="16" data-av="${M._t.hash(id) % 99991 + 1}" data-color="${esc(c.color || '#3d4a5c')}" style="width:52px;height:52px"></canvas><div style="flex:1"><b style="font-size:18px">${esc(p.n)}</b><div class="small muted">${esc(c.name || '')} · ${esc(M.POS_KO[p.pos] || p.pos)}${p.t ? ` · ${p.t === 'L' ? '좌투' : '우투'}${{ L: '좌타', S: '양타' }[p.b] || '우타'}` : ''}</div></div>${ov != null ? `<div style="text-align:center"><div class="tiny muted">OVR</div><b class="num" style="font-size:26px">${ov}</b></div>` : ''}</div>
+      ${p.r ? `<div class="st-row"><span>현재 능력 ${G9.starH(G9.starN(ov))}</span></div><h4>능력치</h4>${tw ? bars(G9.BAT) + bars(G9.PIT) : bars(pit ? G9.PIT : G9.BAT)}` : '<div class="small muted" style="margin-top:8px">지금 등록한 라인업에 없는 선수라 능력치는 볼 수 없다.</div>'}
+      ${rec}<button class="btn block" data-act="x-cv-b" style="margin-top:12px">‹ 돌아가기</button></div>`);
   }
   // 랭킹(순위 r) 또는 내가 상대한 유저 구단(u)의 라인업을 서버에서 받아 보여 준다
-  function onLuFetch(s, r, u) {
+  function onLuFetch(s, r, u, me) {
     if (!onSrv()) return;
     sheet('<div class="small muted">라인업 불러오는 중…</div>');
     onPost('online_csnap', { e: onEnv(), s, r: r ? +r : null, u: u || null }).then(rows => {
       const x = rows && rows[0];
       if (!x || !x.snap || !x.snap.P) { sheet('<div class="small muted">이 구단의 라인업을 찾지 못했다.</div><button class="btn small block" data-act="x-close-btn" style="margin-top:12px">닫기</button>'); return; }
+      const lg = me && league('on'), mine = lg && lg.on && lg.on.season === s ? M.onPStats(lg) : null;   // 내 구단은 이 기기의 최신 기록으로
       const snap = Object.assign({}, x.snap, { club: { name: x.name, emblem: x.emblem, color: x.color }, ovr: x.ovr });
-      snapSheet(snap, `${r ? `${r}위 · ` : ''}${x.pts}점${x.cur ? '' : ' · 지금 올라가 있는 라인업'}`);
+      snapSheet(snap, `${r ? `${r}위 · ` : ''}${x.pts}점${x.cur ? '' : ' · 지금 올라가 있는 라인업'}`, { s, ps: mine || x.ps });
     }).catch(() => sheet('<div class="small muted">라인업을 불러오지 못했다. 잠시 뒤 다시 눌러 보자.</div><button class="btn small block" data-act="x-close-btn" style="margin-top:12px">닫기</button>'));
   }
   function viewOnline() {
@@ -3239,7 +3287,7 @@ const ModesUI = (function () {
     if (!R || (R.loading && !R.list)) body = '<div class="small muted">불러오는 중…</div>';
     else if (R.err) body = '<div class="small muted">순위를 불러오지 못했다. Supabase에서 supabase-online.sql을 실행했는지 확인.</div>';
     else if (!R.list.length) body = '<div class="small muted">아직 이 시즌에 기록한 구단이 없다.</div>';
-    else body = `<table class="lg x-box x-on-rank"><tr><th>순위</th><th>구단</th><th>점수</th><th>승패</th><th>OVR</th></tr>${R.list.map(r => `<tr class="${r.me ? 'me' : ''}"><td>${r.rk}</td><td><button class="x-lu-btn" data-act="x-on-lu" data-s="${s}" data-r="${r.rk}" title="라인업 보기">${esc(r.emblem || '⚾')} ${esc(r.name)}</button></td><td class="num"><b>${r.pts}</b></td><td class="num">${r.gw == null ? "-" : `${r.gw}승 ${r.gl}패`}</td><td class="num">${r.ovr}</td></tr>`).join('')}</table>
+    else body = `<table class="lg x-box x-on-rank"><tr><th>순위</th><th>구단</th><th>점수</th><th>승패</th><th>OVR</th></tr>${R.list.map(r => `<tr class="${r.me ? 'me' : ''}"><td>${r.rk}</td><td><button class="x-lu-btn" data-act="x-on-lu" data-s="${s}" data-r="${r.rk}"${r.me ? ' data-me="1"' : ''} title="구단 보기">${esc(r.emblem || '⚾')} ${esc(r.name)}</button></td><td class="num"><b>${r.pts}</b></td><td class="num">${r.gw == null ? "-" : `${r.gw}승 ${r.gl}패`}</td><td class="num">${r.ovr}</td></tr>`).join('')}</table>
       <div class="tiny muted" style="margin-top:6px">${R.list[0].total}구단 · 시즌 마지막 날(${dkTxt(M.onSeasonLast(s))}) 한국 시간 자정에 마감 · 같은 점수면 먼저 도달한 구단이 위</div>`;
     const kinds = `<div class="x-seg" style="margin-bottom:8px">${[["team", "🏆 구단"], ["bat", "🏏 타자"], ["pit", "⚾ 투수"]].map(([k, t]) => `<button class="${(X.onRankK || "team") === k ? "on" : ""}" data-act="x-on-rk" data-v="${k}">${t}</button>`).join("")}</div>`;
     if ((X.onRankK || "team") !== "team") return `<div class="panel">${hd("🏅", "개인 랭킹")}${kinds}${sw}${onPRankHTML(lg, s)}</div>`;
@@ -3704,7 +3752,10 @@ const ModesUI = (function () {
       case 'x-ol-hof': OL.hof = null; G().render(); break;
       case 'x-on-box': onBoxSheet(league(), v); break;
       case 'x-on-opp': onOppSheet(); break;
-      case 'x-on-lu': onLuFetch(el.dataset.s, el.dataset.r, el.dataset.u); break;   // 2026-12-16: 랭킹·내 전적에서 상대 라인업
+      case 'x-cv-t': if (X.cv) { X.cv.tab = el.dataset.v; X.cv.y = 0; cvDraw(); } break;
+      case 'x-cv-p': cvPlayer(el.dataset.v); break;
+      case 'x-cv-b': if (X.cv) { X.cv.pl = null; cvDraw(); } break;
+      case 'x-on-lu': onLuFetch(el.dataset.s, el.dataset.r, el.dataset.u, el.dataset.me); break;   // 2026-12-16: 랭킹·내 전적에서 상대 라인업
       case 'x-on-rank': { X.onRankS = v || null; if ((X.onRankK || 'team') === 'team') onRankLoad(league(), true); else onPRankLoad(league(), true); G().render(); break; }
       case 'x-on-rk': X.onRankK = v; X.onRankC = null; if (v !== 'team') onPRankLoad(league()); G().render(); break;
       case 'x-on-rc': X.onRankC = v; onPRankLoad(league()); G().render(); break;

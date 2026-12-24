@@ -2907,13 +2907,13 @@ const Modes = (function () {
   function luIds(lu) { if (!lu) return ''; const f = a => (a || []).filter(Boolean); return [].concat(lu.bat.map(b => b.id), f(lu.sp).slice(0, 5), [lu.CL, lu.CL2], f(lu.SU), f(lu.MR), f(lu.LR).slice(0, 4), f(lu.BN).slice(0, 5)).filter(Boolean).sort().join(','); }
   const regSameSet = lg => !!lg.regLu && luIds(lg.regLu) === luIds(lg.lineup);
   // 이번 시즌 내 선수 기록 (서버 개인 랭킹용). 타자 b = [G,PA,AB,H,2B,3B,HR,BB,K,R,RBI,SB,CS], 투수 p = [G,GS,아웃,BF,H,ER,BB,K,HR,W,L,SV,HLD]
-  const PS_B = ['G', 'PA', 'AB', 'H', 'D', 'T', 'HR', 'BB', 'K', 'R', 'RBI', 'SB', 'CS'], PS_P = ['G', 'GS', 'outs', 'BF', 'H', 'ER', 'BB', 'K', 'HR', 'W', 'L', 'SV', 'HLD'];
+  const PS_B = ['G', 'PA', 'AB', 'H', 'D', 'T', 'HR', 'BB', 'K', 'R', 'RBI', 'SB', 'CS'], PS_P = ['G', 'GS', 'outs', 'BF', 'H', 'ER', 'BB', 'K', 'HR', 'W', 'L', 'SV', 'HLD', 'CG', 'SHO'];   // 뒤에만 덧붙인다 (서버 개인 랭킹이 순서로 읽는다)
   function onPStats(lg) {
     const st = (lg.cur && lg.cur.stats) || {}, out = [];
     for (const id in st) {
       const p = lgPlayer(lg, id), s = st[id]; if (!p || /^o:/.test(id) || !s) continue;
       const b = s.b && s.b.PA ? PS_B.map(k => s.b[k] || 0) : null, q = s.p && s.p.G ? PS_P.map(k => s.p[k] || 0) : null;
-      if (b || q) out.push({ id: id.slice(0, 40), n: p.name, pos: p.pos, b, p: q, w: (b ? b[1] : 0) + (q ? q[2] : 0) });
+      if (b || q) out.push({ id: id.slice(0, 40), n: p.name, pos: p.pos, b, p: q, f: s.f && s.f.some(v => v) ? s.f.slice(0, 6) : undefined, w: (b ? b[1] : 0) + (q ? q[2] : 0) });
     }
     return out.sort((x, y) => y.w - x.w).slice(0, 40).map(x => { delete x.w; return x; });
   }
@@ -2922,7 +2922,7 @@ const Modes = (function () {
   return {
     REG_MAX, regMax, regLeft, regSet, regSame, regSameSet, luIds, olApply, olSeat, olUids, olRefresh,
     SLG, slT0, slSeasonOf, slNextSeason, slDoneCount, slTime, slStarted, slSched, slNew, slAdvance, slNext, slTeamOf, slSummary, slPostNext, slWatchGame,
-    onDayKey, onAgeSeries, onRetire, onAgeReset, actLeft, restOf, onSeasonKey, onSeasonLast, onSeasonLen, onSeasonPrev, onSeasonName, onMonthSeasons, onInit, onRoll, onSnap, onBot, onClean, onFreeLeft, onCanStart, onStart, onGameObj, onPlayGame, onPlaySeries, onDelta, onRow, onPStats, OPP,
+    onDayKey, onAgeSeries, onRetire, onAgeReset, actLeft, restOf, onSeasonKey, onSeasonLast, onSeasonLen, onSeasonPrev, onSeasonName, onMonthSeasons, onInit, onRoll, onSnap, onBot, onClean, onFreeLeft, onCanStart, onStart, onGameObj, onPlayGame, onPlaySeries, onDelta, onRow, onPStats, PS_B, PS_P, OPP,
     devOf, devPx, devEnd, devYear, devFlash, devT, MB, lowerTo, capOf, BAT_POS, VAULT_POS, POS_KO, MONTHS, simPos, natural, bodyOf, strainOf, STR, dispOvr, ovrOf, effR, offPenalty,
     primeOf, cardFromCareer, ensureFillers, vaultCheck, vaultAdd, vaultRemove, cardPlayer, isBatter, isPitcher,
     ageCards, resetLives, retireCard, retireOwn, retireNum, legendLine, farmMove, inFarm, farmOn, futStandings, futRoster, seasonReport, leagueOffseason, hofInduct, cardLimited: limited, hofTotals, aiSeason, mgrGoal, mgrDone, clubInit, playF, MILE, startAgeOf, primeAgeOf, livesLeft, usesOf, cardUsable,
