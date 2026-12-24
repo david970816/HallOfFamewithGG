@@ -199,6 +199,7 @@ const ModesUI = (function () {
   // 체력 저하 설명: 화면 눈금으로 얼마나 떨어지나
   const tiredTxt = p => { const d = tiredNow(p); if (!d) return ''; const v = Sim.disp(p.r.ctl) - Sim.disp(Math.max(20, p.r.ctl - d)); return v ? `<div class="tiny x-warn">${esc(p.name)}: 체력이 떨어져 지금 던지면 구속·제구·구위·변화·체력 −${v}</div>` : ''; };
   // 부상 남은 경기 수 (리그·온라인 화면용)
+  const natOut = p => { const lg = X.mode ? league() : null; return !!(lg && p && lg.G && M.isNat(lg, p.id)); };
   const hurtLeft = p => { const lg = X.mode ? league() : null; if (!lg || !lg.cur || !p || !lg.cur.inj) return 0; const u = lg.cur.inj[p.id] || 0, d = M.nowDay(lg); return u > d ? u - d : 0; };
   // 경기용 선수 → 그림 칸 (보관함 카드는 카드 얼굴, 나머지는 이름으로 정한 얼굴)
   function fieldItem(p, at, color, pit) {
@@ -783,7 +784,7 @@ const ModesUI = (function () {
   // 경기 전에 라인업을 고쳐야 할 때 (부상 선수 · 규칙 위반): 이유 + 라인업으로 가는 버튼
   const fixBox = errs => `<div class="x-err small x-fixbox" style="margin-top:6px"><b>경기 전에 라인업을 고쳐야 한다</b><br>${errs.map(esc).join('<br>')}<button class="btn small go block" data-act="x-tab" data-k="tab" data-v="lineup" style="margin-top:6px">라인업 고치러 가기 ›</button></div>`;
   function lineupErrs(lg, draft) { if (lg.regLu && !draft) return [];   // 온라인: 경기는 등록한 라인업으로 (다친 선수는 경기 때 자동 교체) — 고친 라인업 검사는 등록할 때
-    const pool = M.myPool(lg); return M.myHurt(lg).map(h => `🚑 부상 선수 ${h.name} (${h.left}경기 결장)을 라인업에서 빼야 한다${h.at ? ` — ${h.at}` : ''}`).concat(M.hasEmpty(lg.lineup) ? [] : M.checkLineup(lg.lineup, Object.fromEntries(pool.map(p => [p.id, p])))).concat(M.myLineupFit(lg)); }   // 빈 칸은 오류가 아니다 (경기 때 생성 선수로)
+    const pool = M.myPool(lg); return M.myHurt(lg).map(h => h.nat ? `✈️ 국가대표로 빠진 ${h.name} 선수를 라인업에서 빼야 한다${h.at ? ` — ${h.at}` : ''}` : `🚑 부상 선수 ${h.name} (${h.left}경기 결장)을 라인업에서 빼야 한다${h.at ? ` — ${h.at}` : ''}`).concat(M.hasEmpty(lg.lineup) ? [] : M.checkLineup(lg.lineup, Object.fromEntries(pool.map(p => [p.id, p])))).concat(M.myLineupFit(lg)); }   // 빈 칸은 오류가 아니다 (경기 때 생성 선수로)
   // ---------- 온라인 라인업 등록 (랭킹전·리그전): 경기와 다른 유저가 만나는 내 팀은 등록한 라인업. 하루 3번 ----------
   function regBar(lg, full) {
     if (!lg.regLu) return '';
@@ -927,10 +928,10 @@ const ModesUI = (function () {
       const byOvr = slot => (a, b) => (!!a.filler - !!b.filler) || slotOvr(b, slot) - slotOvr(a, slot);   // 보관함 선수 먼저, 생성 선수(빈 칸)는 아래에 연하게
     if (x === 'lg-bp') {
         const slot = lu.bat[+i].slot, cur = lu.bat[+i].id, curP = M.lgPlayer(lg, cur);
-        const list = pool.filter(p => M.fitsSlot(p, slot) && (() => { const j = lu.bat.findIndex((b, q) => q !== +i && b.id === p.id); return j < 0 || !curP || M.fitsSlot(curP, lu.bat[j].slot); })()).sort(byOvr(slot));
+        const list = pool.filter(p => M.fitsSlot(p, slot) && (lg.G || (() => { const j = lu.bat.findIndex((b, q) => q !== +i && b.id === p.id); return j < 0 || !curP || M.fitsSlot(curP, lu.bat[j].slot); })())).sort(byOvr(slot));   // 리그모드: 맞바꿀 수 없는 자리는 후보가 채운다 (2026-12-24)
         return pickSheet(`${+i + 1}번 타자 · ${M.POS_KO[slot]}`, list.map(p => {
           const j = lu.bat.findIndex((b, q) => q !== +i && b.id === p.id);
-          return { v: p.id, sel: p.id === cur, ghost: p.filler, html: candHtml(p, slot, false, tagOf(p)), note: j >= 0 ? `지금 ${j + 1}번 타자 — 고르면 자리를 맞바꾼다` : '' };
+          return { v: p.id, sel: p.id === cur, ghost: p.filler, html: candHtml(p, slot, false, tagOf(p)), note: j >= 0 ? (!curP || M.fitsSlot(curP, lu.bat[j].slot) ? `지금 ${j + 1}번 타자 — 고르면 자리를 맞바꾼다` : `지금 ${j + 1}번 ${M.POS_KO[lu.bat[j].slot]} — 고르면 그 자리는 다른 선수가 채운다`) : '' };
         }), slot === 'DH' ? '지명타자는 어느 포지션 타자든 고를 수 있다 · ★ 지금 라인업에 든 선수' : `${M.POS_KO[slot]}만 고를 수 있다${lg.G ? ' (포지션 훈련을 한 선수도)' : ''} · ★ 지금 라인업에 든 선수`);
       }
       // 후보·불펜·선발·마무리 선택 창: 위에는 지금 그 무리(후보 1~5, 불펜 1~5, 1~5선발)에 든 선수를 차례대로, 그 아래는 라인업에 없는 선수 OVR 순
@@ -1029,7 +1030,7 @@ const ModesUI = (function () {
     const lu = lg.lineup, pool = M.myPool(lg), byId = Object.fromEntries(pool.map(p => [p.id, p]));
     const errs = lineupErrs(lg);
     const nEmpty = [].concat(lu.bat.map(b => b.id), lu.sp.slice(0, 5), lu.BP || [lu.CL], lu.BP ? [] : [].concat((lu.SU || []).slice(0, 2), (lu.MR || []).slice(0, M.bpN(lg) - 2))).filter(x => !x).length + Math.max(0, 5 - lu.sp.length);
-    const head = `${X.mode === "on" ? onRegTop(lg) : regBar(lg, true)}${errs.length ? `<div class="panel"><div class="x-err small">${errs.map(esc).join('<br>')}</div>${lg.G && M.myHurt(lg).length ? '<div class="small" style="margin-top:6px">다친 선수를 빼고 자리를 채워야 경기를 할 수 있다.</div><button class="btn go block" data-act="m-hfix" style="margin-top:8px">🚑 코치에게 맡겨 채우기</button>' : ''}</div>` : ''}${nEmpty ? `<div class="panel small muted">빈 칸 ${nEmpty}개 — 경기를 시작할 때 남는 선수로 채워진다 (불펜은 선수가 모자라면 빈 채로)</div>` : ''}`;
+    const head = `${X.mode === "on" ? onRegTop(lg) : regBar(lg, true)}${errs.length ? `<div class="panel"><div class="x-err small">${errs.map(esc).join('<br>')}</div>${lg.G && M.myHurt(lg).length ? '<div class="small" style="margin-top:6px">다치거나 대표팀에 간 선수를 빼고 자리를 채워야 경기를 할 수 있다.</div><button class="btn go block" data-act="m-hfix" style="margin-top:8px">🚑 코치에게 맡겨 채우기</button>' : ''}</div>` : ''}${nEmpty ? `<div class="panel small muted">빈 칸 ${nEmpty}개 — 경기를 시작할 때 남는 선수로 채워진다 (불펜은 선수가 모자라면 빈 채로)</div>` : ''}`;
     if (X.lsub === 'bat' || X.lsub === 'pit') return head + lsubView(lg, X.lsub, byId, pool);
     const navBtn = (v, title, sub) => `<button class="btn block x-hub-btn" data-act="x-lsub" data-v="${v}"><span>${title}</span><span class="tiny muted">${sub} ▸</span></button>`;
     return `${head}${lgField(lg, byId)}
@@ -1190,7 +1191,10 @@ const ModesUI = (function () {
     if (x === 'lg-bp') {
       const i = +el.dataset.i, j = lu.bat.findIndex((b, k) => k !== i && b.id === v);
       const old = lu.bat[i].id, h = (lu.BN || []).indexOf(v);
-      if (j >= 0) lu.bat[j].id = old;   // 이미 타순에 있던 선수면 자리를 맞바꾼다
+      if (j >= 0 && lg.G && old && !M.fitsSlot(M.lgPlayer(lg, old), lu.bat[j].slot)) {   // 원래 선수가 그 자리를 못 보면: 남는 선수 중 가장 좋은 선수가 채우고, 원래 선수는 후보로 (2026-12-24 · 포지션 훈련)
+        lu.bat[i].id = v; lu.bat[j].id = null; const sb = M.hurtSub(lg, lu.bat[j].slot), k9 = sb ? (lu.BN || []).indexOf(sb.id) : -1; if (sb && M.inFarm(lg, sb.id)) M.farmMove(lg, sb.id, false); const at9 = lg.lineup; at9.bat[j].id = sb ? sb.id : null; at9.BN = at9.BN || []; if (k9 >= 0) at9.BN[k9] = old; else { const e9 = at9.BN.findIndex(x => !x); if (e9 >= 0) at9.BN[e9] = old; }
+        X.msg = sb ? `${M.POS_KO[at9.bat[j].slot]} 자리는 ${sb.name} 선수가 맡는다` : `${M.POS_KO[at9.bat[j].slot]} 자리가 비었다. 채워야 한다`;
+      } else if (j >= 0) lu.bat[j].id = old;   // 이미 타순에 있던 선수면 자리를 맞바꾼다
       else if (h >= 0) lu.BN[h] = old || null;   // 후보에 있던 선수면 원래 타자가 후보로
       lu.bat[i].id = v;
     }
@@ -1933,10 +1937,10 @@ const ModesUI = (function () {
   }
   // 주자가 있는 타구 (사용자 요청): 공만 가까이 따라가면 뛰는 주자가 안 보인다 → 공과 아직 뛰는 주자가 함께 들어오게 잡는다
   function wideCam(P, t) {
-    let x = 0, y = 0, z = 0; const n = 12, WW = PF.W / PF.K, HH = PF.H / PF.K, q = Math.max(0, t);
+    let x = 0, y = 0, z = 0; const n = 12, WW = PF.W / PF.K, HH = PF.H / PF.K, q = Math.max(0, t), h0 = P.a === 'FO' || P.a === 'SF' ? P.ball.find(s => s.kind === 'hold') : null, tc = h0 ? h0.t0 : null;   // tc: 뜬공을 잡는 때 — 그 앞뒤로는 공 쪽을 비춘다
     for (let i = 0; i < n; i++) {
       const tt = Math.max(0, q - 0.35 + i * 0.05), b = playBall(P, tt), pts = b ? [[b[0], b[1] - b[2] * 0.3]] : [];
-      for (const r of P.runs) { if (r.out != null && tt > r.out + 0.4 || r.sc != null && tt > r.sc + 0.5 || r.bat && tt < 0.8 && b) continue; pts.push(basePos(rsAt(r, tt))); }
+      if (tc == null || tt < tc - 1 || tt > tc + 0.7) for (const r of P.runs) { if (r.out != null && tt > r.out + 0.4 || r.sc != null && tt > r.sc + 0.5 || r.bat && tt < 0.8 && b) continue; pts.push(basePos(rsAt(r, tt))); }
       if (!pts.length) pts.push(PT.MOUND);
       const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
       x += (x0 + x1) / 2; y += (y0 + y1) / 2 - 3; z += Math.max(1.12, Math.min(2.7, WW / (x1 - x0 + 34), HH / (y1 - y0 + 44)));
@@ -2125,6 +2129,7 @@ const ModesUI = (function () {
     if (c.isContextLost && c.isContextLost()) { gfxReset(); w.raf = null; G().render(); return; }
     // 하이라이트 타석은 결과 전에 공 하나하나 (A.pre: 마지막 공 전까지 볼·스트라이크·헛스윙·파울, 한 공에 A.PP ms)
     if (w.play && !A) { ppDraw(w, c, v); w.raf = requestAnimationFrame(pitchLoop); return; }   // 2026-12-22: 직접 플레이 중에는 인생모드처럼 투수 뒤 중계 시점
+    if (A && A.steal) { stealDraw(w, c, v, A); if (performance.now() - A.start >= A.dur) animEnd(w); w.raf = requestAnimationFrame(pitchLoop); return; }
     if (A && A.r) { paDraw(w, c, v, A); if (performance.now() - A.start >= A.dur) animEnd(w); w.raf = requestAnimationFrame(pitchLoop); return; }   // 하이라이트·직접 승부 타석: 인생모드와 같은 장면
     const preT = (A && A.preT) || 0, elAll = A ? performance.now() - A.start : 0, inPre = !!(A && preT && elAll < preT);
     const t = A ? Math.min(1, Math.max(0, elAll - preT) / (A.dur - preT)) : null;
@@ -2580,7 +2585,8 @@ const ModesUI = (function () {
     // 평범한 타석은 전체 경기장에서 플레이. 하이라이트(득점·실점 직전, 작전 카드를 띄운 타석)만 중계 시점 → 수비 플레이
     const lk = w.live ? w.live.k : -1; if (w.live) w.live.k++;
     const big = !!(pe && (w.live ? !!w.live.tl.big[lk] : (w.hl && (w.inHL || (w.mg && w.mg.all && w.mg.all()) || pe.pa.a === "HR" || pe.pa.sc.length > 0))));   // 리그모드 하이라이트도 생중계와 같게: 작전 카드 타석 + 홈런·득점 타석은 공 하나하나
-    w.quick = false;
+    w.quick = false; const se = w.mg && !pe && w.g.v.ctl.sy ? nev.filter(isStl).pop() : null;
+    if (se) { stealAnim(w, se, 0); G().render(); return; }   // 보기만 하던 중의 도루
     if (pe && (w.speed !== "fast" || big)) {
       const bp = M.lgPlayer(w.lg, pe.pa.b), wa = W_ANIM[w.speed] || W_ANIM.normal; pe.pa.dir = (L.length * 7 + pe.inn * 3) % 12; pe.lefty = bp && M.handOf(bp) === "L";
       const pre = pe.pa.mine ? [] : big ? pitchSeq(pe.pa, `${w.g.id}|${L.length}`) : null, PP = LV.PP, PM = LV.PM;   // 하이라이트: 결과 전에 공 하나하나 (직접 승부 타석은 공을 이미 봤으니 결과 장면만)
@@ -2761,8 +2767,8 @@ const ModesUI = (function () {
     if (!P.armed) { P.armed = 1; v.ctlPA = () => { const ok = !!(w.play && w.play.armed === 1); if (ok) w.play.armed = 2; return ok; }; }
     Life.pjExt({ pp: P.pp, key: wKey(w) });
     const n0 = v.log.length, h0 = v.inn * 2 + v.half; let r = null;
-    for (let i = 0; i < 60; i++) { r = w.g.it.next(); if (v.pendPA || v.log.slice(n0).some(e => e.pa) || r.done || v.done || v.inn * 2 + v.half !== h0) break; }   // 도루 실패로 이닝이 끝나면 다음 이닝 타석까지 가지 않는다
-    Life.pjExt(null); { const s = v.log.slice(n0).filter(e => e.kind === 'sb' || e.kind === 'cs').pop(); if (s) w.note = '👟 ' + s.txt; }
+    for (let i = 0; i < 60; i++) { r = w.g.it.next(); if (v.pendPA || v.log.slice(n0).some(e => e.pa || (v.ctl.sy && isStl(e))) || r.done || v.done || v.inn * 2 + v.half !== h0) break; }   // 도루 실패로 이닝이 끝나면 다음 이닝 타석까지 가지 않는다
+    Life.pjExt(null); { const s = v.log.slice(n0).filter(isStl).pop(); if (s && v.ctl.sy && !v.pendPA && !v.log.slice(n0).some(e => e.pa)) { playOff(w); w.paused = false; w.seen = v.log.length; stealAnim(w, s, 1); G().render(); return; } if (s) w.note = '👟 ' + s.txt; }   // 도루 장면 → 다시 지시
     if (v.pendPA && w.play) { const H = v.pendPA; P.H = H; P.last = H.pit && H.pit.length ? H.pit[H.pit.length - 1] : null;
       const n = H.pit ? H.pit.length : 0; if (n > (P.shownN || 0)) { w.ppA = { start: performance.now(), P: H.pit.slice(), i0: P.shownN || 0 }; P.shownN = n; }   // 방금 던진 공을 중계 시점으로
       G().render(); return; }
@@ -2786,6 +2792,16 @@ const ModesUI = (function () {
     const key = lg.on.season + '|' + L.length + '|' + lg.on.pts; if (X.rkB === key) return; X.rkB = key;
     const who = lg.club.name; let row = 0;
     for (const e of L) { if (e.w > e.l) { row++; A('rkWin', who); if (e.w >= M.MB.online.games) A('rkSweep', who); if (row >= 5) A('rkRow5', who); if (e.own) A('rkOwn', who); } else row = 0; }
+  }
+  const isStl = e => e.kind === 'sb' || e.kind === 'cs';
+  // 리그모드 · 랭킹전 도루 장면 (2026-12-24 사용자 요청): 인생모드 내 도루와 같은 장면. again = 끝나면 다시 지시를 묻는다
+  function stealAnim(w, e, again) {
+    const p = M.lgPlayer(w.lg, e.run), spd = Math.max(0.85, Math.min(1.15, 1 + (((p && p.r && p.r.spd) || 50) - 50) / 250)), play = buildStealPlay({ id: e.run, from: e.from, ok: e.kind === 'sb', seed: `${w.g.id}|sb${w.g.v.log.indexOf(e)}`, spd, others: e.b0 });
+    if (e.t == null) e.t = e.half; w.note = ''; w.stN = '👟 ' + e.txt; w.stl = again ? 1 : 0; w.stepMs = 0; w.anim = { ev: e, steal: 1, r: [], i0: 0, play, hide: true, close: true, start: performance.now(), dur: play.dur * 1000, o1: w.g.v.outs };
+  }
+  function stealDraw(w, c, v, A) {
+    const ev = A.ev, offT = ev.t, defT = 1 - offT, sec = (performance.now() - A.start) / 1000;
+    drawPlay(c, { play: A.play, sec, defColor: w.colors[defT], offColor: w.colors[offT], defHome: defT === 1, bases: v.base.map(Boolean), lefty: false, names: [0, 1].map(i => lgTeamName(w.lg, v.sides[i].tid)), field: Object.assign(Object.fromEntries((v.order[defT] || []).map(x => [x.slot, x.p])), { P: v.cur[defT] && v.cur[defT].p }), pl: id => M.lgPlayer(w.lg, id), innTxt: `${ev.inn}회${ev.half ? '말' : '초'}`, score: ev.sc, outs: Math.min(3, A.o1 - (ev.kind === 'cs' && sec < A.play.tCap ? 1 : 0)), cnt: null, batterName: '' });
   }
   function playGo(w, k, val) {
     const P = w.play; if (!P || w.ppA) return;
@@ -3523,7 +3539,7 @@ const ModesUI = (function () {
       case 'x-w-resume': if (cardBack(X.watch)) break; closeSheet(); X.watch.paused = false; G().render(); break;
       // 스킵: 하이라이트 모드면 다음 하이라이트(작전 카드)까지 바로 넘긴다. 하이라이트를 끈 상태면 경기 끝까지
       case 'x-mg-pp': pxS().each = v === '1'; G().render(); break;
-      case 'x-mg-o': mgPick(v); break;
+      case 'x-mg-o': if (v === 'ai' || v === 'time' || v === 'go') mgPick(v); else mgTap(v); break;
       case 'x-mg-r': mgRun(v); break;
       case 'x-mg-ask': if (X.watch && X.watch.mg && X.watch.mg.ask) X.watch.mg.ask(); G().render(); break;
       case 'x-px-fast': animSkip(X.watch); break;
@@ -3741,8 +3757,8 @@ const ModesUI = (function () {
       const a = lg.regLu, b = lg.lineup; if (J.lu) { if (a) lg.regLu = cp(J.lu); else lg.lineup = cp(J.lu); }
       try { return M.onGameObj(lg); } finally { lg.regLu = a; lg.lineup = b; if (!a) delete lg.regLu; } };
     const J0 = O.J && O.J.id === rkId(lg) ? O.J : null; let J = J0 && J0.n > 0 ? J0 : null, g = null, pp = null;
-    if (J) { try { g = open(J); g.v.ctl.auto = true; const set = Mgr.eng.jWrap(g, J, rkSave); pp = Mgr.eng.jBack(lg, g, J); set(pp); } catch (e) { console.warn('랭킹전 이어 하기', e); J = g = pp = null; } }
-    if (!g) { M.fillEmpty(lg); J = O.J = { id: rkId(lg), n: 0, ev: [], rot: J0 && J0.rot != null ? J0.rot : (lg.cur.rot && lg.cur.rot[lg.my]) || 0, lu: cp(lg.regLu || lg.lineup) }; g = open(J); if (!g) { O.J = null; return false; } g.v.ctl.auto = true; Mgr.eng.jWrap(g, J, rkSave); }
+    if (J) { try { g = open(J); g.v.ctl.auto = true; g.v.ctl.sy = J.sy ? 1 : 0; const set = Mgr.eng.jWrap(g, J, rkSave); pp = Mgr.eng.jBack(lg, g, J); set(pp); } catch (e) { console.warn('랭킹전 이어 하기', e); J = g = pp = null; } }
+    if (!g) { M.fillEmpty(lg); J = O.J = { id: rkId(lg), n: 0, ev: [], rot: J0 && J0.rot != null ? J0.rot : (lg.cur.rot && lg.cur.rot[lg.my]) || 0, lu: cp(lg.regLu || lg.lineup), sy: 1 }; g = open(J); if (!g) { O.J = null; return false; } g.v.ctl.auto = true; g.v.ctl.sy = 1; Mgr.eng.jWrap(g, J, rkSave); }
     Object.assign(RK, { g, key: J.rk == null ? -1 : J.rk, n: J.hn || 0, m: J.hm || 0, imp: 1, off: !!J.off, pp, hot: J.hot ? 1 : 0, dn: J.hot && J.hot.d, w: null }); return true;
   }
   function rkStart(o) {
@@ -3770,7 +3786,7 @@ const ModesUI = (function () {
   function rkHot() {
     const lg = RK.lg, g = RK.g, J = g.J, pp = RK.pp, hl = () => rkSet(lg).hl; RK.hot = 0; RK.pp = null; X.mode = 'on';
     mgOpen({ g, lg, d: RK.dn,
-      next() { const k = g.v.log.length; RK.key = k; const d = Mgr.eng.decide(lg, g.v, RK, hl()); J.hot = d ? { d, at: k } : null; rkSave(); return d; },
+      next(w, f) { const k = g.v.log.length; RK.key = k; const d = Mgr.eng.decide(lg, g.v, RK, hl()) || (f && !g.v.done && g.v.outs < 3 && g.v.batter() ? Mgr.eng.cardOf(g.v, 0) : null); J.hot = d ? { d, at: k } : null; rkSave(); return d; },
       off() { RK.off = true; },
       hold(w) { RK.w = w; RK.on = 0; G().App.view = 'x-online'; X.mode = 'on'; X.tab = 'bat'; rkFlush(); G().render(); window.scrollTo(0, 0); },
       back() { J.hot = null; G().App.view = 'x-online'; X.mode = 'on'; X.tab = 'bat'; if (g.v.done) { rkEnd(); if (!(RK.ser && lg.on.ser)) { rkStop(); return; } } G().render(); window.scrollTo(0, 0); rkGo(); } });
@@ -3808,16 +3824,25 @@ const ModesUI = (function () {
   }
   // 감독 지시 [키, 아이콘, 이름, 효과, 공 주문, 조건]: 주문은 공 계산(Life.pjPA)이 그대로 읽는다. eng = 타석 전체에 걸리는 작전(첫 공 전에만)
   //   공격 t 타격 방식 · lk 노리는 공 · s2 2스트라이크 뒤 방식 / 수비 tt 볼 배합 방식 · pit 구종(F 직구 · B 변화구) · crs 코스 · zs 존 안(S)/밖(B) · z2 2스트라이크 뒤
+  //   2026-12-24 (사용자 요청): 인생모드처럼 여러 개를 겹쳐 고른다. 일곱째 값 = 묶음 (같은 묶음에서는 하나만) · solo = 그것 하나만 (고르면 바로 진행)
   const MG_OFF = [
-    ['치기', [['power', '💥', '강공', '장타↑ 삼진↑', { t: 'power' }], ['first', '⚡', '초구 직구 노리기', '첫 공부터 적극적으로', { lk: 'F', one: 1 }, 'first'], ['ahead', '🚀', '직구만 노리기', '빠른 공에 강하게', { lk: 'F' }], ['brk', '🌀', '변화구 노리기', '떨어지는 공에 맞춘다', { lk: 'B' }], ['pull', '↖️', '몸쪽 당겨치기', '몸쪽 공을 장타로', { t: 'power', lk: 'in' }], ['high', '⬆️', '높은 공 노리기', '뜬공·장타', { lk: 'high' }]]],
-    ['맞히기 · 고르기', [['contact', '🎯', '컨택', '삼진↓ 장타↓', { t: 'contact' }], ['oppo', '↗️', '바깥쪽 밀어치기', '바깥 공을 안타로', { t: 'contact', lk: 'out' }], ['lowb', '⬇️', '낮은 공 걷어치기', '낮은 공을 기다린다', { t: 'contact', lk: 'low' }], ['short', '✂️', '2스트라이크 뒤 짧게', '몰리면 맞히는 데 집중', { s2: 'contact' }], ['wait', '👀', '공 고르기', '볼넷↑ 투구 수↑', { t: 'wait' }]]],
-    ['주자 작전', [['bunt', '🏏', '희생번트', '주자 한 베이스', { eng: 'bunt' }, 'bunt'], ['steal', '👟', '도루', '한 베이스 더', { eng: 'steal' }, 'steal'], ['hitrun', '🏃', '히트앤런', '주자 먼저 출발', { eng: 'hitrun', t: 'contact' }, 'hitrun']]],
+    ['타격 방식', [['power', '💥', '강공', '장타↑ 삼진↑', { t: 'power' }, '', 't'], ['contact', '🎯', '컨택', '삼진↓ 장타↓', { t: 'contact' }, '', 't'], ['wait', '👀', '공 고르기', '볼넷↑ 투구 수↑', { t: 'wait' }, '', 't'], ['short', '✂️', '2스트라이크 뒤 짧게', '몰리면 맞히는 데 집중', { s2: 'contact' }, '', 's2']]],
+    ['노리는 구종', [['first', '⚡', '초구 직구', '첫 공부터 적극적으로', { lk: 'F', one: 1 }, 'first', 'p'], ['ahead', '🚀', '직구', '빠른 공에 강하게', { lk: 'F' }, '', 'p'], ['brk', '🌀', '변화구', '떨어지는 공에 맞춘다', { lk: 'B' }, '', 'p']]],
+    ['노리는 코스', [['pull', '↖️', '몸쪽', '당겨친다', { z: 'in' }, '', 'h'], ['oppo', '↗️', '바깥쪽', '밀어친다', { z: 'out' }, '', 'h'], ['high', '⬆️', '높은 공', '뜬공·장타', { z: 'high' }, '', 'v'], ['lowb', '⬇️', '낮은 공', '걷어친다', { z: 'low' }, '', 'v']]],
+    ['주자 작전 (고르면 바로 진행)', [['bunt', '🏏', '희생번트', '주자 한 베이스', { eng: 'bunt' }, 'bunt', 'solo'], ['steal', '👟', '도루', '한 베이스 더', { eng: 'steal' }, 'steal', 'solo'], ['hitrun', '🏃', '히트앤런', '주자 먼저 출발', { eng: 'hitrun', t: 'contact' }, 'hitrun', 'solo']]],
   ];
   const MG_DEF = [
-    ['승부 방식', [['zone', '🎯', '존 안 승부', '볼넷↓ 맞으면 세다', { zs: 'S' }], ['edge', '📐', '유인구', '헛스윙↑ 볼넷↑', { zs: 'B' }], ['fin', '🎣', '2스트라이크 뒤 유인구', '카운트 잡고 결정구', { z2: 'B' }], ['weak', '⚾', '맞혀 잡기', '땅볼·병살↑ 삼진↓', { tt: 'weak' }], ['nohr', '🛡️', '장타 경계', '홈런↓ 볼넷↑', { tt: 'nohr', crs: 'low' }], ['slow', '🐢', '완급 조절', '타이밍 뺏기', { tt: 'slow' }]]],
-    ['구종 · 코스', [['fast', '🔥', '직구 위주', '힘으로 누른다', { pit: 'F' }], ['brk', '🌀', '변화구 위주', '타이밍을 흔든다', { pit: 'B' }], ['ins', '▶', '몸쪽', '몸쪽에 붙인다', { crs: 'in' }], ['out', '◀', '바깥쪽', '멀리 던진다', { crs: 'out' }], ['low', '⬇️', '낮게', '땅볼을 노린다', { crs: 'low' }], ['high', '⬆️', '높게', '헛스윙을 노린다', { crs: 'high' }]]],
-    ['수비 작전', [['in', '⏩', '전진수비', '홈에서 승부', { eng: 'in' }, 'in'], ['guard', '👁️', '주자 견제', '도루 막기', { eng: 'guard' }, 'guard'], ['ibb', '🚶', '고의사구', '1루 채우기', { eng: 'ibb' }, 'ibb']]],
+    ['승부 방식', [['zone', '🎯', '존 안 승부', '볼넷↓ 맞으면 세다', { zs: 'S' }, '', 'zs'], ['edge', '📐', '유인구', '헛스윙↑ 볼넷↑', { zs: 'B' }, '', 'zs'], ['weak', '⚾', '맞혀 잡기', '땅볼·병살↑ 삼진↓', { tt: 'weak' }, '', 't'], ['nohr', '🛡️', '장타 경계', '홈런↓ 볼넷↑', { tt: 'nohr' }, '', 't'], ['slow', '🐢', '완급 조절', '타이밍 뺏기', { tt: 'slow' }, '', 't'], ['fin', '🎣', '2스트라이크 뒤 유인구', '카운트 잡고 결정구', { z2: 'B' }, '', 'z2']]],
+    ['구종', [['fast', '🔥', '직구 위주', '힘으로 누른다', { pit: 'F' }, '', 'p'], ['brk', '🌀', '변화구 위주', '타이밍을 흔든다', { pit: 'B' }, '', 'p']]],
+    ['코스', [['ins', '▶', '몸쪽', '몸쪽에 붙인다', { z: 'in' }, '', 'h'], ['out', '◀', '바깥쪽', '멀리 던진다', { z: 'out' }, '', 'h'], ['high', '⬆️', '높게', '헛스윙을 노린다', { z: 'high' }, '', 'v'], ['low', '⬇️', '낮게', '땅볼을 노린다', { z: 'low' }, '', 'v']]],
+    ['수비 작전', [['in', '⏩', '전진수비', '홈에서 승부', { eng: 'in' }, 'in', 'e'], ['guard', '👁️', '주자 견제', '도루 막기', { eng: 'guard' }, 'guard', 'e'], ['ibb', '🚶', '고의사구', '1루 채우기 · 바로 진행', { eng: 'ibb' }, 'ibb', 'solo']]],
   ];
+  const mgAll = P => (P.off ? MG_OFF : MG_DEF).flatMap(x => x[1]), mgSel = (P, v) => mgAll(P).filter(c => (P.sel || []).indexOf(c[0]) >= 0 && mgOk(v, c[5]));
+  function mgTap(k) {   // 카드 하나 켜고 끄기
+    const w = X.watch, P = w && w.play; if (!P || !w.mg || w.ppA) return; const L = mgAll(P), c = L.find(x => x[0] === k); if (!c || !mgOk(w.g.v, c[5])) return;
+    if (c[6] === 'solo') { mgPick(k); return; } const S0 = (P.sel || []).filter(q => { const y = L.find(x => x[0] === q); return y && y[6] !== c[6]; }); P.sel = (P.sel || []).indexOf(k) >= 0 ? S0 : S0.concat([k]);
+    const y0 = window.scrollY; G().render(); window.scrollTo(0, y0);
+  }
   const mgOk = (v, k) => { const b = v.base, o = v.outs, f = !v.pendPA; return !k || (f && (k === 'first' ? true : k === 'bunt' ? o < 2 && !!(b[0] || b[1]) : k === 'steal' ? o < 2 && !!((b[0] && !b[1]) || (b[1] && !b[2])) : k === 'hitrun' ? !!b[0] && o < 2 : k === 'guard' ? !!(b[0] || b[1]) : k === 'in' ? !!b[2] && o < 2 : k === 'ibb' ? !!(b[1] || b[2]) && !b[0] : true)); };
   // 주자에게 내리는 지시 (2026-12-23 사용자 요청 · 리그모드): '' 지침대로 · steal 도루 · hold 뛰지 않기. 도루를 물어보는 카드(d.run)에서는 고르면 바로 진행
   function mgRun(k) {
@@ -3829,7 +3854,8 @@ const ModesUI = (function () {
   function mgPick(k, all) {
     const w = X.watch, P = w && w.play; if (!P || !w.mg || w.ppA) return; const v = w.g.v, each = !all && !!pxS().each;
     if (k === 'time') { playGo(w, 'time'); return; }
-    let o = {}; for (const [, L] of P.off ? MG_OFF : MG_DEF) for (const c of L) if (c[0] === k && mgOk(v, c[5])) o = c[4];
+    const pk = k === 'ai' ? [] : k === 'go' ? mgSel(P, v) : mgAll(P).filter(c => c[0] === k && mgOk(v, c[5])); if (k === 'go' && !pk.length) k = 'ai';
+    const o = Object.assign({}, ...pk.map(c => c[4])), zo = pk.map(c => c[4].z).filter(Boolean).join('+'); if (P.off) o.lk = [o.lk, zo].filter(Boolean).join('|'); else o.crs = zo || (o.tt === 'nohr' ? 'low' : '');
     if (!P.pp.seq.length && !w.lg.on) {   // 리그모드: 주자 지시 · 내가 고른 작전은 개인 지침보다 먼저
       let n = 0; const push = c => { v.ctl.cmds.push(c); n++; };
       if (P.off && P.run === 'hold') push({ type: 'hold' }); if (P.off && P.run === 'steal' && !o.eng && !v.mid && mgOk(v, 'steal')) push({ type: 'tac', v: 'steal' });
@@ -3839,12 +3865,12 @@ const ModesUI = (function () {
     const pc = v.cur[1 - v.half], ars = pc && pc.p ? Life.pjArs(pc.p, wKey(w)) : [], bk = ars.slice(1);
     const q = P.off ? k === 'ai' && !w.lg.on ? { t: null, lk: '' } : { t: o.t || '', lk: o.lk || '', s2: o.s2 } : k === 'ai' ? { auto: 1, tt: w.lg.on ? '' : null } : { pit: o.pit === 'F' ? ars[0] || '' : o.pit === 'B' ? bk[P.pp.seq.length % Math.max(1, bk.length)] || '' : '', crs: o.crs || '', zs: o.zs || '', z2: o.z2, tt: o.tt || '', foc: each ? undefined : 1 };
     if (w.lg.on && k !== 'ai') { P.picked = 1; w.pk = 1; }   // 랭킹전 직접 플레이 뱃지
-    P.stage = 'pitch'; P.ord = k; P.pp.wait = each; P.pp.until = null; P.pp.seq.push(q); if (o.one && !each) P.pp.seq.push({ t: '', lk: '' });
+    P.stage = 'pitch'; P.ord = k; P.pp.wait = each; P.pp.until = null; P.pp.seq.push(q); if (o.one && !each) P.pp.seq.push({ t: o.t || '', lk: zo, s2: o.s2 });
     playStep(w);
   }
   function mgCardHTML(w) {
     const c = w.play; if (!c) return '';
-    const v = w.g.v, off = v.half, def = 1 - off, H = v.pendPA, bx = H && H.bid ? (v.order[off] || []).find(x => x.p && x.p.id === H.bid) : v.batter(), bp = bx && bx.p, each = !!pxS().each, n = H ? H.n : 0, lastQ = H && H.pit && H.pit.length ? H.pit[H.pit.length - 1] : null, card = ([k, ic, t, fx]) => `<button class="btn m-card${n && c.ord === k ? ' on' : ''}" data-act="x-mg-o" data-v="${k}"><span>${ic}</span><b>${t}</b><i>${fx}</i></button>`, pc = v.cur[def], pp = pc && pc.p, BL = bp && v.bat[off].get(bp.id), o = p => p ? M.dispOvr(p.r, p.pos) : '';
+    const v = w.g.v, off = v.half, def = 1 - off, H = v.pendPA, bx = H && H.bid ? (v.order[off] || []).find(x => x.p && x.p.id === H.bid) : v.batter(), bp = bx && bx.p, each = !!pxS().each, n = H ? H.n : 0, lastQ = H && H.pit && H.pit.length ? H.pit[H.pit.length - 1] : null, SL = mgSel(c, v), card = ([k, ic, t, fx]) => `<button class="btn m-card${SL.some(x => x[0] === k) ? ' on' : ''}" data-act="x-mg-o" data-v="${k}"><span>${ic}</span><b>${t}</b><i>${fx}</i></button>`, pc = v.cur[def], pp = pc && pc.p, BL = bp && v.bat[off].get(bp.id), o = p => p ? M.dispOvr(p.r, p.pos) : '';
     const ars = pp && window.Life ? Life.pjArs(pp, wKey(w)) : [];
     const lg9 = !w.lg.on && window.Mgr, inT = p => lg9 && p && w.g.J ? Mgr._t.indTxt(w.g.J.ind, p.id) : '', rn = lg9 && c.off && !n && v.runner ? v.runner() : null, rI = rn && inT(rn.p), rOk = rn && (rn.ok >= 0.82 ? '성공 가능성 높음' : rn.ok >= 0.72 ? '해 볼 만함' : rn.ok >= 0.62 ? '반반보다 조금 높음' : '위험함'), rH = rn ? `<b>${rn.from + 1}루 주자 ${esc(rn.p.name)}</b> <span class="tiny muted">주루 ${Sim.disp(rn.p.r.spd)}</span> · ${rOk}${rI ? `<div class="tiny muted">지침: ${esc(rI)}</div>` : ''}` : '';
     if (c.d.run && rn) { const rb = (k, ic, t, fx) => `<button class="btn m-card" data-act="x-mg-r" data-v="${k}"><span>${ic}</span><b>${t}</b><i>${fx}</i></button>`; return `<div class="l-ctl l-tacw"><div class="x-sit-tag">👟 도루 기회</div><div class="m-ask"><b>뛸까?</b><div class="small">${rH}${rI ? "" : "<br>"}타자 <b>${esc(bp ? bp.name : '')}</b> · 투수 <b>${esc(pp ? pp.name : '')}</b></div></div><div class="m-cards">${rb('steal', '👟', '도루 시도', '다음 루를 노린다')}${mgOk(v, 'hitrun') ? rb('hitrun', '🏃', '히트앤런', '주자 먼저 출발') : ''}${rb('hold', '✋', '뛰지 않기', '타자에게 맡긴다')}${rb('', '🤖', '맡기기', '알아서 판단한다')}</div><button class="btn l-navy block" data-act="x-mg-r" data-v="full" style="margin-top:8px">타자 작전까지 고르기 ›</button></div>`; }
@@ -3854,11 +3880,14 @@ const ModesUI = (function () {
       <div class="seg m-each"><button class="${each ? '' : 'on'}" data-act="x-mg-pp" data-v="0">타석 내내 같게</button><button class="${each ? 'on' : ''}" data-act="x-mg-pp" data-v="1">공마다 다르게</button></div>${rRow}
       <div class="m-cards">${card(['ai', '🤖', '선수에게 맡김', each ? '이 공은 알아서' : '이 타석은 알아서'])}${n ? '' : card(['time', '🔁', c.off ? '대타 · 대주자' : '투수 · 수비 교체', '바꾼 뒤 다시 지시'])}</div>
       ${(c.off ? MG_OFF : MG_DEF).map(([t, L]) => { const S0 = L.filter(x => mgOk(v, x[5]) && !(rn && x[0] === 'steal')); return S0.length ? `<div class="m-ct">${t}</div><div class="m-cards">${S0.map(card).join('')}</div>` : ''; }).join('')}
+      <div class="m-goq"><div class="tiny">${SL.length ? `고른 지시: <b>${esc(SL.map(x => x[2]).join(' + '))}</b>` : '여러 개를 겹쳐 고를 수 있다 (예: 몸쪽 + 낮은 공)'}</div><button class="btn go block" data-act="x-mg-o" data-v="go" ${SL.length ? '' : 'disabled'}>▶ 이대로 지시</button></div>
       ${n ? `<button class="btn l-navy block" data-act="x-pp" data-v="auto" style="margin-top:8px">⏭ 이 타석 남은 공은 맡기기</button>` : ''}</div>`;
   }
   // 장면이 끝났다: 이어지는 승부처가 있으면 바로, 없으면 점수판으로
   function mgStep(w) {
-    if (!w.mg || w.play || w.card || w.g.v.done || !w.g.v.log.slice(w.mgAt).some(e => e.pa || e.kind === 'inn')) return false;
+    if (!w.mg || w.play || w.card || w.g.v.done) return false; const again = w.stl; w.stl = 0;
+    if (again && w.g.v.outs < 3) { const d = w.mg.next(w, 1); if (d) { mgShow(w, d); w.note = w.stN; G().render(); return true; } }   // 도루 장면 뒤: 바뀐 주자로 다시 지시
+    if (!w.g.v.log.slice(w.mgAt).some(e => e.pa || e.kind === 'inn')) return false;
     const d = w.mg.next(w); if (d) { mgShow(w, d); G().render(); return true; }
     if (w.mg.all && w.mg.all()) { w.mgAt = w.g.v.log.length; return false; }   // 모두 진행: 이 화면 그대로 다음 타석
     mgBack(w); return true;

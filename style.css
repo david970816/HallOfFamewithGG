@@ -1711,7 +1711,9 @@ select.l-fmi { text-align: left; max-width: 200px; }
 #m-hall .l-drhall { margin-top: 10px; }
 .m-ct { font-size: 12px; font-weight: 700; color: var(--ink2); margin: 10px 0 5px; }
 .m-each { margin: 8px 0; }
-.m-card.on { box-shadow: inset 0 0 0 2px var(--red); }
+.m-card.on { box-shadow: inset 0 0 0 2px var(--red); background: rgba(196,53,43,.12); }
+.m-goq { position: sticky; bottom: 0; z-index: 3; margin: 10px -4px 0; padding: 8px 4px calc(6px + env(safe-area-inset-bottom)); background: var(--paper); border-top: 1px solid rgba(0,0,0,.08); }
+.m-goq .tiny { margin-bottom: 5px; text-align: center; }
 /* 리그모드 캠프 */
 .m-cpl { display: grid; gap: 5px; }
 .m-cpr { display: flex; align-items: center; gap: 8px; text-align: left; padding: 7px 10px; font-weight: 400; }
@@ -1818,3 +1820,8 @@ button .bar .lbl { text-decoration: none; }
 .sv-g .me span { font-weight: 700; }
 .sv-tip { margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--line, #d9ceb8); font-size: 12px; line-height: 1.5; color: var(--mute); }
 .sv-tip.warn { color: #b3261e; }
+/* 재계약 정하기 (2026-12-24) */
+.m-ctr { padding: 10px 0; border-bottom: 1px solid var(--line); } .m-ctr:last-child { border-bottom: 0; } .m-ctr .seg { margin-top: 6px; }
+/* 연도별 기록 표: 옆으로 밀어도 연도 칸은 남는다 (2026-12-24) */
+.l-ph th:first-child, .l-ph td:first-child { position: sticky; left: 0; z-index: 1; background: var(--paper); }
+.l-ph tr.me td:first-child { background: linear-gradient(rgba(196,53,43,.1), rgba(196,53,43,.1)), var(--paper); }

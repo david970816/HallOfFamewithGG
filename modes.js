@@ -90,10 +90,10 @@ const Modes = (function () {
   const POS_KO = { C: '포수', '1B': '1루수', '2B': '2루수', '3B': '3루수', SS: '유격수', LF: '좌익수', CF: '중견수', RF: '우익수', OF: '외야수', DH: '지명타자', SP: '선발투수', RP: '불펜투수', CL: '마무리', SU: '셋업', MR: '중간계투', TW: '이도류' };
   const simPos = p => (p === 'LF' || p === 'CF' || p === 'RF') ? 'OF' : p === 'CL' ? 'RP' : p;
   // 이 선수가 그 자리를 '자기 포지션'으로 맡을 수 있나 (외야도 좌·중·우 정확히 같아야 함, DH는 누구나, 마무리는 불펜)
-  //   포지션 훈련 (2026-12-23 사용자 요청 · 리그모드): p.mp = { 자리: 익숙함 0~100 }. 40부터 출전할 수 있고, 80부터 제 포지션처럼 본다
-  const MPOS = { use: 40, own: 80 }, famOf = (p, slot) => (p && p.mp && p.mp[slot]) || 0;
+  //   포지션 훈련 (2026-12-23 사용자 요청 · 리그모드): p.mp = { 자리: 익숙함 0~100 }. 20부터 출전할 수 있고, 80부터 제 포지션처럼 본다
+  const MPOS = { use: 20, own: 80 }, famOf = (p, slot) => (p && p.mp && p.mp[slot]) || 0;
   const ownPos = (p, slot) => slot === 'DH' || (p.pos === 'CL' ? 'RP' : p.pos) === (slot === 'CL' ? 'RP' : slot);
-  function natural(p, slot) { return ownPos(p, slot) || famOf(p, slot) >= MPOS.own; }
+  function natural(p, slot) { return ownPos(p, slot) || famOf(p, slot) >= MPOS.use; }   // 2026-12-24: 훈련으로 출전할 수 있게 된 자리면 경기 중 교체에서도 쓴다
   // 포지션 불일치: 자기 포지션이 아닌 자리를 맡으면 그 경기 능력치가 떨어진다
   //   수비·어깨가 크게, 타격(컨택·파워·선구안)도 조금. 같은 내야끼리·같은 외야끼리는 절반, 포수는 더 크게.
   //   투수는 선발·불펜·마무리 어느 자리든 감점 없음 (73차)
@@ -284,7 +284,7 @@ const Modes = (function () {
     const FLD = MB.fld, indF = sides.map(s => !!(FLD && FLD.on && s.def == null));   // 개인 수비를 쓰는 쪽 (팀 수비 점수를 직접 받은 쪽은 예전 방식)
     const defMul = sides.map((s, t) => indF[t] ? MB.zone.defC : 1 - MB.defK * (s.def == null ? teamDef(s.order) : s.def));   // 팀 전체 수비 수준은 예전 그대로 (리그 균형). 개인 수비는 그 안에서 누가 막느냐를 정한다
     const errOf = ord => { const f = ord.filter(x => x.slot !== 'DH'); const d = f.reduce((a, x) => a + x.p.r.def, 0) / Math.max(1, f.length); return clamp(MB.err.base * (1 + (60 - d) / MB.err.k), 0.005, 0.08); };
-    const errP = sides.map(s => errOf(s.order)), E = [0, 0];
+    const errP = sides.map(s => errOf(s.order)), E = [0, 0], FD = {}, fdOf = id => FD[id] || (FD[id] = [0, 0, 0, 0, 0, 0]);   // FD: 선수별 수비 기록
     sides.forEach((s, t) => s.order.forEach(x => bat[t].set(x.p.id, Object.assign(emptyB(), { pos: x.slot }))));
     const pmap = sides.map(s => Object.fromEntries(s.order.map(x => [x.p.id, x.p])));
     const SB = MB.sub, order = sides.map(s => s.order.slice()), bench = sides.map(s => (s.bench || []).filter(Boolean).slice()), spots = sides.map(s => s.order.map(x => [x.p.id]));
@@ -505,7 +505,7 @@ const Modes = (function () {
           if (RU.tb && inn >= RU.tb) say(`승부치기 — 무사 1·2루에서 시작`, { kind: 'inn' });
           say(`${inn}회${half ? '말' : '초'} — ${sides[off].name || sides[off].tid} 공격 · 투수 ${nm(cur[def].p)}`, { kind: 'inn' });
           if (def === mine && inn >= 7 && Math.abs(score[0] - score[1]) <= 2) alert('close' + inn + half, `${inn}회${half ? '말' : '초'} 접전 수비 — 투수 교체할까?`);
-          yield v;
+          yield v; let stlC = null;   // 도루 장면에서 멈춘 뒤 이어지는 첫 공
           while (outs < 3) {
             applyCmds(off, def);
             yield* maybeChange(def, inn, false);
@@ -521,7 +521,7 @@ const Modes = (function () {
               const rp = pmap[off][base[0]], b0 = base.slice(); base[0] = null; outs++; pl.outs++;
               say(`${nm(rp)} 견제사! (1루)`, { kind: 'po', run: rp.id, from: 1, b0, pm: pme }); yield v; if (outs >= 3) break;
             }
-            let stlP = null;   // 159차 (사용자 요청): 도루는 투구 하나에 뛴다 — 그 공은 다음 타석의 첫 공 (타자는 보통 지켜본다 → 볼·스트라이크로 센다). 견제구는 투구가 아니라 세지 않는다
+            let stlP = stlC; stlC = null;   // 159차 (사용자 요청): 도루는 투구 하나에 뛴다 — 그 공은 다음 타석의 첫 공 (타자는 보통 지켜본다 → 볼·스트라이크로 센다). 견제구는 투구가 아니라 세지 않는다
             // 도루 (AI 판단 또는 감독 작전)
             if ((base[0] && !base[1] && outs < 2) || (tac === 'steal' && base[1] && !base[2] && outs < 2)) {
               const from = base[0] && !base[1] ? 0 : 1, rp = pmap[off][base[from]], rr = rp && bRates(rp);
@@ -531,8 +531,8 @@ const Modes = (function () {
                 const rl = bat[off].get(base[from]); if (tac === 'steal') tac = null;
                 const okP = Math.min(0.95, rr.sbS * cArmK * (from === 1 ? 0.85 : 1) * (tac === "guard" && def === mine ? 0.7 : 1) * (HD ? HD.ok : 1));   // 주루 경계 · 주자 묶기
                 const b0 = base.slice();
-                stlP = 1; if (R() < okP) { rl.SB++; base[from + 1] = base[from]; base[from] = null; say(`${nm(rp)} ${from + 2}루 도루 성공`, { kind: 'sb', run: rp.id, from: from + 1, b0, pm: pme }); if (rp.id === 'ME' || pme) yield v; }
-                else { rl.CS++; base[from] = null; outs++; pl.outs++; say(`${nm(rp)} 도루 실패 (아웃)`, { kind: 'cs', run: rp.id, from: from + 1, b0, pm: pme }); v.mid = 1; yield v; v.mid = 0; if (outs >= 3) break; }
+                stlP = 1; if (R() < okP) { rl.SB++; if (cP && cP.p) fdOf(cP.p.id)[4]++; base[from + 1] = base[from]; base[from] = null; say(`${nm(rp)} ${from + 2}루 도루 성공`, { kind: 'sb', run: rp.id, from: from + 1, b0, pm: pme }); if (ctl.sy) { stlC = 1; yield v; continue; } /* sy: 감독이 보는 경기 — 도루 장면을 보고 다시 지시한다 (2026-12-24 사용자 요청) */ if (rp.id === 'ME' || pme) yield v; }
+                else { rl.CS++; if (cP && cP.p) fdOf(cP.p.id)[3]++; base[from] = null; outs++; pl.outs++; say(`${nm(rp)} 도루 실패 (아웃)`, { kind: 'cs', run: rp.id, from: from + 1, b0, pm: pme }); if (ctl.sy) { stlC = 1; yield v; continue; } v.mid = 1; yield v; v.mid = 0; if (outs >= 3) break; }
               }
             }
             const spot = idx[off] % 9; yield* maybePH(off, spot, inn, base);
@@ -670,6 +670,7 @@ const Modes = (function () {
             }
             const esc1 = outs >= 3 && !scored && (kind === 'OUT' || kind === 'K') && (before[1] || before[2]) && (before.every(Boolean) || (inn >= 7 && before.filter(Boolean).length >= 2 && Math.abs(score[0] - score[1]) <= 2));   // 위기 탈출
             if (esc1) txt += ` — ${mnF > 0 ? '침착한 ' : ''}${nm(pst.p)} 위기 탈출!`; else if (mnF > 0 && kind === 'OUT') txt += ` — 위기에서 침착한 ${nm(pst.p)}`;
+            if (FZ && FZ.p && ['GO', 'FO', 'SF', 'DP', 'FC', 'E'].indexOf(an) >= 0) { const q = fdOf(FZ.p.id); q[0]++; if (an === 'E') q[1]++; else if (FZ.sp) q[2]++; } if (gun) fdOf(gun.f)[5]++;   // 수비 기록
             const fz = FZ ? { th: Math.round(FZ.th), ty: FZ.ty, k: FZ.k, D: Math.round(FZ.D || 0), f: FZ.p ? FZ.p.id : null, sp: FZ.sp || undefined, et: FZ.et, oh: gun ? gun.id : undefined, ok: gun ? gun.k : undefined, of: gun ? gun.f : undefined, cr: esc1 ? 1 : undefined } : esc1 ? { cr: 1, x: 1 } : undefined;
             say(txt, { kind: kind === 'HR' ? 'hr' : scored ? 'run' : kind === 'K' ? 'k' : 'pa', t: off, pa: { a: an, before, after: base.slice(), b: bx.p.id, p: pst.p.id, sc: scIds, outs, np: npa, pit: pitSeq || undefined, fz } });   // pa: 관전 애니메이션용
             if (scored && half === 1 && inn >= regInn && score[1] > score[0]) { walkoff = true; say('끝내기!', { kind: 'end' }); yield v; break; }
@@ -704,6 +705,7 @@ const Modes = (function () {
         b: {}, p: {}, e: E.slice(), notes: notes.length ? notes : undefined, post: opt.post || undefined, called: called || undefined,
       };
       // 인생모드 내 선수('ME')가 나온 타석만 남긴다 [타자, 투수, 결과, 투구 수, 이닝, 타석 전 아웃] — 공 하나하나 연출·핫/콜드존 기록용 (31-6·31-7). 다른 모드는 없다
+      if (Object.keys(FD).length) box.f = FD;
       const mp = log.filter(e => e.pa && (e.pa.b === 'ME' || e.pa.p === 'ME')).map(e => e.pa.pit ? [e.pa.b, e.pa.p, e.pa.a, e.pa.np || 1, e.inn, e.pa.pit] : [e.pa.b, e.pa.p, e.pa.a, e.pa.np || 1, e.inn]); if (mp.length) box.mp = mp;
       sides.forEach((s, t) => {
         box.b[s.tid] = spots[t].flatMap((ids, i) => ids.map(id => { const L = bat[t].get(id); return [id, L.pos, L.PA, L.AB, L.H, L.D, L.T, L.HR, L.BB, L.K, L.R, L.RBI, L.SB, L.CS, L.sub === 'PH' ? (L.field ? 'PHF' : 'PH') : L.sub === 'PR' ? 'PR' : L.sub || '', i]; }));
@@ -738,6 +740,8 @@ const Modes = (function () {
       const d = row[8]; if (d === 'W') s.p.W++; else if (d === 'L') s.p.L++; else if (d === 'S') s.p.SV++; else if (d === 'H') s.p.HLD++;
     }
   }
+  // 수비 기록 (2026-12-24 사용자 요청): s.f = [수비 기회, 실책, 호수비, 도루 저지, 도루 허용, 외야 송구 아웃]
+  function addFld(stats, box) { for (const id in box.f || {}) { const s = stats[id]; if (!s) continue; const a = s.f || (s.f = [0, 0, 0, 0, 0, 0]), b = box.f[id]; for (let i = 0; i < 6; i++) a[i] += b[i] || 0; } }
   function addStand(stand, box) {
     const a = stand[box.a], h = stand[box.h];
     a.rs += box.sc[0]; a.ra += box.sc[1]; h.rs += box.sc[1]; h.ra += box.sc[0];
@@ -927,7 +931,7 @@ const Modes = (function () {
   // 리그모드
   // ================================================================
   const MONTHS = ['3·4월', '5월', '6월', '7월', '8월', '9월'];
-  function leagueSchedule(seed, teamIds) {
+  function leagueSchedule(seed, teamIds, nw) {   // nw: 2026-12-24 (사용자 요청) 3연전 다섯 번 + 마지막에 남은 한 경기
     // KBO처럼 시리즈로: 원형 순환 9라운드를 한 라운드씩 같은 상대와 연전(3연전·2연전). 팀당 상대별 16경기 = 3연전 4번 + 2연전 2번, 홈·원정 8경기씩.
     const R = makeRng(hash('sched|' + seed));
     const n = teamIds.length, days = [];
@@ -940,7 +944,8 @@ const Modes = (function () {
       arr.splice(1, 0, arr.pop());
     }
     const per = MB.league.games / (n - 1);   // 상대별 경기 수 (16)
-    const plan = schedPlan();   // 16 → 3·3·3·3·2·2 (날짜도 같은 계획으로 요일에 맞춘다)
+    const plan = schedPlan(nw);   // 16 → 3·3·3·3·2·2 (날짜도 같은 계획으로 요일에 맞춘다) · 새 일정은 3·3·3·3·3·1
+    if (nw) base.forEach((d, r) => d.forEach((g, i) => { if (i ? i % 2 : r % 2) g.reverse(); }));   // 홈·원정이 한 팀에 몰리지 않게
     let last = -1;
     plan.forEach((len, c) => {
       const order = R.shuffle(base.map((_, i) => i));
@@ -954,15 +959,16 @@ const Modes = (function () {
   //   3연전은 화~목 · 금~일, 2연전은 화~수 · 목~금 · 토~일. 월요일은 쉰다. day = 정규시즌 경기일 번호(0부터)
   const WD = ['일', '월', '화', '수', '목', '금', '토'];
   const dateCache = {};
-  function schedPlan() { const per = MB.league.games / (MB.league.teams - 1), plan = []; for (let left = per; left > 0;) { const k = left === 4 ? 2 : left >= 3 ? 3 : left; plan.push(k); left -= k; } return plan; }   // 16 → 3·3·3·3·2·2
+  function schedPlan(nw) { const per = MB.league.games / (MB.league.teams - 1), plan = []; if (nw) { for (let left = per; left > 0; left -= 3) plan.push(Math.min(3, left)); return plan; } for (let left = per; left > 0;) { const k = left === 4 ? 2 : left >= 3 ? 3 : left; plan.push(k); left -= k; } return plan; }   // 16 → 3·3·3·3·2·2
   function gameDate(year, day, brk) {   // brk: 183차 인생모드 — 후반기 첫 시리즈(화~목) 뒤 금~월 나흘을 올스타 휴식기로 비운다
-    const yr = year | 0, key = brk ? yr + 'b' : yr;
+    const yr = year | 0, nw = brk > 1; brk = brk === true || !!(brk & 1); const key = `${yr}${brk ? 'b' : ''}${nw ? 'n' : ''}`;   // brk: 1 휴식기 · 2 새 일정(3연전 위주)
     if (!dateCache[key]) {
-      const list = [], rounds = MB.league.teams - 1, half = schedPlan().reduce((a, n) => a + n, 0) * rounds / 2, at = dt => ({ y: yr, m: dt.getUTCMonth() + 1, d: dt.getUTCDate(), w: WD[dt.getUTCDay()] });
+      const list = [], rounds = MB.league.teams - 1, half = schedPlan(nw).reduce((a, n) => a + n, 0) * rounds / 2, at = dt => ({ y: yr, m: dt.getUTCMonth() + 1, d: dt.getUTCDate(), w: WD[dt.getUTCDay()] });
       const week = new Date(Date.UTC(yr, 2, 28)); while (week.getUTCDay() !== 2) week.setUTCDate(week.getUTCDate() + 1);   // 첫 화요일
-      const OFF = { 3: [0, 3], 2: [0, 2, 4] };   // 화요일부터 며칠 뒤에 시리즈가 시작하나
+      const OFF = { 3: [0, 3], 2: [0, 2, 4], 1: [0, 1, 2, 3, 4, 5] };   // 화요일부터 며칠 뒤에 시리즈가 시작하나
       let lenNow = null, slot = 0;
-      for (const len of schedPlan()) for (let r = 0; r < rounds; r++) {
+      for (const len of schedPlan(nw)) for (let r = 0; r < rounds; r++) {
+        if (nw && len === 1 && lenNow === 3) { lenNow = 1; slot = slot ? 3 : 0; }   // 남은 한 경기씩: 마지막 3연전 바로 뒤부터
         if (len !== lenNow) { if (lenNow !== null && slot) { week.setUTCDate(week.getUTCDate() + 7); } lenNow = len; slot = 0; }   // 시리즈 길이가 바뀌면 다음 주 화요일부터
         if (brk && slot && list.length === Math.floor(half) + 3) { week.setUTCDate(week.getUTCDate() + 7); slot = 0; }
         const s = new Date(week); s.setUTCDate(s.getUTCDate() + OFF[len][slot]);
@@ -1019,9 +1025,9 @@ const Modes = (function () {
     return lg;
   }
   function startLeagueSeason(lg) {
-    const ids = lg.teams.map(t => t.id);
+    const ids = lg.teams.map(t => t.id); if (!lg.s3) lg.s3 = lg.year;   // s3: 새 일정을 쓰기 시작한 해
     lg.cur = {
-      season: lg.season, year: lg.year, sseed: hash(lg.seed + '|S' + lg.season), day: 0, sched: leagueSchedule(lg.seed + ':' + lg.season, ids),
+      season: lg.season, year: lg.year, sseed: hash(lg.seed + '|S' + lg.season), day: 0, sched: leagueSchedule(lg.seed + ':' + lg.season, ids, 1),
       stand: Object.fromEntries(ids.map(id => [id, { w: 0, l: 0, t: 0, rs: 0, ra: 0 }])), stats: {}, done: {}, myBox: {}, myGames: [],
       rot: Object.fromEntries(ids.map(id => [id, 0])), pUse: {}, post: null, champion: null, phase: 'reg', pre: 0,   // 75차: pre = 개막 전 비시즌 달 (0 = 1월, 1 = 2월, 2 = 개막 준비 끝)
     };
@@ -1083,7 +1089,7 @@ const Modes = (function () {
   function pitRest(lg, id, day) { const x = bpOn(lg) && lg.cur && lg.cur.np && lg.cur.np[id]; if (!x) return 0; let n = restNeed(x[1]); if (day >= 200) n = Math.min(3, n); return Math.max(0, n - (day - x[0] - 1)); }   // 앞으로 더 쉬어야 하는 경기 수
   const threeRow = (lg, id, d) => { const u = (lg.cur.pUse || {})[id] || []; return u.indexOf(d - 1) >= 0 && u.indexOf(d - 2) >= 0; };
   function pitWhy(lg, id, day) {   // 등판 못 하는 이유 (빈 글자 = 나갈 수 있다)
-    if (!bpOn(lg) || !lg.cur) return ''; if (isHurt(lg, id, day)) return '부상'; const n = pitRest(lg, id, day), x = lg.cur.np && lg.cur.np[id];
+    if (!bpOn(lg) || !lg.cur) return ''; if (isHurt(lg, id, day)) return isNat(lg, id) ? '대표팀' : '부상'; const n = pitRest(lg, id, day), x = lg.cur.np && lg.cur.np[id];
     return n ? `${x[1]}구 던짐 · ${n}경기 휴식` : threeRow(lg, id, day) ? '이틀 연투 · 오늘 휴식' : '';
   }
   // 마무리·필승조·나머지 구원·선발 출신 순서 목록에서 10칸을 만든다
@@ -1621,7 +1627,8 @@ const Modes = (function () {
   const moWord = (lg, id) => { const v = moOf(lg, id), F = MB.flow; return slOn(lg, id) ? ['📉', '슬럼프'] : v >= F.hi ? ['🔥', '흐름을 탔다'] : v >= 60 ? ['🙂', '좋다'] : v > 40 ? ['', '보통'] : v > F.lo ? ['', '조금 떨어졌다'] : ['🥶', '많이 떨어졌다']; };
   const moIc = (lg, id) => bpOn(lg) && lg.cur && lg.cur.mo ? moWord(lg, id)[0].replace('🙂', '') : '';
   // 부상 중인가 (inj[id] = 복귀하는 경기일)
-  const isHurt = (lg, id, day) => !!(lg.cur.inj && lg.cur.inj[id] > day);
+  const isNat = (lg, id) => !!(lg.cur && lg.cur.nat && lg.cur.nat.ids[id]);   // 국가대표로 빠져 있나 (리그모드 · 2026-12-24 사용자 요청): 그동안 소속팀 경기에 못 나온다
+  const isHurt = (lg, id, day) => !!(lg.cur.inj && lg.cur.inj[id] > day) || isNat(lg, id);
   function lineupSide(lg, tid, lu, dayKey, opt) {
     const P = id => moP(lg, lgPlayer(lg, id)), ok = p => p && !isHurt(lg, p.id, dayKey) && !(tid === lg.my && lg.regLu && (inFarm(lg, p.id) || !(lg.players[p.id] || lg.cards[p.id])));   // 등록 라인업: 그 뒤 2군에 내려가거나 빠진 선수는 경기 때 바꾼다
     const team = lg.teams.find(x => x.id === tid);
@@ -1711,7 +1718,7 @@ const Modes = (function () {
     const cur = lg.cur;
     box.day = d; cur.done[id] = [box.sc[0], box.sc[1]];
     rollInjuries(lg, box, d);
-    addBox(cur.stats, box); addStand(cur.stand, box); addTeam(cur, box); markUse(lg, box, d);
+    addBox(cur.stats, box); addFld(cur.stats, box); delete box.f; addStand(cur.stand, box); addTeam(cur, box); markUse(lg, box, d);
     if (a === lg.my || h === lg.my) { cur.myBox[id] = box; cur.myGames.push(id); }
     addNews(lg, box, d, id); if (boxHook) boxHook(lg, box, d, null);
   }
@@ -1808,7 +1815,7 @@ const Modes = (function () {
     const lu = lg.lineup; if (!lu || !lg.cur || lg.regLu) return [];   // 온라인(등록 라인업)은 다친 선수를 경기 때 자동으로 바꾼다
     if (lg.G) {   // 리그모드 (2026-12-23 사용자 요청): 타순·선발·불펜·후보 어디에 있든 빼야 경기를 한다. 타순·선발은 대신 넣을 선수가 있을 때만 막는다
       const c = lg.cur, P0 = c.post, d = nowDay(lg), H = id => id && isHurt(lg, id, d); if (c.phase !== 'reg' && c.phase !== 'post') return []; if (c.phase === 'post' && P0 && (P0.seeds.indexOf(lg.my) < 0 || P0.rounds.some(r => r.winner && r.winner !== lg.my && (r.hi === lg.my || r.lo === lg.my)))) return [];
-      const out = [], add = (id, at) => { if (!H(id) || out.some(x => x.id === id)) return; const p = lgPlayer(lg, id); out.push({ id, name: p ? p.name : id, left: c.inj[id] - d, at }); };
+      const out = [], add = (id, at) => { if (!H(id) || out.some(x => x.id === id)) return; const p = lgPlayer(lg, id); out.push({ id, name: p ? p.name : id, left: ((c.inj || {})[id] || 0) - d, nat: isNat(lg, id) ? 1 : 0, at }); };
       lu.bat.forEach((b, i) => { if (H(b.id) && hurtSub(lg, b.slot)) add(b.id, `${i + 1}번 ${POS_KO[b.slot]}`); }); (lu.sp || []).slice(0, 5).forEach((id, i) => { if (H(id) && hurtSub(lg, 'SP')) add(id, `${i + 1}선발`); });
       (lu.BP || []).forEach(id => add(id, '불펜')); (lu.BN || []).forEach(id => add(id, '후보')); return out;
     }
@@ -1879,7 +1886,7 @@ const Modes = (function () {
     rollInjuries(lg, box, n.dk); markUse(lg, box, n.dk);
     r.games.push({ id: n.id, win: box.win, sc: box.sc, a: n.a, h: n.h });
     if (!P.stats) P.stats = {};
-    addBox(P.stats, box);
+    addBox(P.stats, box); addFld(P.stats, box); delete box.f;
     if (n.mine) { cur.myBox[n.id] = box; cur.myGames.push(n.id); addNews(lg, box, n.dk, n.id); }
     if (!seriesOver(r)) { if (boxHook) boxHook(lg, box, n.dk, n); return; }
     const w = seriesWinner(r);
@@ -2826,7 +2833,7 @@ const Modes = (function () {
     MB, lowerTo, capOf, BAT_POS, VAULT_POS, POS_KO, MONTHS, simPos, natural, bodyOf, strainOf, STR, dispOvr, ovrOf, effR, offPenalty,
     primeOf, cardFromCareer, ensureFillers, vaultCheck, vaultAdd, vaultRemove, cardPlayer, isBatter, isPitcher,
     ageCards, resetLives, retireCard, retireOwn, retireNum, legendLine, farmMove, inFarm, farmOn, futStandings, futRoster, seasonReport, leagueOffseason, hofInduct, cardLimited: limited, hofTotals, aiSeason, mgrGoal, mgrDone, clubInit, playF, MILE, startAgeOf, primeAgeOf, livesLeft, usesOf, cardUsable,
-    moOf, moAdd, moSet, slOn, slSet, moTxt, moGood, moWord, moIc, playGame, createGame, benchPitchers, setPAHook, handOf, watchDay, watchPost, playPostGame, postNext, postSkipOthers, myHurt, ptSlow, hurtFix, hurtSub, famOf, MPOS, isHurt, isCloser, nextSp, canReorderRot, autoLineup, myAutoLineup, autoBench, BN_N, PB_N, bnN, clearMyLineup, fillEmpty, hasEmpty, bpN, spTurnAt, BP_N, BP_ROLE, bpOn, bpSync, bpInit, bpList, bpRole, pitRest, pitWhy, restNeed, REST_NP, condOf, tiredDrop, nowDay, benchPitchers, fitsSlot, myLineupFit, checkLineup, makeRosters,
+    moOf, moAdd, moSet, slOn, slSet, moTxt, moGood, moWord, moIc, playGame, createGame, benchPitchers, setPAHook, handOf, watchDay, watchPost, playPostGame, postNext, postSkipOthers, myHurt, ptSlow, hurtFix, hurtSub, famOf, MPOS, isHurt, isNat, isCloser, nextSp, canReorderRot, autoLineup, myAutoLineup, autoBench, BN_N, PB_N, bnN, clearMyLineup, fillEmpty, hasEmpty, bpN, spTurnAt, BP_N, BP_ROLE, bpOn, bpSync, bpInit, bpList, bpRole, pitRest, pitWhy, restNeed, REST_NP, condOf, tiredDrop, nowDay, benchPitchers, fitsSlot, myLineupFit, checkLineup, makeRosters,
     gameDate, dateTxt, postDate,
     teamStats, newLeague, signCards, activateCard, startCard, onNoAge, onDropCard, freshCards, canSign, vaultRoom, signOpen, inPre, preNext, startPreview, renameKo, ownPlayers, myPool, lgPlayer, playLeagueDay, playLeagueDays, seriesLeft, nextOpp, playLeagueMonth, playLeagueAll, leagueStandings, leaguePostInit, playLeagueSeries, playLeaguePostAll, nextLeagueSeason, monthOf, seriesWins, leaders,
     seasonSummary, leagueSummary, awardsOf, USER_CLUBS,

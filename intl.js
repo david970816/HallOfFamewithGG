@@ -2,7 +2,7 @@
 // 리그모드(감독): 국제대회 — 아시안게임 · 올림픽 · WBC · 프리미어12 (2026-12-23 사용자 요청)
 //   직접 뛰지는 않고 대표팀 명단과 결과만 본다. 아시안게임 금메달 · 올림픽 메달이면 미필 선수가 병역 특례를 받는다 (p.sv = 2)
 //   lg.G.nt = { cur: { k, y, d, e, sq: [[id, 이름, 구단, 포지션, 미필]], T: [나라], grp: [[번호]], G: [[날짜, 라운드, a, b, 점수a, 점수b, 수훈]], st, top, ko }, hist: [{ y, k, top, ko, sq }] }
-//   경기 결과는 개막일에 한꺼번에 정하고, 화면에는 오늘까지의 경기만 보여 준다. 소속팀 경기에는 영향이 없다
+//   경기 결과는 개막일에 한꺼번에 정하고, 화면에는 오늘까지의 경기만 보여 준다. 뽑힌 선수는 대회가 끝날 때까지 소속팀 경기에 못 나온다 (away)
 // ================================================================
 window.Itl = (() => {
   const M = Modes, L = Life.LG, T = M._t; let H = {}; const bind = h => { H = h; };
@@ -62,9 +62,20 @@ window.Itl = (() => {
     const G = lg.G; if (G.out || G.end) return; const S = st(lg), d = G.w.date, y = +d.slice(0, 4), k = kOf(y), D = dOf(y); let c = S.cur;
     if (!(c && c.y === y) && d >= L.addDays(D, -21) && d <= D) {
       c = S.cur = { k, y, d: D, sq: squad(lg, k), st: 'sq' }; const my = mineIn(lg, c), un = c.sq.filter(x => x[4]); for (const x of my) H.mood(lg, x[0], 3);
-      const m = H.say(lg, { cat: '리그', from: 'KBO', title: `[뉴스] ${nmOf(k, y)} 야구 국가대표 ${c.sq.length}명 발표`, body: `${L.mdTxt(D)}에 개막한다.${C[k].need ? ` ${k === 'ag' ? '금메달을' : '메달을'} 따면 병역이 남은 ${un.length}명이 특례를 받는다.` : ''}\n\n${sqTxt(lg, c)}${my.length ? `\n\n우리 구단에서는 ${my.map(x => x[1] + (x[4] ? '(미필)' : '')).join(', ')} 선수가 뽑혔다.` : '\n\n우리 구단에서는 뽑힌 선수가 없다.'}\n\n대표로 뽑혀도 우리 팀 경기에는 그대로 나올 수 있다. 결과는 [KBO] › [국제대회]에서 볼 수 있다.` }); m.mg1 = my.length ? 1 : undefined;
+      const m = H.say(lg, { cat: '리그', from: 'KBO', title: `[뉴스] ${nmOf(k, y)} 야구 국가대표 ${c.sq.length}명 발표`, body: `${L.mdTxt(D)}에 개막한다.${C[k].need ? ` ${k === 'ag' ? '금메달을' : '메달을'} 따면 병역이 남은 ${un.length}명이 특례를 받는다.` : ''}\n\n${sqTxt(lg, c)}${my.length ? `\n\n우리 구단에서는 ${my.map(x => x[1] + (x[4] ? '(미필)' : '')).join(', ')} 선수가 뽑혔다.` : '\n\n우리 구단에서는 뽑힌 선수가 없다.'}\n\n대표로 뽑힌 선수는 ${L.mdTxt(L.addDays(D, -NT.pre))}부터 대회가 끝날 때까지 소속팀 경기에 나오지 못한다. 결과는 [KBO] › [국제대회]에서 볼 수 있다.` }); m.mg1 = my.length ? 1 : undefined;
     }
-    if (!c) return; if (c.st === 'sq' && d >= c.d) build(lg, c); if (c.st === 'on' && d >= c.e) finish(lg, c);
+    if (!c) return; if (c.st === 'sq' && d >= c.d) build(lg, c); away(lg, c, d); if (c.st === 'on' && d >= c.e) finish(lg, c);
+  }
+  // 대표팀 차출 (2026-12-24 사용자 요청): 개막 이틀 전부터 대회가 끝날 때까지 소속팀 경기에 못 나온다. lg.cur.nat = { y, e 돌아오는 날, ids: {선수 id: 1} }
+  const NT = { pre: 2 };
+  function away(lg, c, d) {
+    const u = lg.cur, md = d.slice(5); if (!u) return; const me = () => mineIn(lg, c).filter(x => lg.own.indexOf(x[0]) >= 0 || lg.cards[x[0]]), nm = A => A.map(x => `${x[1]} (${pko(x[3])})`).join(', '), play = u.phase === 'reg' && u.day > 0;
+    if (!u.nat && c.nt !== c.y && c.st !== 'end' && d >= L.addDays(c.d, -NT.pre) && u.phase !== 'post' && u.phase !== 'done') {
+      c.nt = c.y; u.nat = { y: c.y, ids: Object.fromEntries(c.sq.map(x => [x[0], 1])) }; const A = me(); if (!A.length || !play) return;
+      const m = H.say(lg, { cat: '구단', from: '운영팀', title: `✈️ ${nmOf(c.k, c.y)} 대표팀 소집 — ${A.length}명이 자리를 비웁니다`, body: `${nm(A)}\n\n대회가 끝날 때까지 우리 팀 경기에 나올 수 없습니다. 라인업에 있는 선수는 다른 선수로 바꿔 주세요. 다른 구단도 대표 선수 없이 경기합니다.` }); m.mg1 = 1; m.go = 'lu'; m.gt = '라인업 고치러 가기 ›';
+    } else if (u.nat && (c.st === 'end' || (c.e && d > c.e) || u.nat.y !== c.y || u.phase === 'post')) {
+      delete u.nat; const A = me(); if (!A.length || !play) return; const m = H.say(lg, { cat: '구단', from: '운영팀', title: `🛬 대표팀에 갔던 ${A.length}명이 돌아왔습니다`, body: `${nm(A)}\n\n오늘부터 다시 경기에 나갈 수 있습니다. 라인업에 넣으시려면 [라인업]에서 바꿔 주세요.` }); m.mg1 = 1; m.go = 'lu'; m.gt = '라인업 고치러 가기 ›';
+    }
   }
   // ---------- 화면 ----------
   const fl = t => esc(t);
