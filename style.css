@@ -1825,3 +1825,8 @@ button .bar .lbl { text-decoration: none; }
 /* 연도별 기록 표: 옆으로 밀어도 연도 칸은 남는다 (2026-12-24) */
 .l-ph th:first-child, .l-ph td:first-child { position: sticky; left: 0; z-index: 1; background: var(--paper); }
 .l-ph tr.me td:first-child { background: linear-gradient(rgba(196,53,43,.1), rgba(196,53,43,.1)), var(--paper); }
+/* 선발 피로: 경기 전에 쉬게 할까 */
+.m-srest { margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: var(--paper2); }
+.m-srest .l-stat { gap: 8px; align-items: center; } .m-srest .l-stat > span { font-size: 12px; font-weight: 800; }
+.m-srest .btn { margin-top: 8px; }
+.x-mc-grid:not(.x-rotrow) .x-mc.next::before { content: none; }   /* 대체 선발은 칸 이름에 "오늘 선발"로 적는다 */

@@ -1102,7 +1102,7 @@ const ModesUI = (function () {
         <span class="x-mc-lbl">${label}</span>
         ${p ? `<canvas class="x-av x-mc-av" width="16" height="16" data-av="${vc ? (+vc.avatar || 1) : (M._t.hash(p.id) % 99991) + 1}" data-color="${esc(vc ? vc.color : lg.club.color)}"></canvas>
           <b class="x-mc-name">${hurtLeft(p) ? '🚑' : lg.G ? M.moIc(lg, p.id) : ''}${esc(p.name)}</b><span class="x-mc-pos">${esc(M.isCloser(p) ? '마무리' : M.POS_KO[p.pos] || p.pos)}${p.filler ? ' · 생성' : ''}</span>
-          <span class="x-mc-ovr num ${off || tired ? 'x-offpos' : ''}">${ovr}${off || tired ? '▼' : ''}</span>${cv != null ? gauge(cv) : ''}${rst ? `<span class="x-mc-rest">💤 ${rst}경기 휴식</span>` : ''}` : '<span class="x-mc-empty">+</span><span class="x-mc-pos muted">비어 있음</span>'}</button>`;
+          <span class="x-mc-ovr num ${off || tired ? 'x-offpos' : ''}">${ovr}${off || tired ? '▼' : ''}</span>${cv != null ? gauge(cv) : ''}${rst ? `<span class="x-mc-rest">💤 ${rst}경기 휴식</span>` : ''}${!bat && lg.G && /^sp/.test(key) ? (v => v >= 30 ? `<span class="x-mc-rest">피로 ${v}${(z => z && z.rest && z.base === p.id ? ' · 쉼' : '')(M.spPlan(lg, lg.my))}</span>` : '')(M.ftOf(lg, p.id, M.nowDay(lg))) : ''}` : '<span class="x-mc-empty">+</span><span class="x-mc-pos muted">비어 있음</span>'}</button>`;
     };
     let body;
     if (bat) {
@@ -1114,13 +1114,13 @@ const ModesUI = (function () {
       const used = new Set(pkeys(lg).map(k => pkGet(lu, k)).filter(Boolean));
       const grp = p => p.pos === 'SP' ? 0 : M.isCloser(p) ? 2 : 1;
       const bench = pool.filter(p => M.isPitcher(p) && p.role !== 'TW' && !used.has(p.id)).sort((a, b) => grp(a) - grp(b) || b.ovr - a.ovr);
-      const nx = 'sp' + M.nextSp(lg);
-      const pc = k => card(k, pkLabel(k), byId[pkGet(lu, k)], k[0] === 's' ? 'SP' : 'RP', 'small' + (k === nx ? ' next' : ''));
+      const nx = 'sp' + M.nextSp(lg), pl9 = lg.G ? M.spPlan(lg, lg.my) : null;   // 지친 선발이 쉬는 날은 대체 선발에 표시한다
+      const subOn = id => !!(pl9 && pl9.rest && id && id === pl9.id), pc = k => card(k, k[0] !== 's' && subOn(pkGet(lu, k)) ? '▶ 오늘 선발' : pkLabel(k), byId[pkGet(lu, k)], k[0] === 's' ? 'SP' : 'RP', 'small' + ((pl9 && pl9.rest ? pkGet(lu, k) === pl9.id : k === nx) ? ' next' : ''));
       const bp = bpKeys(lg).filter(k => k !== 'CL');
       if (lu.BP) body = `<div class="x-h4">선발 로테이션</div><div class="x-mc-grid five x-rotrow">${['sp0', 'sp1', 'sp2', 'sp3', 'sp4'].map(pc).join('')}</div>
         <div class="x-ls-sep"></div><h4 class="x-h4">불펜 (${lu.BP.filter(Boolean).length}/${M.BP_N})</h4><div class="x-mc-grid five">${bp.map(pc).join('')}</div>
         <button class="btn small block" data-act="x-bpr-help" style="margin-top:8px">📖 불펜 역할이 뭐야?</button>
-        ${bench.length ? `<div class="x-ls-sep"></div><h4 class="x-h4">명단 밖 (${bench.length})</h4><div class="x-mc-grid five">${bench.map(p => card('x:' + p.id, '명단 밖', p, null, 'small')).join('')}</div>` : ''}`;
+        ${bench.length ? `<div class="x-ls-sep"></div><h4 class="x-h4">명단 밖 (${bench.length})</h4><div class="x-mc-grid five">${bench.map(p => card('x:' + p.id, subOn(p.id) ? '▶ 오늘 선발' : '명단 밖', p, null, 'small' + (subOn(p.id) ? ' next' : ''))).join('')}</div>` : ''}`;
       else body = `<div class="x-h4">선발 로테이션</div><div class="x-mc-grid five x-rotrow">${['sp0', 'sp1', 'sp2', 'sp3', 'sp4'].map(pc).join('')}</div>
         <div class="x-ls-sep"></div>
         <div class="x-pen"><div class="x-pen-bp"><div class="x-h4">불펜</div><div class="x-mc-grid">${bp.map(pc).join('')}</div></div>

@@ -24,7 +24,7 @@ const Modes = (function () {
     sbK: 4.6,                  // 72차: 5.5 → 4.6 (도루 시도 곡선을 올려서) · 도루 시도: 1루 주자가 타석마다 (원작 600타석당 시도 수 / 600) × sbK 확률로 뛴다
     // 타자·투수 맞대결 보정: 원작은 타자·투수를 따로 계산해서, 맞대결로 곱하면 공격이 조금 세진다 → 리그 평균을 KBO 수준으로
     tune: { bb: 0.93, k: 1.04, hr: 0.8, babip: 0.955 },
-    tuneLife: { bb: 0.95, k: 0.98, hr: 0.84, babip: 1.022, hp: 0.2 },   // 2026-12-24 (사용자 요청): 타격을 조금 더 올리고, hp = 화면 파워 80대 후반~95 타자의 홈런을 더 (95부터 갑자기 뛰던 것을 완만하게)
+    tuneLife: { bb: 0.95, k: 0.98, hr: 0.84, babip: 1.022, hp: 0.2, kp: 0.07 },   /* kp = 구위·변화구가 아주 좋은 선발의 삼진을 더 (탈삼진왕 200개가 몇 년에 한 번 · 사용자 요청) */   // 2026-12-24 (사용자 요청): 타격을 조금 더 올리고, hp = 화면 파워 80대 후반~95 타자의 홈런을 더 (95부터 갑자기 뛰던 것을 완만하게)
     // 이전 값 { bb: 0.93, k: 1.0, hr: 0.86, babip: 0.995 } — 빌드 102 (사용자 요청): 인생모드 프로 리그는 타저투고라 타격을 올렸다 (.255·3.80 → .27·4.4 안팎, 실제 KBO 최근 3년 수준). 랭킹전은 그대로
     // 자기 포지션이 아닌 곳을 맡을 때 감점 (내부 눈금). 같은 내야끼리는 절반
     offPos: { def: 20, arm: 12, bat: 3, catcher: 30, rpAsSp: 12 },
@@ -386,7 +386,7 @@ const Modes = (function () {
       const lead = score[t] - score[1 - t];
       const st = { p, role, line: emptyP(), entryLead: lead, entryInn: inn0, exitLead: null, start: role === 'SP' };
       // 선발은 투구 수 목표(체력 능력치에 따라), 구원은 아웃 목표
-      st.npTarget = role === 'SP' ? Math.round(clamp(MB.np.spBase + ((p.r.sta || 50) - 50) * MB.np.spSta + R.gauss() * 8, 70, 125)) : role === 'LR' && sides[t].bp ? 55 : MB.np.rp;
+      st.npTarget = role === 'SP' ? Math.round(clamp((sides[t].bp && p.id !== 'ME' ? MB.ft.np : MB.np.spBase) + ((p.r.sta || 50) - 50) * MB.np.spSta + R.gauss() * 8, 70, 125)) : role === 'LR' && sides[t].bp ? 55 : MB.np.rp;
       st.target = role === 'SP' ? 27 : MB.relOuts[role] || 3;
       const prev = cur[t];
       pit[t].push(st); used[t].add(p.id); cur[t] = st;
@@ -543,7 +543,7 @@ const Modes = (function () {
             const men = (base[1] || base[2]) ? 1 + (pr.men - 1) * MB.zone.menK : 1;   // 멘탈: 주자가 2 · 3루에 있을 때만
             const TU = away.tu && home.tu ? away.tu : MB.tune, hf = sides[off] === home ? MB.homeAdv : -MB.homeAdv;   // 홈 어드밴티지 (홈 타자 +, 원정 −)
             const CX = 1 + MB.cat.amp * cL, pw = (x, y) => Math.pow(x / y, CX);   // 좋은 포수: 좋은 투수는 더 좋게, 나쁜 투수는 덜 무너지는 게 아니라 '투수 색깔이 더 진하게' (배합으로 장점을 살린다)
-            let bb = b.bb * pw(pr.bb, P0.bb) * TU.bb * pf.bb * (1 + hf) * (1 - MB.cat.fr * cL), k = b.k * pw(pr.k, P0.k) * TU.k * pf.k * (1 - hf) * (1 + MB.cat.fr * cL), hr = b.hr * pw(pr.hr, P0.hr) * TU.hr * (TU.hp ? 1 + TU.hp * powUp(bx.p.r.pow) : 1) * pf.hr * (1 + hf) * (men > 1 ? 1 + (men - 1) * 0.5 : 1);
+            let bb = b.bb * pw(pr.bb, P0.bb) * TU.bb * pf.bb * (1 + hf) * (1 - MB.cat.fr * cL), k = b.k * pw(pr.k, P0.k) * TU.k * (TU.kp && pst.role === 'SP' ? 1 + TU.kp * powUp((pst.p.r.stf + pst.p.r.brk) / 2) : 1) * pf.k * (1 - hf) * (1 + MB.cat.fr * cL), hr = b.hr * pw(pr.hr, P0.hr) * TU.hr * (TU.hp ? 1 + TU.hp * powUp(bx.p.r.pow) : 1) * pf.hr * (1 + hf) * (men > 1 ? 1 + (men - 1) * 0.5 : 1);
             let babip = clamp(b.babip * pw(pr.babip, P0.babip) * defMul[def] * men * TU.babip * pf.babip, 0.18, 0.5);
             if (HD) { bb *= HD.bb || 1; k *= HD.k || 1; babip = clamp(babip * (HD.babip || 1), 0.18, 0.5); }   // 주자에 신경 쓴 대가
             let T = tac; tac = null;
@@ -814,7 +814,7 @@ const Modes = (function () {
   const GTAG = { 장: 'pow', 교: 'con', 선: 'eye', 발: 'spd', 수: 'def', 어: 'arm', 속: 'vel', 위: 'stf', 제: 'ctl', 변: 'brk', 체: 'sta', 멘: 'men' };
   let gradeMap = null;
   function gradeOf(tid, name, pos) {   // 같은 구단에 같은 이름이 있으면 표에 "이름/자리"로 적는다
-    if (!gradeMap) { gradeMap = {}; for (const t in DATA.kboGrade || {}) { const m = gradeMap[t] = {}; for (const s of DATA.kboGrade[t].split(',')) { const x = s.match(/^(\S+) ([^:*]+)(?::([^*]+))?(\**)$/); if (x) m[x[2]] = { g: x[1], tag: (x[3] || '').split('').map(c => GTAG[c]).filter(Boolean), pot: x[4].length }; } } }
+    if (!gradeMap) { gradeMap = {}; for (const t in DATA.kboGrade || {}) { const m = gradeMap[t] = {}; for (const s of DATA.kboGrade[t].split(',')) { const x = s.match(/^(\S+) ([^:*]+)(?::([^*]+))?(\**)(-\d+)?$/); if (x) m[x[2]] = { g: x[1], tag: (x[3] || '').split('').map(c => GTAG[c]).filter(Boolean), pot: x[4].length, adj: +x[5] || 0 }; } } }
     const m = gradeMap[tid] || {}; return m[name + "/" + pos] || m[name] || null;
   }
   const gBell = R => clamp(R.gauss() * GRD.sd, -GRD.max, GRD.max);
@@ -825,7 +825,7 @@ const Modes = (function () {
   function gradeOne(R, tid, p, def) {   // def: 표에 없는 선수의 가운데 OVR
     const e = gradeOf(tid, p.name, p.pos), t = Math.round((e ? GRD[e.g] : def) + gBell(R)), keys = isPitcher(p) ? S.PIT : S.BAT, tpl = TPL[p.pos] || {}, avg = keys.reduce((a, k) => a + p.r[k] - (tpl[k] || 0), 0) / keys.length;
     for (const k of keys) p.r[k] = clamp(avg + (tpl[k] || 0) + (p.r[k] - (tpl[k] || 0) - avg) * GRD.keep + (e && e.tag.indexOf(k) >= 0 ? GRD.tag : 0), 22, 96);
-    setOvr(p, t); if (e && e.pot) p.pot = Math.max(t, Math.round(GRD.pot[e.pot] + R.gauss() * GRD.potSd)); return p;
+    setOvr(p, t); if (e && e.pot) p.pot = Math.max(t, Math.round(GRD.pot[e.pot] + e.adj + R.gauss() * GRD.potSd)); return p;
   }
   function gradeAll(seed, teams, players) {
     for (const t of teams) t.roster.forEach((id, i) => { const p = players[id], kind = ROSTER[i][1], pos = ROSTER[i][0]; gradeOne(makeRng(hash(`grade|${seed}|${id}`)), t.id, p, p.foreign ? p.aq ? 74 : 78 : kind === 's' ? 70 : kind === 'b' ? 62 : kind === 'p' ? 68 : 63); });
@@ -1583,11 +1583,41 @@ const Modes = (function () {
   function nowDay(lg) { const cur = lg.cur, P = cur.post; if (cur.phase === 'post' && P) { const r = P.rounds[P.idx]; return 200 + P.idx * 10 + r.games.length + 1; } return cur.phase === 'reg' ? cur.day : 199; }
   // 체력이 70 아래로 떨어진 투수는 구간별로 그 경기 투구 능력치가 떨어진다 (사본, 기록용 id는 그대로)
   const TIRED_KEYS = ['vel', 'ctl', 'stf', 'brk', 'sta'];
-  function tiredDrop(lg, p, day) { const v = condOf(lg, p, day); return MB.cond.tired.find(([min]) => v >= min)[1]; }   // 체력 구간별 단계 감소
+  function tiredDrop(lg, p, day) { const v = condOf(lg, p, day); return MB.cond.tired.find(([min]) => v >= min)[1] + ftDrop(lg, p.id, day); }   // 체력 구간별 단계 감소 + 누적 피로
+  // ---------- 선발 누적 피로와 컨디션 (2026-12-24 사용자 요청 · 리그·인생모드) ----------
+  //   cur.ft = { id: [피로 0~100, 그 경기일] }: 선발로 던질 때마다 투구 수만큼 쌓이고(체력 능력치가 높으면 덜) 닷새 쉬어도 일부만 풀린다. 한 번 거르면 크게 풀린다
+  //   lim 이상이면 그 차례를 다른 투수에게 맡긴다. 인생모드 내 선수('ME')는 자기 피로 규칙(life.js FAT)이 따로 있어 여기서는 뺀다
+  //   컨디션 = 몇 주에 걸쳐 천천히 오르내리는 투수의 몸 상태. 저장하지 않고 날짜로 계산한다
+  MB.ft = { k: 0.33, sta: 0.016, rec: 3, free: 6, more: 6, lim: 70, drop: [[85, 5], [70, 3.5], [50, 1.5], [0, 0]], np: 86, bio: 1.6 };   // 규정이닝 투수가 한 시즌 20명 안팎이 되게 맞췄다
+  const ftOn = (lg, id) => bpOn(lg) && !!lg.cur && id !== 'ME';
+  function ftOf(lg, id, day) { const x = ftOn(lg, id) && lg.cur.ft && lg.cur.ft[id]; if (!x) return 0; const n = Math.max(0, day - x[1]), F = MB.ft; return Math.max(0, Math.round(x[0] - n * F.rec - Math.max(0, n - F.free) * F.more)); }
+  const ftDrop = (lg, id, day) => { const v = ftOf(lg, id, day); return v ? MB.ft.drop.find(x => v >= x[0])[1] : 0; };
+  function ftAdd(lg, p, np, day) { if (!p || !ftOn(lg, p.id)) return; const F = MB.ft, A = lg.cur.ft || (lg.cur.ft = {}); A[p.id] = [Math.min(100, Math.round(ftOf(lg, p.id, day) + np * F.k * clamp(1 - ((p.base || p).r.sta - 50) * F.sta, 0.45, 1.4))), day]; }
+  function bioOf(lg, id, day) {   // -1 ~ 1
+    if (!ftOn(lg, id) || day >= 200) return 0; const h = hash(`${lg.cur.sseed}|bio|${id}`), a = h % 360, b = (h >>> 9) % 360, n1 = 38 + (h >>> 4) % 18, n2 = 17 + (h >>> 7) % 8;
+    return 0.65 * Math.sin((day / n1 * 360 + a) * Math.PI / 180) + 0.35 * Math.sin((day / n2 * 360 + b) * Math.PI / 180);
+  }
+  const bioWord = v => v >= 0.6 ? '아주 좋다' : v >= 0.25 ? '좋다' : v > -0.25 ? '보통' : v > -0.6 ? '떨어졌다' : '많이 떨어졌다';
+  const ftWord = v => v >= 85 ? '아주 많이 쌓였다' : v >= MB.ft.lim ? '많이 쌓였다' : v >= 50 ? '조금 쌓였다' : '괜찮다';
+  // 이번 차례를 쉬게 하나: 다른 구단·인생모드는 피로를 보고, 감독 리그모드의 내 구단은 코치 의견(G.sr 없음)이나 감독이 고른 대로 (G.srx = { d, id, v })
+  function spRest(lg, tid, id, day) {
+    if (!ftOn(lg, id) || day >= 200) return false; const G = tid === lg.my ? lg.G : null, x = G && G.srx;
+    if (x && x.d === day && x.id === id) return x.v === 'rest'; if (G && G.sr === 'me') return false; return ftOf(lg, id, day) >= MB.ft.lim;
+  }
+  function spSub(lg, tid, lu, day) {   // 대체 선발: 로테이션 밖에서 오늘 던질 수 있는 투수 (마무리·필승조 제외, 선발투수 먼저)
+    const no = new Set((lu.sp || []).concat(bpList(lg, tid, lu).filter(x => x.role === 'cl' || x.role === 'su').map(x => x.id), ['ME'])), t = lg.teams.find(x => x.id === tid), P = tid === lg.my ? myPool(lg) : t ? t.roster.map(id => lgPlayer(lg, id)) : [];
+    const v = p => S.ovrAt(p.r, 'SP') + (p.pos === 'SP' ? 12 : 0) - ftDrop(lg, p.id, day) * 2;
+    return P.filter(p => p && isPitcher(p) && p.role !== 'TW' && !p.filler && !no.has(p.id) && !isHurt(lg, p.id, day) && !pitRest(lg, p.id, day) && ((lg.cur.pUse || {})[p.id] || []).indexOf(day - 1) < 0).sort((a, b) => v(b) - v(a))[0] || null;
+  }
+  function spPlan(lg, tid) {   // 다음 경기 선발: { id 나갈 투수, base 원래 차례, ft 피로, rest 쉬나, sub 쉬면 나갈 투수 }
+    const lu = tid === lg.my ? lg.lineup : lg.lineups[tid]; if (!lu || !lu.sp || !lg.cur || !bpOn(lg)) return null; const d = nowDay(lg), L = lu.sp.slice(0, lg.cur.phase === 'post' ? 4 : 5), n = L.length; if (!n) return null;
+    const base = L[spTurnAt(lg, L, ((lg.cur.rot || {})[tid] || 0) % n, d)]; if (!base) return null; const q = d < 200 ? spSub(lg, tid, lu, d) : null, rest = !!q && spRest(lg, tid, base, d);
+    return { id: rest ? q.id : base, base, ft: ftOf(lg, base, d), rest, sub: q ? q.id : null, bio: bioOf(lg, base, d) };
+  }
   function tired(lg, p, day) {
     if (!p) return p;
-    const d = tiredDrop(lg, p, day); if (!d) return p;
-    const r = Object.assign({}, p.r); for (const k of TIRED_KEYS) r[k] = Math.max(20, (r[k] || 20) - d);
+    const d = tiredDrop(lg, p, day) - bioOf(lg, p.id, day) * MB.ft.bio, f = ftDrop(lg, p.id, day); if (Math.abs(d) < 0.3) return p;
+    const r = Object.assign({}, p.r); for (const k of TIRED_KEYS) r[k] = clamp((r[k] || 20) - d - (k === 'sta' ? f * 2 : 0), 20, 99);   // 피로가 쌓이면 더 일찍 지친다
     return Object.assign({}, p, { r, base: p.base || p });
   }
   // ---------- 자신감과 흐름 (2026-12-23 사용자 요청 · 리그·인생모드): 자기 실력보다 잘하면 오르고 못하면 내려간다 ----------
@@ -1662,6 +1692,7 @@ const Modes = (function () {
     let spP = roleOn && nSP ? sps[spTurnAt(lg, sps.slice(0, nSP).map(p => p.id), rot % nSP, dayKey)] : sps[rot % nSP];
     for (let k = 0; k < nSP && !ok(spP); k++) spP = sps[(rot + 1 + k) % nSP];
     if (!ok(spP)) spP = pool.filter(q => ok(q) && isPitcher(q) && q.role !== 'TW').sort((a, b) => S.ovrAt(b.r, 'SP') - S.ovrAt(a.r, 'SP'))[0] || spP;
+    if (roleOn && restDay && ok(spP) && spRest(lg, tid, spP.id, dayKey)) { const q = spSub(lg, tid, lu, dayKey); if (q) spP = P(q.id); }   // 피로가 쌓인 선발은 한 번 거른다
     if (!spP) spP = cardPlayer(fillerCard('SP', 9));   // 투수가 아무도 없으면 (은퇴로 다 빠졌을 때) 그 경기만 생성 선수
     const sp = tired(lg, slotPlayer(spP, 'SP'), dayKey);
     cur.rot[tid] = rot + 1;
@@ -1788,6 +1819,7 @@ const Modes = (function () {
     moBox(lg, box);
     for (const tid in box.p) for (const row of box.p[tid]) { const u = lg.cur.pUse[row[0]] || (lg.cur.pUse[row[0]] = []); u.push(dayKey); if (u.length > 4) u.shift(); }
     if (bpOn(lg)) { const N = lg.cur.np || (lg.cur.np = {}); for (const tid in box.p) for (const row of box.p[tid]) if (row[11] >= REST_NP[REST_NP.length - 1][0]) N[row[0]] = [dayKey, row[11]]; else if (N[row[0]] && dayKey - N[row[0]][0] > 5) delete N[row[0]]; }
+    if (bpOn(lg) && dayKey < 200) for (const tid in box.p) for (const row of box.p[tid]) if (row[9]) ftAdd(lg, lgPlayer(lg, row[0]), row[11] != null ? row[11] : row[1] * 5.5, dayKey);
     const C = MB.cond, cond = lg.cur.cond || (lg.cur.cond = {});
     for (const tid in box.p) for (const row of box.p[tid]) { const p = lgPlayer(lg, row[0]); if (!p) continue; const sta = p.r.sta || 50; cond[p.id] = [Math.max(0, Math.round(condOf(lg, p, dayKey) - (C.use + (row[11] != null ? row[11] * C.perPitch : row[1] * C.perOut) * (1.25 - sta / 200)))), dayKey]; }   // 체력 소모는 투구 수 기준 (예전 박스는 아웃 수)
   }
@@ -2894,7 +2926,7 @@ const Modes = (function () {
     devOf, devPx, devEnd, devYear, devFlash, devT, MB, lowerTo, capOf, BAT_POS, VAULT_POS, POS_KO, MONTHS, simPos, natural, bodyOf, strainOf, STR, dispOvr, ovrOf, effR, offPenalty,
     primeOf, cardFromCareer, ensureFillers, vaultCheck, vaultAdd, vaultRemove, cardPlayer, isBatter, isPitcher,
     ageCards, resetLives, retireCard, retireOwn, retireNum, legendLine, farmMove, inFarm, farmOn, futStandings, futRoster, seasonReport, leagueOffseason, hofInduct, cardLimited: limited, hofTotals, aiSeason, mgrGoal, mgrDone, clubInit, playF, MILE, startAgeOf, primeAgeOf, livesLeft, usesOf, cardUsable,
-    moOf, moAdd, moSet, slOn, slSet, moTxt, moGood, moWord, moIc, playGame, createGame, benchPitchers, setPAHook, handOf, watchDay, watchPost, playPostGame, postNext, postSkipOthers, myHurt, ptSlow, hurtFix, hurtSub, famOf, MPOS, isHurt, isNat, isCloser, nextSp, canReorderRot, autoLineup, myAutoLineup, autoBench, BN_N, PB_N, bnN, clearMyLineup, fillEmpty, hasEmpty, bpN, spTurnAt, BP_N, BP_ROLE, bpOn, bpSync, bpInit, bpList, bpRole, pitRest, pitWhy, restNeed, REST_NP, condOf, tiredDrop, nowDay, benchPitchers, fitsSlot, myLineupFit, checkLineup, makeRosters,
+    moOf, moAdd, moSet, slOn, slSet, moTxt, moGood, moWord, moIc, playGame, createGame, benchPitchers, setPAHook, handOf, watchDay, watchPost, playPostGame, postNext, postSkipOthers, myHurt, ptSlow, hurtFix, hurtSub, famOf, MPOS, isHurt, isNat, isCloser, ftOf, ftWord, bioOf, bioWord, spRest, spPlan, nextSp, canReorderRot, autoLineup, myAutoLineup, autoBench, BN_N, PB_N, bnN, clearMyLineup, fillEmpty, hasEmpty, bpN, spTurnAt, BP_N, BP_ROLE, bpOn, bpSync, bpInit, bpList, bpRole, pitRest, pitWhy, restNeed, REST_NP, condOf, tiredDrop, nowDay, benchPitchers, fitsSlot, myLineupFit, checkLineup, makeRosters,
     gameDate, dateTxt, postDate,
     teamStats, newLeague, signCards, activateCard, startCard, onNoAge, onDropCard, freshCards, canSign, vaultRoom, signOpen, inPre, preNext, startPreview, renameKo, ownPlayers, myPool, lgPlayer, playLeagueDay, playLeagueDays, seriesLeft, nextOpp, playLeagueMonth, playLeagueAll, leagueStandings, leaguePostInit, playLeagueSeries, playLeaguePostAll, nextLeagueSeason, monthOf, seriesWins, leaders,
     seasonSummary, leagueSummary, awardsOf, USER_CLUBS,

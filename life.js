@@ -4761,7 +4761,7 @@ const Life = (() => {
   function luMail(st, m) {
     const lg = st.lg, lu = lg.lineup; if (!lu || natOut(st)) return;
     const nm = id => id === 'ME' ? `${st.me.name} (나)` : ((lg.players[id] || {}).name || id), pk = id => POS_KO[id] || M.POS_KO[id] || id;
-    const role = proRole(st), bi = lu.bat.findIndex(x => x.id === 'ME'), sp = lu.sp[M.nextSp(lg)], n9 = lg.cur.phase === 'post' ? M.postNext(lg) : null;
+    const role = proRole(st), bi = lu.bat.findIndex(x => x.id === 'ME'), pl9 = M.spPlan(lg, lg.my), sp = pl9 ? pl9.id : lu.sp[M.nextSp(lg)], n9 = lg.cur.phase === 'post' ? M.postNext(lg) : null;
     const out = st.use && !st.use.start && (/휴식|차출|제외/.test(st.use.why || '') || st.use.rest);
     const head = bi >= 0 || role === '선발 등판' ? `✅ 선발 — ${role}` : out ? `⛔ 오늘 명단 제외 — ${st.use.why}` : /^(마무리|불펜) 대기/.test(role) ? `🟡 후보 — ${role} (상황에 따라 나간다)` : `🟡 후보 — ${role} (대타·대수비·대주자로 나갈 수 있다)`;
     const why = st.use && st.use.why && !out ? `\n감독: ${st.use.why}` : '';
@@ -4769,7 +4769,7 @@ const Life = (() => {
     const bench = (lu.BN || []).filter(id => !lu.bat.some(x => x.id === id)).map(nm).join(', ');
     const pen = M.bpList(lg, lg.my, lu).map(x => `${M.BP_ROLE[x.role].s} ${nm(x.id)}`).join(' · ');
     gmPut(st, { lk: `lu|${st.date}|${m.join('|')}`, cat: '구단', from: '1군 감독', title: `📋 ${n9 ? `${n9.r.name} ${n9.gi}차전` : '오늘'} 라인업 — ${tName(st, m[0])} @ ${tName(st, m[1])}`,
-      body: `■ 나: ${head}${why}\n\n■ 선발 타순\n${order}${sp ? `\n\n■ 선발 투수: ${nm(sp)}` : ''}${bench ? `\n\n■ 벤치: ${bench}` : ''}${pen ? `\n■ 불펜: ${pen}` : ''}` }, 'lu', 7);
+      body: `■ 나: ${head}${why}\n\n■ 선발 타순\n${order}${sp ? `\n\n■ 선발 투수: ${nm(sp)}${pl9 && pl9.rest ? ` (${nm(pl9.base)} 피로로 한 번 거름)` : ''}` : ''}${bench ? `\n\n■ 벤치: ${bench}` : ''}${pen ? `\n■ 불펜: ${pen}` : ''}` }, 'lu', 7);
   }
   // 오늘 내 구단 경기에서 나의 기용 (홈 화면·경기 준비 카드)
   function proRole(st) {
@@ -9736,7 +9736,7 @@ const Life = (() => {
       for (const x of top(fut || [])) if (L.length < N9 && !L.some(y => y.id === x.id)) L.push(Object.assign(x, { ft: 1 }));
       return L.slice(0, N9);
     };
-    return { bat: lu.bat.map(x => Object.assign({ slot: x.slot }, one(x.id, x.slot) || { name: '-' })), sp: (lu.sp || []).map(id => one(id, 'SP')).filter(Boolean), cl: one(bpl ? (bpl.find(x => x.role === 'cl') || {}).id : lu.CL, 'RP'), pen: bpl ? bpl.map(x => { const o = one(x.id, 'RP'); return o && Object.assign(o, { rl: M.BP_ROLE[x.role].s }); }).filter(Boolean) : pen.map(id => one(id, 'RP')).filter(Boolean), bn: more(false), bp: bpl ? [] : more(true) };
+    return { one, bat: lu.bat.map(x => Object.assign({ slot: x.slot }, one(x.id, x.slot) || { name: '-' })), sp: (lu.sp || []).map(id => one(id, 'SP')).filter(Boolean), cl: one(bpl ? (bpl.find(x => x.role === 'cl') || {}).id : lu.CL, 'RP'), pen: bpl ? bpl.map(x => { const o = one(x.id, 'RP'); return o && Object.assign(o, { rl: M.BP_ROLE[x.role].s }); }).filter(Boolean) : pen.map(id => one(id, 'RP')).filter(Boolean), bn: more(false), bp: bpl ? [] : more(true) };
   }
   function luPro(st, lg, tid) {
     const lu = tid === lg.my && !lg.shadow ? (lg.lineup || lg.lineups[tid]) : lg.lineups[tid]; if (!lu) return null;
@@ -9745,6 +9745,7 @@ const Life = (() => {
     const rs = M.bpOn(lg) && lg.cur && lg.cur.rot; if (rs) { const d = M.nowDay(lg); for (const x of T0.pen.concat(T0.sp)) x.why = M.pitWhy(lg, x.id, d); }
     T0.name = t.name; T0.color = G().TEAMCOLOR(tid) || t.color; T0.next = lg.cur && lg.cur.rot ? (lg.cur.rot[tid] || 0) % Math.max(1, lg.cur.phase === "post" ? Math.min(4, T0.sp.length) : T0.sp.length) : 0;
     if (rs && T0.sp.length) T0.next = M.spTurnAt(lg, T0.sp.slice(0, lg.cur.phase === 'post' ? 4 : 5).map(x => x.id), T0.next, M.nowDay(lg));   // 투구 수 때문에 더 쉬어야 하는 선발은 건너뛴다
+    { const pl = rs && !lg.shadow && T0.sp.length ? M.spPlan(lg, tid) : null; T0.nsp = (pl && pl.rest && T0.one(pl.id, 'SP')) || T0.sp[T0.next] || null; }   // 오늘 나갈 선발 (피로 때문에 거르면 대체 선발)
     T0.sub = `${lg.year} KBO${sd ? ` · ${sd.rank}위 ${sd.w}승 ${sd.l}패${sd.t ? ` ${sd.t}무` : ''}` : ''}${tid === lg.my && !lg.shadow ? ' · 우리 구단' : ''}`;
     return T0;
   }
@@ -9797,7 +9798,7 @@ const Life = (() => {
       A = side(P.away); Hm = side(P.home);
     } else if (st.lg && st.lg.cur && (st.lg.cur.phase === "reg" || st.lg.cur.phase === "post")) {
       const lg = st.lg, pn = lg.cur.phase === "post" ? M.postNext(lg) : null, m = lg.cur.phase === "post" ? (pn && pn.mine ? [pn.a, pn.h] : null) : (lg.cur.sched[lg.cur.day] || []).find(([a, h]) => a === lg.my || h === lg.my); if (!m) return "";
-      const side = tid => { const T0 = luPro(st, lg, tid); if (!T0) return null; return { name: T0.name, bat: T0.bat, sp: T0.sp[T0.next] || null }; };
+      const side = tid => { const T0 = luPro(st, lg, tid); if (!T0) return null; return { name: T0.name, bat: T0.bat, sp: T0.nsp || T0.sp[T0.next] || null }; };
       A = side(m[0]); Hm = side(m[1]);
     }
     if (!A || !Hm) return '';
