@@ -888,8 +888,8 @@
         ${sv && !sv.done ? contCard(sv) : ''}
         <button class="btn ${sv && !sv.done ? '' : 'go'} block" data-act="new"><canvas class="cont-av home-face" data-av="${sv && sv.me && sv.me.avatar || 7}" data-color="#1f3a8a" width="16" height="16"></canvas> 커리어모드 시작</button>
         ${window.ModesUI ? '<button class="btn block" data-act="x-go" data-v="x-online">🏆 온라인 랭킹전</button>' : ''}
-        ${window.Life ? '<button class="btn block" data-act="l-go">🌱 리그모드 (선수로 리그참가)</button>' : ''}
-        ${window.Mgr ? '<button class="btn block" data-act="x-go" data-v="x-league">🧢 리그모드 (감독으로 리그참가)</button>' : ''}
+        ${window.Life ? '<button class="btn block" data-act="l-go">🌱 인생리그 모드 (선수로 리그참가)</button>' : ''}
+        ${window.Mgr ? '<button class="btn block" data-act="x-go" data-v="x-league">🧢 감독 리그모드 (감독으로 리그참가)</button>' : ''}
         <button class="btn block" data-act="page" data-v="lineup">🧤 명예의 전당 골든글러브</button>
         ${window.ModesUI ? '<button class="btn block" data-act="x-go" data-v="x-vault">🗂️ 선수 보관함</button>' : ''}
         ${App.admin ? `<button class="btn block small ghost" data-act="admin">${App.dev ? '<span class="admin-on">관리자 모드 ON</span> · 끄기' : '관리자 모드 들어가기'}</button>` : ''}
