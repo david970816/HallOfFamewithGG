@@ -935,6 +935,8 @@
     }
     return by;
   }
+  // 빌드 129 (사용자 요청): 홈의 [명예의 전당] 하나로 들어와 위에서 고른다
+  const hallShell = (on, body) => pageShell('명예의 전당', `<div class="seg" style="margin-bottom:12px">${[['lineup', '🧤 골든글러브'], ['records', '📖 부문별 역대 기록']].map(([k, t]) => `<button class="${k === on ? 'on' : ''}" aria-pressed="${k === on}" data-act="page" data-v="${k}">${t}</button>`).join('')}</div>${body}`);
   function viewLineup() {
     const tab = App.lu.tab === 'season' ? 'season' : 'all';
     let rows = null, sub = '전체 플레이어';
@@ -944,7 +946,7 @@
       if (!LB_ON) sub = '이 기기 기록';
     }
     const tabs = `<div class="lg-pick" style="margin-bottom:8px">${[['all', '역대 골든글러브'], ['season', '시즌 골든글러브']].map(([k, t]) => `<button class="${tab === k ? 'on' : ''}" data-act="lu-tab" data-v="${k}">${t}</button>`).join('')}</div>`;
-    if (!rows) return pageShell('명예의 전당 골든글러브', `${tabs}<div class="panel muted small">라인업을 불러오는 중…</div>`);
+    if (!rows) return hallShell('lineup', `${tabs}<div class="panel muted small">라인업을 불러오는 중…</div>`);
     const by = lineupPick(rows);
     const slot = (r, label, cls) => `<div class="lu-slot ${cls}">${r
       ? `<canvas class="pod-av lu-av" width="16" height="16" data-av="${+r.avatar || 1}" data-color="${esc(r.color || '#3d4a5c')}"></canvas>
@@ -967,7 +969,7 @@
     <div class="lu-bench">${slot((by.DH || [])[0], '지명타자', 'lu-dh')}${slot((by.RP || [])[0], '불펜투수', 'lu-rp')}</div>`;
     const S = seasonInfo();
     const head = tab === 'season' ? `오늘 은퇴한 선수 중 포지션별 커리어 점수 1위 · 새 시즌까지 ${leftText(S.end - Date.now())}` : '역대 포지션별 커리어 점수 1위';
-    return pageShell('명예의 전당 골든글러브', `${tabs}<div class="panel lu-panel"><div class="tiny muted" style="margin-bottom:8px">${head} · ${esc(sub)} · 이도류는 처음 고른 포지션</div>${field}</div>`);
+    return hallShell('lineup', `${tabs}<div class="panel lu-panel"><div class="tiny muted" style="margin-bottom:8px">${head} · ${esc(sub)} · 이도류는 처음 고른 포지션</div>${field}</div>`);
   }
   // ---------- 부문별 역대 기록 (빌드 128 사용자 요청) ----------
   //   서버 supabase-records.sql: rec_book(부문 기록) · rec_card(카드) · rec_submit. 부문마다 30위까지, 한 선수는 한 부문에 한 번
@@ -1028,7 +1030,7 @@
     const note = /^(avg|ops)$/.test(K.c) ? K.s === 's' ? '규정타석을 채운 시즌만' : '통산 3000타석 이상' : K.c === 'era' ? K.s === 's' ? '규정이닝을 채운 시즌만' : '통산 1000이닝 이상' : '';
     const list = !LB_ON ? '<div class="muted small">온라인 서버가 설정되지 않았다.</div>' : D.L ? D.L.length ? `<div class="rank-list rec-list">${D.L.map((r, i) => `<button class="rank-row${me(r) ? ' mine' : ''}" data-act="rec-card" data-v="${esc(r.run)}"><b class="num rk${i < 3 ? ' rk' + (i + 1) : ''}">${i + 1}</b><canvas class="pod-av rec-av" width="16" height="16" data-av="${+r.avatar || 1}" data-color="${/^#[0-9a-fA-F]{3,8}$/.test(r.color || '') ? r.color : '#3d4a5c'}"></canvas><span class="spacer"><b>${esc(r.name)}</b>${me(r) ? ' <span class="rec-me">내 선수</span>' : ''}<span class="muted tiny rec-who">${who(r)}</span></span><b class="num">${recTxt(K.c, r.v)}</b></button>`).join('')}</div>` : '<div class="muted small">아직 기록이 없다. 첫 번째 주인공이 되어 보자.</div>'
       : D.err ? '<div class="muted small">기록을 불러오지 못했다. 잠시 뒤에 다시 열어 보자.</div>' : '<div class="muted small">기록을 불러오는 중…</div>';
-    return pageShell('부문별 역대 기록', `<div class="panel small muted">커리어모드에서 은퇴한 선수의 기록을 부문마다 ${REC_MAX}위까지 남긴다. 커리어 점수가 낮아도 한 부문에서 뛰어나면 이름을 올릴 수 있다.</div>${tabs}${cats}<div class="panel"><h3>${REC_SC[K.s]} ${cat[1]} <span class="tiny muted">전체 플레이어${note ? ' · ' + note : ''}</span></h3>${list}<div class="tiny muted" style="margin-top:6px">이름을 누르면 야구카드를 볼 수 있다. ${K.s === 's' ? '한 시즌 기록은 한 선수의 가장 좋은 시즌 하나만 올라간다.' : 'KBO·일본·미국 1군 기록을 모두 더한다.'}</div></div>`);
+    return hallShell('records', `<div class="panel small muted">커리어모드에서 은퇴한 선수의 기록을 부문마다 ${REC_MAX}위까지 남긴다. 커리어 점수가 낮아도 한 부문에서 뛰어나면 이름을 올릴 수 있다.</div>${tabs}${cats}<div class="panel"><h3>${REC_SC[K.s]} ${cat[1]} <span class="tiny muted">전체 플레이어${note ? ' · ' + note : ''}</span></h3>${list}<div class="tiny muted" style="margin-top:6px">이름을 누르면 야구카드를 볼 수 있다. ${K.s === 's' ? '한 시즌 기록은 한 선수의 가장 좋은 시즌 하나만 올라간다.' : 'KBO·일본·미국 1군 기록을 모두 더한다.'}</div></div>`);
   }
   function drawPodium() {
     document.querySelectorAll('canvas.pod-av, canvas.cont-av').forEach(cv => drawAvatar(cv, +cv.dataset.av || 1, cv.dataset.color));
@@ -1098,8 +1100,7 @@
         ${window.ModesUI ? '<button class="btn block" data-act="x-go" data-v="x-online">🏆 온라인 랭킹전</button>' : ''}
         ${window.Life ? '<button class="btn block" data-act="l-go">🌱 인생리그 모드 (선수로 리그참가)</button>' : ''}
         ${window.Mgr ? '<button class="btn block" data-act="x-go" data-v="x-league">🧢 감독 리그모드 (감독으로 리그참가)</button>' : ''}
-        <button class="btn block" data-act="page" data-v="lineup">🧤 명예의 전당 골든글러브</button>
-        <button class="btn block" data-act="page" data-v="records">📖 부문별 역대 기록</button>
+        <button class="btn block" data-act="page" data-v="lineup">🏛️ 명예의 전당</button>
         ${window.ModesUI ? '<button class="btn block" data-act="x-go" data-v="x-vault">🗂️ 선수 보관함</button>' : ''}
         ${App.admin ? `<button class="btn block small ghost" data-act="admin">${App.dev ? '<span class="admin-on">관리자 모드 ON</span> · 끄기' : '관리자 모드 들어가기'}</button>` : ''}
       </div>
