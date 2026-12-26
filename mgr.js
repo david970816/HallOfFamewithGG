@@ -48,8 +48,8 @@ const Mgr = (() => {
   T.setRlHook((lg, box, d, post) => { try { rlAdd(lg, box, post ? lg.G.w.date : L.gdYmd(lg, lg.year, d)); } catch (e) { console.error('최근 경기', e); } });
   function rlOne(lg, box, d, my) {
     const A = lg.cur.rl || (lg.cur.rl = {}), o = box.a === my ? box.h : box.a, r = box.win == null ? 0 : box.win === my ? 1 : -1, d9 = d.slice(5), put = (id, x) => { const Q = A[id] || (A[id] = []); Q.push(x); if (Q.length > RL_N) Q.splice(0, Q.length - RL_N); };
-    for (const b of box.b[my] || []) if (b[2]) put(b[0], [0, d9, o, r, b[3], b[4], b[7], b[11], b[10], b[8], b[9], b[12] || 0]);
-    for (const q of box.p[my] || []) put(q[0], [1, d9, o, r, q[1], q[3], q[10] != null ? q[10] : q[4], q[5], q[6], q[11] || 0, q[8] || '', q[9] ? 1 : 0]);
+    for (const b of box.b[my] || []) if (b[2] && b[0] !== 'ME') put(b[0], [0, d9, o, r, b[3], b[4], b[7], b[11], b[10], b[8], b[9], b[12] || 0]);
+    for (const q of box.p[my] || []) if (q[0] !== 'ME') put(q[0], [1, d9, o, r, q[1], q[3], q[10] != null ? q[10] : q[4], q[5], q[6], q[11] || 0, q[8] || '', q[9] ? 1 : 0]);
   }
   function recent(lg, id, cls) {
     const p = who(lg, id), Q = ((lg.cur || {}).rl || {})[id]; if (!p || !Q || !Q.length) return ''; const pit = isP(p), A = Q.filter(x => !!x[0] === pit), B = (A.length ? A : Q).slice().reverse(), P9 = !!B[0][0], C = B.filter(x => !!x[0] === P9), sm = i => C.reduce((a, x) => a + (+x[i] || 0), 0), WL = r => r > 0 ? '승' : r < 0 ? '패' : '무', ip = o => `${Math.floor(o / 3)}${o % 3 ? ` ${o % 3}/3` : ''}`, day = x => `${+x[1].slice(0, 2)}/${+x[1].slice(3)}`;
@@ -60,11 +60,12 @@ const Mgr = (() => {
   }
   // 이름이 겹치는 선수는 이름 뒤에 a · b · c (2026-12-24 사용자 요청). 한 번 붙은 글자는 그대로 둔다
   const nmB = n => String(n).replace(/([가-힣])[a-z]$/, '$1');
-  function uniq(lg) {
-    const P = lg.players, B = new Map(), seen = new Set(), put = p => { if (!p || !p.name || p.filler || seen.has(p)) return; seen.add(p); const b = nmB(p.name), a = B.get(b); if (a) a.push(p); else B.set(b, [p]); };
+  function uniq(lg, keep) {   // keep: 이름을 그대로 두는 선수 (인생모드의 나 · 아는 선수)
+    const P = lg.players, B = new Map(), seen = new Set(), kp = p => !!(keep && keep.has(p.id)); put = p => { if (!p || !p.name || p.filler || seen.has(p)) return; seen.add(p); const b = nmB(p.name), a = B.get(b); if (a) a.push(p); else B.set(b, [p]); };
     for (const t of lg.teams) for (const id of t.roster.concat(t.fr || [])) put(P[id]); for (const id of lg.own || []) put(P[id]); for (const e of lg.sv || []) put(P[e.id]); for (const id in lg.cards) put(lg.cards[id]); for (const x of (lg.dq && lg.dq.L) || []) if (!x.vc) put(x.p);
-    for (const [b, A] of B) { if (A.length < 2) continue; const on = new Set(), re = []; for (const p of A) { const c = p.name === b ? '' : p.name.slice(-1); if (!c || on.has(c)) re.push(p); else on.add(c); } let k = 0; for (const p of re) { while (k < 26 && on.has(String.fromCharCode(97 + k))) k++; if (k > 25) break; const c = String.fromCharCode(97 + k); on.add(c); p.name = b + c; } }
+    for (const [b, A] of B) { if (A.length < 2) continue; const on = new Set(), re = []; for (const p of A) { const c = p.name === b ? '' : p.name.slice(-1); if (kp(p)) { if (c) on.add(c); continue; } if (!c || on.has(c)) re.push(p); else on.add(c); } let k = 0; for (const p of re) { while (k < 26 && on.has(String.fromCharCode(97 + k))) k++; if (k > 25) break; const c = String.fromCharCode(97 + k); on.add(c); p.name = b + c; } }
   }
+  const lifeUniq = (lg, me, ids) => { if (!lg || !lg.teams) return; const k = new Set(ids); k.add('ME'); const had = lg.players.ME; if (!had) lg.players.ME = { id: 'ME', name: me }; const s = lg.sv; lg.sv = [{ id: 'ME' }].concat(s || []); try { uniq(lg, k); } finally { if (s) lg.sv = s; else delete lg.sv; if (!had) delete lg.players.ME; } };   // 인생모드에서 부른다
   const withLg = (lg, f) => { const w = lg.G.w; w.lg = lg; try { return f(w); } finally { delete w.lg; } };
   const trust = lg => lg.mgr ? lg.mgr.trust : 60;
   function addTrust(lg, n, why) { if (!n) return; if (!lg.mgr) M.mgrGoal(lg); const a = lg.mgr.trust; lg.mgr.trust = clamp(Math.round((a + n) * 10) / 10, 0, 100); if (why) { const T0 = lg.G.tlog || (lg.G.tlog = []); T0.unshift([lg.G.w.date, n, why]); if (T0.length > 15) T0.length = 15; } }
@@ -382,7 +383,7 @@ const Mgr = (() => {
   const cpCard = lg => { const C = lg.G.cp; return !C || C.st !== 'on' ? '' : `<div class="panel small">${CP[C.k].ic} <b>${CP[C.k].n}</b> 진행 중 · ${C.k === 'spring' ? `1군 전원 + 퓨처스 ${cpNum(C)}명` : `${cpNum(C)}명`} · ${L.mdTxt(C.end)}에 결과 보고</div>`; };
   function daily(lg) {
     const G = lg.G, w = G.w, c = lg.cur, md = w.date.slice(5), y = lg.year, my0 = lg.my;
-    holdDaily(lg); uniq(lg); ptDaily(lg, md); flowDaily(lg); week(lg); Mil.daily(lg); Sct.daily(lg); Itl.daily(lg); cpDaily(lg, md); L.mailOld(w); monDaily(lg); asDay(lg); scDaily(lg); fmDaily(lg); toffDaily(lg);
+    L.svDaily(w, lg); holdDaily(lg); uniq(lg); ptDaily(lg, md); flowDaily(lg); week(lg); Mil.daily(lg); Sct.daily(lg); Itl.daily(lg); cpDaily(lg, md); L.mailOld(w); monDaily(lg); asDay(lg); scDaily(lg); fmDaily(lg); toffDaily(lg);
     if (md === '09-17') draft(lg);
     reqDaily(lg); mktMail(lg, md); trDue(lg); xDaily(lg);
     if (c.phase === 'reg' && c.day > 0) L.plgMg(w, lg, s => { const ph = s.phase; s.phase = 'pro'; try { L.foDaily(s, my0); } finally { s.phase = ph; } });
@@ -444,14 +445,15 @@ const Mgr = (() => {
   }
   function vCtr(lg) {
     const m = needs(lg).find(x => x.mk === 'ctr'); if (!m) { V.page = null; return vHome(lg); } if (!lg.G.ctr) lg.G.ctr = { y: lg.year, by: ctrRec(lg, ctrList(lg)) }; const by = lg.G.ctr.by, A = ctrList(lg), n0 = A.filter(([p]) => by[p.id] === 0).length;
-    return `<div class="l-top"><button class="l-back" data-act="m-art" data-v="${m.id}">‹ 메일로</button><b class="l-brand">재계약 정하기</b><span class="spacer"></span><span class="tiny muted">${A.length}명</span></div><div class="panel small">올해로 계약이 끝나는 선수들이다. 이름을 누르면 능력치와 기록을 볼 수 있다. 길게 계약할수록 선수가 좋아한다. 내보내기는 한 해 ${CTR.cut}명까지다 (지금 ${n0}명).<button class="btn small block" data-act="m-ctr" data-k="rec" style="margin-top:8px">운영팀 추천으로 되돌리기</button></div>
-      <div class="panel">${A.map(([p, c]) => { const s = (lg.cur.stats || {})[p.id], b = by[p.id] == null ? 1 : by[p.id]; return `<div class="m-ctr"><div><b class="l-pn" data-act="m-l-pl" data-v="${esc(p.id)}">${esc(p.name)}</b> <span class="tiny muted">${esc(pko(p.pos))} · ${kage(p)}세 · OVR ${ov(p)} · ${M.inFarm(lg, p.id) ? '퓨처스' : '1군'}</span><div class="tiny muted">${esc(c.kind)} · 연봉 ${L.wonTxt(c.aav)}${s && (s.b.PA || s.p.outs) ? ` · ${esc(L.statLine(s))}` : ''}</div></div><div class="seg">${[[1, '1년'], [2, '2년'], [3, '3년'], [0, '방출']].map(([v, t]) => `<button class="${b === v ? 'on' : ''}" data-act="m-ctr" data-k="set" data-v="${esc(p.id)}" data-o="${v}">${t}</button>`).join('')}</div></div>`; }).join('')}</div>
+    return `<div class="l-top"><button class="l-back" data-act="m-art" data-v="${m.id}">‹ 메일로</button><b class="l-brand">재계약 정하기</b><span class="spacer"></span><span class="tiny muted">${A.length}명</span></div><div class="panel small">올해로 계약이 끝나는 선수들이다. 이름을 누르면 능력치와 기록을 볼 수 있다. 길게 계약할수록 선수가 좋아한다. 재계약 기간이 남아도 등록 연수를 채우면 FA로 나갈 수 있다. 내보내기는 한 해 ${CTR.cut}명까지다 (지금 ${n0}명).<button class="btn small block" data-act="m-ctr" data-k="rec" style="margin-top:8px">운영팀 추천으로 되돌리기</button></div>
+      <div class="panel">${A.map(([p, c]) => { const s = (lg.cur.stats || {})[p.id], b = by[p.id] == null ? 1 : by[p.id]; return `<div class="m-ctr"><div><b class="l-pn" data-act="m-l-pl" data-v="${esc(p.id)}">${esc(p.name)}</b> <span class="tiny muted">${esc(pko(p.pos))} · ${kage(p)}세 · OVR ${ov(p)} · ${M.inFarm(lg, p.id) ? '퓨처스' : '1군'}</span><div class="tiny muted">${esc(c.kind)} · 연봉 ${L.wonTxt(c.aav)}${c.fa ? ` · ${esc(c.fa)}` : ''}${s && (s.b.PA || s.p.outs) ? ` · ${esc(L.statLine(s))}` : ''}</div></div><div class="seg">${[[1, '1년'], [2, '2년'], [3, '3년'], [0, '방출']].map(([v, t]) => `<button class="${b === v ? 'on' : ''}" data-act="m-ctr" data-k="set" data-v="${esc(p.id)}" data-o="${v}">${t}</button>`).join('')}</div></div>`; }).join('')}</div>
       <button class="btn go block" data-act="m-ctr" data-k="ok">이대로 확정</button>`;
   }
   // ---------- 이적 일정 소식 (2026-12-23 사용자 요청): 열릴 때 · 마감 일주일 전 · 마감. go = 자동 진행을 멈추고 보여 줄 소식 ----------
   function mktNote(lg, title, body, go) { const m = say(lg, { cat: '구단', from: '운영팀', title, body }); if (!go) return; m.go = 'club'; if (R && R.mode === 'auto' && (lg.G.set.nw || 'all') === 'all') { m.mg1 = 1; halt(); } }
   function mktMail(lg, md) {
     if (lg.cur.phase !== 'reg' || lg.G.out || lg.G.end) return;
+    if (md === '02-05') { const A = faNext(lg)[0]; if (A.length) mktNote(lg, `📅 올겨울 FA가 될 수 있는 우리 선수 ${A.length}명`, `올 시즌 등록 일수를 채우면 FA 자격을 얻습니다.\n\n${A.map(p => `${nm(p)} · ${L.kAge(p.age)}세`).join('\n')}\n\n꼭 잡고 싶은 선수가 있으면 시즌이 끝나기 전에 선수 창에서 다년계약을 건의해 주세요.`); }
     if (md === '01-06') mktNote(lg, '🔔 외국인 선수 교체가 시작됐습니다', '오늘부터 8월 15일까지 외국인 · 아시아쿼터 선수를 바꿀 수 있습니다. 트레이드도 7월 31일까지 계속됩니다.\n\n바꾸고 싶은 선수가 있으면 [구단]에서 요청해 주세요.', 1);
     else if (md === '07-24') mktNote(lg, '🔔 트레이드 마감이 일주일 남았습니다', '7월 31일이 지나면 포스트시즌이 끝날 때까지 트레이드를 할 수 없습니다.\n\n구단이 후보를 찾는 데 며칠 걸리니, 보강할 자리가 있으면 지금 [구단]에서 요청해 주세요.', 1);
     else if (md === '08-01') mktNote(lg, '🔒 트레이드 시장이 닫혔습니다', '올해 트레이드는 끝났습니다. 포스트시즌이 끝난 다음 날 다시 열립니다.\n\n외국인 · 아시아쿼터 선수 교체는 8월 15일까지 할 수 있습니다.');
@@ -1666,6 +1668,7 @@ const Mgr = (() => {
       ${box('trade', '🔁 트레이드로 보강', '필요한 자리와 내보낼 선수를 말하면 구단이 조건이 맞는 후보를 찾아 온다. 둘 다 골라도 되고 하나만 골라도 된다. 좋은 선수를 받으려면 비슷한 급의 선수를 보내야 하고, 받아들일지는 상대 구단이 순위와 사정을 보고 정한다. 기간은 포스트시즌이 끝난 다음 날부터 이듬해 7월 31일까지다. 보관함 선수는 트레이드 대상이 아니다.', `<div class="row" style="gap:6px">${op(PLIST.map(k => [k, pko(k)]), 'm-pos', '필요한 자리')}</div><div class="row" style="gap:6px;margin-top:6px">${op(own.filter(p => !p.foreign && p.tdY !== lg.year && !fOpen.has(p.id)).sort(by).map(p => [p.id, `${p.name} (${pko(p.pos)}, OVR ${ov(p)})`]), 'm-sell', '내보낼 선수')}${op(own.filter(p => !p.foreign && p.tdY !== lg.year && !fOpen.has(p.id)).sort(by).map(p => [p.id, `${p.name} (${pko(p.pos)}, OVR ${ov(p)})`]), 'm-sell2', '한 명 더 (선택)')}</div><button class="btn go block" data-act="m-req" data-v="tr" style="margin-top:8px">🔎 후보 찾아 달라고 요청</button><div class="tiny muted" style="margin-top:6px">두 명을 내보내면 2대1이나 2대2 후보를 찾는다. 한 명으로 값이 모자라면 구단이 다른 선수를 얹은 후보도 가져온다.</div>`)}
       <button class="btn block" data-act="m-tab" data-v="scout" style="margin-bottom:12px">🔎 스카우트 — 고교 · 대학 · 독립리그 · 외국인 시장 보기 ›</button>
       ${box('fo', '🌏 외국인 · 아시아쿼터 선수 교체', '바꾸고 싶은 선수를 말하면 구단이 후보를 찾아 온다. 외국인은 3명, 아시아쿼터는 1명까지다. 외국인은 투수와 타자를 마음대로 섞을 수 있어서, 원하는 자리를 고르면 투수를 타자로도 바꿀 수 있다. 자리를 안 고르면 같은 투수나 타자로 찾는다. 기간은 1월부터 8월 15일까지다.', `<div class="row" style="gap:6px">${op(own.filter(p => p.foreign).sort(by).map(p => [p.id, `${p.name} (${p.aq ? '아시아쿼터 ' : ''}${pko(p.pos)}, OVR ${ov(p)})`]), 'm-fo', '바꿀 선수')}${op(PLIST.map(k => [k, pko(k)]), 'm-fop', '원하는 자리 (선택)')}<button class="btn" data-act="m-req" data-v="fo">요청</button></div>${L.foRtTxt(lg.G.w, lg.my) ? `<div class="tiny" style="margin-top:6px"><b>우리 구단이 보류권을 가진 선수</b> ${esc(L.foRtTxt(lg.G.w, lg.my))}</div>` : ''}<div class="tiny muted" style="margin-top:4px">시즌이 끝나면 재계약과 보류권을 정한다. 보류권이 있으면 2년 동안 우리만 다시 데려올 수 있다.</div>`)}
+      ${lg.G.out ? '' : faNextBox(lg)}
       <div class="panel"><h3>📣 신인 드래프트</h3><div class="tiny muted" style="margin-bottom:8px">9월 17일. 1라운드에서 뽑아 줬으면 하는 자리를 미리 말해 둔다.</div>${lg.dq && lg.dq.y === lg.year ? `<div class="small muted">올해 드래프트는 끝났다. 1월에 합류한다.</div>` : `<div class="row" style="gap:6px">${op(PLIST.filter(k => k !== 'DH').map(k => [k, pko(k)]), 'm-dr', G.drPos ? `지금 요청: ${pko(G.drPos)}` : '원하는 자리')}<button class="btn" data-act="m-req" data-v="dr">요청</button></div>`}${lg.dq && lg.dq.L ? `<h4 style="margin:12px 0 4px">${lg.dq.y} 우리 지명 선수</h4>${lg.dq.L.map((x, i) => [x, i]).filter(([x]) => x.t === lg.my).map(([x, i]) => `<div class="m-scr"><div><b class="l-pn" data-act="m-l-pl" data-v="${esc(x.p.id)}">${esc(x.p.name)}</b> <span class="tiny muted">${Math.floor(i / lg.teams.length) + 1}라운드 · ${esc(pko(x.p.pos))} · OVR ${ov(x.p)}</span></div><span>${L.starH(L.starN(potOf(x.p)))}</span></div>`).join('')}` : ''}</div>`;
   }
   function vRec(lg) {
@@ -1744,10 +1747,16 @@ const Mgr = (() => {
   }
   // 거절 (2026-12-23 사용자 요청): 값이 마음에 안 들면 원하는 금액을 부르고, FA에서 평가받고 싶으면 그렇게 말한다. 제시했던 조건은 적어 뒀다가 나중에 FA 계약과 견준다
   //   G.xr = { id: { y, yrs, total, aav } } · lg.faGo = { id: 1 } FA 자격이 되는 겨울에 꼭 시장에 나온다 (Life faAi가 읽는다)
-  const faSoon = p => (p.age || 27) >= 29;
+  const faSoon = (lg, p) => L.svWhen(lg.G.w, lg, p) <= lg.year;
+  // 올겨울 · 내년 겨울에 FA가 되는 우리 선수
+  function faNext(lg) { const w = lg.G.w, y = lg.year + (lg.cur.faTold ? 1 : 0), A = lg.own.map(id => lg.players[id]).filter(p => p && !p.foreign && !p.filler && ov(p) >= 65).sort((a, b) => ov(b) - ov(a)), f = p => Math.max(y, L.svWhen(w, lg, p)); return [A.filter(p => f(p) === y), A.filter(p => f(p) === y + 1), y]; }
+  function faNextBox(lg) {
+    const [A, B, y] = faNext(lg), row = p => `<div class="row l-hrow" style="gap:8px;align-items:center"><span style="flex:1"><b class="l-pn" data-act="m-l-pl" data-v="${esc(p.id)}">${esc(p.name)}</b> <span class="tiny muted">${esc(pko(p.pos))} · ${kage(p)}세 · OVR ${ov(p)}${M.inFarm(lg, p.id) ? ' · 퓨처스' : ''}</span></span></div>`, g = (t, Z) => `<h4 style="margin:10px 0 4px">${t} <span class="tiny muted">${Z.length}명</span></h4>${Z.map(row).join('') || '<div class="small muted">없다.</div>'}`;
+    return `<div class="panel"><h3>📅 FA가 다가오는 선수</h3><div class="tiny muted">1군에 등록된 시즌이 처음에는 8시즌, 그다음부터는 4시즌이 차면 FA가 된다. 퓨처스에 있는 동안은 세지 않는다. 이름을 눌러 다년계약을 건의하면 미리 잡아 둘 수 있다.</div>${g(`${y}년 겨울`, A)}${g(`${y + 1}년 겨울`, B)}</div>`;
+  }
   function xKeep(lg, p, i, go, f) { const d = L.extDeal(lg.G.w, lg, p.id, f || XPU[i][1]); (lg.G.xr || (lg.G.xr = {}))[p.id] = { y: lg.year, yrs: d.yrs, total: d.total, aav: d.aav }; if (go) (lg.faGo || (lg.faGo = {}))[p.id] = 1; return d; }
   function xClear(lg, id) { if (lg.G.xr) delete lg.G.xr[id]; if (lg.faGo) delete lg.faGo[id]; }
-  const xGoTxt = p => faSoon(p) ? '이번 시즌이 끝나면 FA 시장에 나갈 것 같습니다. 그때 다시 협상할 수 있습니다.' : 'FA 자격을 얻으면 시장에 나갈 것 같습니다. 내년에 다시 이야기해 볼 수는 있습니다.';
+  const xGoTxt = (lg, p) => faSoon(lg, p) ? '이번 시즌이 끝나면 FA 시장에 나갈 것 같습니다. 그때 다시 협상할 수 있습니다.' : 'FA 자격을 얻으면 시장에 나갈 것 같습니다. 내년에 다시 이야기해 볼 수는 있습니다.';
   function xNo(lg, p, z) {
     const w = lg.G.w, R9 = rng(lg, `xn|${p.id}|${lg.year}`), u = R9(), ty = xType(lg, p), cash = ty === 'cash', d = L.extDeal(w, lg, p.id, XPU[z.i][1]);
     if (u < (cash ? 0.5 : 0.35)) {
@@ -1756,12 +1765,12 @@ const Mgr = (() => {
     }
     if (u < (cash ? 0.95 : 0.6)) {
       xKeep(lg, p, z.i, 1); const c = { cash: '시장에서 제 가치를 확인하고 싶습니다. 다른 구단의 이야기도 들어 보겠습니다.', win: '여러 팀의 이야기를 들어 보고, 우승에 가까운 팀을 고르고 싶습니다.', play: 'FA로 나가서 저를 꼭 필요로 하는 팀을 찾아보고 싶습니다.', home: '이 팀이 좋습니다. 그래도 FA는 한 번쯤 꼭 경험해 보고 싶습니다.' }[ty];
-      say(lg, { cat: '구단', from: `${lg.club.name} 단장`, title: `🚪 ${p.name} 선수가 FA 시장의 평가를 받아 보겠다고 합니다`, body: `우리 제시액: ${d.yrs}년 ${wonE(d.total)}\n\n"${c}"\n\n${xGoTxt(p)} 인기가 많으면 지금보다 비싸지고, 찾는 팀이 없으면 오히려 싸질 수도 있습니다.` }); return true;
+      say(lg, { cat: '구단', from: `${lg.club.name} 단장`, title: `🚪 ${p.name} 선수가 FA 시장의 평가를 받아 보겠다고 합니다`, body: `우리 제시액: ${d.yrs}년 ${wonE(d.total)}\n\n"${c}"\n\n${xGoTxt(lg, p)} 인기가 많으면 지금보다 비싸지고, 찾는 팀이 없으면 오히려 싸질 수도 있습니다.` }); return true;
     }
     return false;
   }
   function xAns(lg, D, v, add) {
-    const p = lg.players[D.id], w = lg.G.w; if (!p || lg.own.indexOf(D.id) < 0) { add('선수가 이미 팀을 떠났다.'); return; } const R9 = rng(lg, `xa|${D.id}|${lg.year}`), go = R9() < 0.65, end = t => { if (go) (lg.faGo || (lg.faGo = {}))[D.id] = 1; add(`${t}${go ? ` "그럼 FA로 나가 보겠습니다." ${xGoTxt(p)}` : ' 올해는 더 이야기하지 않기로 했다.'}`); };
+    const p = lg.players[D.id], w = lg.G.w; if (!p || lg.own.indexOf(D.id) < 0) { add('선수가 이미 팀을 떠났다.'); return; } const R9 = rng(lg, `xa|${D.id}|${lg.year}`), go = R9() < 0.65, end = t => { if (go) (lg.faGo || (lg.faGo = {}))[D.id] = 1; add(`${t}${go ? ` "그럼 FA로 나가 보겠습니다." ${xGoTxt(lg, p)}` : ' 올해는 더 이야기하지 않기로 했다.'}`); };
     if (v === 'stop') { setMood(lg, D.id, -4); end('협상을 멈췄다.'); return; }
     if (R9() < clamp(0.2 + trust(lg) * 0.008 - (D.f - 1) * 0.6, 0.1, 0.85)) {
       const d = L.extDeal(w, lg, D.id, D.f, true); xClear(lg, D.id); setMood(lg, D.id, 15); addTrust(lg, -2, '다년계약 금액을 올려 달라고 요청'); add(`구단이 받아들여 ${d.yrs}년 ${wonE(d.total)}에 계약했다. ${d.y0}시즌부터 ${d.y1}시즌까지다. (신뢰도 −2)`); L.plgMg(w, lg, s => L.extNews(s, lg, lg.my, D.id, d));
@@ -1771,7 +1780,7 @@ const Mgr = (() => {
   function xPop(lg, id) {
     const p = lg.players[id], w = lg.G.w, no = xWhy(lg, id); if (no) return; const D = i => L.extDeal(w, lg, id, XPU[i][1]);
     GG().$modal.innerHTML = fixTxt(`<div class="overlay" data-act="m-close"><div class="sheet l-sheet"><h3>✍️ ${esc(p.name)} 다년계약 건의</h3><div class="small muted">${esc(pko(p.pos))} · OVR ${ov(p)} · ${L.kAge(p.age)}세</div>
-      <h4>선수 상황</h4><div class="small">${FTY[xType(lg, p)][0]} ${FTY[xType(lg, p)][1]}</div><div class="tiny muted" style="margin-top:4px">맺으면 그 기간에는 FA 시장에 나가지 않는다. 금액은 구단이 정하고 받아들일지는 선수가 정한다. 금액이 마음에 안 들면 더 부르거나, 거절하고 FA 시장에 나갈 수도 있다. FA에서는 인기에 따라 몸값이 오르기도 내리기도 한다.${xrTxt(lg, id) ? `<br>${esc(xrTxt(lg, id))}` : ''}</div>
+      <h4>선수 상황</h4><div class="small">${FTY[xType(lg, p)][0]} ${FTY[xType(lg, p)][1]}<br>${esc(L.svTxt(w, lg, p))}</div><div class="tiny muted" style="margin-top:4px">맺으면 그 기간에는 FA 시장에 나가지 않는다. 금액은 구단이 정하고 받아들일지는 선수가 정한다. 금액이 마음에 안 들면 더 부르거나, 거절하고 FA 시장에 나갈 수도 있다. FA에서는 인기에 따라 몸값이 오르기도 내리기도 한다.${xrTxt(lg, id) ? `<br>${esc(xrTxt(lg, id))}` : ''}</div>
       <h4>구단에 건의하기</h4><div class="tiny muted">올해 남은 건의 ${XN - xOf(lg).n}번</div>${XPU.map(([t, , tr], i) => { const d = D(i), z = trust(lg) < tr ? `신뢰도 ${tr} 이상일 때` : ''; return `<button class="btn block" data-act="m-xgo" data-v="${esc(id)}" data-k="${i}" ${z ? 'disabled' : ''} style="margin-top:6px">${t}<br><span class="tiny">${z || `${d.yrs}년 ${wonE(d.total)} · 가능성이 ${odTxt(xOdds(lg, id, i))}${i === 2 ? ' · 신뢰도 -2' : ''}`}</span></button>`; }).join('')}
       <button class="btn block" data-act="m-close" style="margin-top:12px">닫기</button></div></div>`);
   }
@@ -1918,6 +1927,6 @@ const Mgr = (() => {
   window.addEventListener('pagehide', () => { if (R) save(true); });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && R && R.g) save(true); });
   setTimeout(() => { try { dropOld(); } catch (e) { console.error(e); } }, 0);
-  return { fromCard, _ac: { ACH, acStat, acCheck, mgRecord, finish, acAll, acDone, hofC }, _iv: { vowGame, vowSeason, fire, IVQ, ivAsk, ivOf, vowTxt, plList, plStart, plOf }, recent, starRow, view, save, sheet, after, link, eng: { cardOf, decide, half, jWrap, jBack, scoreBox, HL: Object.fromEntries(Object.entries(HL).filter(([k]) => k !== 'every')), SPD }, _t: { srAsk, mig126, foOut, recent, ptSet, ptRec, indTxt, indSet, scSend, scOf, potOf, asPool, toffDaily, monthEnd, injMail, dqP, cpAsk, cpEnd, cpGo, cpAuto, load, create, start, advance, tick, answer, needs, move, fire, roll, draft, request, tradeFind, tradeDo, foFind, foDo, retAsk, honor, legacy, openFa, faAsk, faInfo, faOdds, faPop, faBud, trOdds, trGo, trTalk, reqDaily, foPv: (...a) => L.foPv(...a), take, toWorld, fromWorld, weekly, moods, powRank, setGoal, beginGame, half, endGame, decide, story, dropOld, finish, V, CFG, R: () => R, setR: r => { R = r; } } };
+  return { lifeUniq, rlAdd, fromCard, _ac: { ACH, acStat, acCheck, mgRecord, finish, acAll, acDone, hofC }, _iv: { vowGame, vowSeason, fire, IVQ, ivAsk, ivOf, vowTxt, plList, plStart, plOf }, recent, starRow, view, save, sheet, after, link, eng: { cardOf, decide, half, jWrap, jBack, scoreBox, HL: Object.fromEntries(Object.entries(HL).filter(([k]) => k !== 'every')), SPD }, _t: { srAsk, mig126, foOut, recent, ptSet, ptRec, indTxt, indSet, scSend, scOf, potOf, asPool, toffDaily, monthEnd, injMail, dqP, cpAsk, cpEnd, cpGo, cpAuto, load, create, start, advance, tick, answer, needs, move, fire, roll, draft, request, tradeFind, tradeDo, foFind, foDo, retAsk, honor, legacy, openFa, faAsk, faInfo, faOdds, faPop, faBud, trOdds, trGo, trTalk, reqDaily, foPv: (...a) => L.foPv(...a), take, toWorld, fromWorld, weekly, moods, powRank, setGoal, beginGame, half, endGame, decide, story, dropOld, finish, V, CFG, R: () => R, setR: r => { R = r; } } };
 })();
 window.Mgr = Mgr;

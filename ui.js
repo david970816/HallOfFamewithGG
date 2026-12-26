@@ -1428,9 +1428,10 @@
       : me.svc >= A.faSvc ? '포스팅 신청 가능 · 해외 FA 자격 있음'
       : me.svc >= A.svc ? `포스팅 신청 가능 · 해외 FA까지 1군 ${A.faSvc - me.svc}시즌`
       : `포스팅까지 1군 ${A.svc - me.svc}시즌 · 해외 FA까지 ${A.faSvc - me.svc}시즌`;
-    const rows = [['계약', kind], ['연봉', Sim.man(me.salary)], ['기간', c ? `${c.until}년까지 · ${left > 0 ? `남은 ${left}년` : '올해로 만료'}` : '-'], ['FA', fa], ['해외', ab], ['병역', mil]];
+    const more = !c ? [] : [c.bon != null ? ['계약금', c.bon ? Sim.man(c.bon) : '없음'] : null, c.total ? ['총액', `${c.yrs}년 ${Sim.man(c.total)}`] : null, c.total ? ['옵션', c.opts && c.opts.length ? `${c.opts.map(Sim.optTxt).join(' · ')}${c.optGot ? ` · 지금까지 ${Sim.man(c.optGot)} 받음` : ''}` : '없음'] : null, c.total ? ['주전', c.role ? '주전 보장 있음 (계약이 끝날 때까지)' : '보장 없음 (경쟁)'] : null].filter(Boolean);
+    const rows = [['계약', kind], ['연봉', Sim.man(me.salary)], ...more, ['기간', c ? `${c.until}년까지 · ${left > 0 ? `남은 ${left}년` : '올해로 만료'}` : '-'], ['FA', fa], ['해외', ab], ['병역', mil]];
     // 62차: 에이전시 (협상력이 높을수록 연봉 협상·FA 몸값에 유리, 수수료는 연봉에서 뗀다)
-    { const ag = me.agency || { tier: me.flags && me.flags.bigAgent ? 'big' : 'small', skill: me.flags && me.flags.bigAgent ? 80 : 40 }, A = Sim.AGENCY[ag.tier]; const g = ag.skill >= 82 ? 'S' : ag.skill >= 66 ? 'A' : ag.skill >= 50 ? 'B' : 'C'; rows.splice(2, 0, ['에이전시', `${A.name} · 협상력 ${g}급 · 수수료 ${Math.round(A.fee * 100)}%`]); }
+    { const ag = me.agency || { tier: me.flags && me.flags.bigAgent ? 'big' : 'small', skill: me.flags && me.flags.bigAgent ? 80 : 40 }, A = Sim.AGENCY[ag.tier]; const g = ag.skill >= 82 ? 'S' : ag.skill >= 66 ? 'A' : ag.skill >= 50 ? 'B' : 'C'; rows.splice(2 + more.length, 0, ['에이전시', `${A.name} · 협상력 ${g}급 · 수수료 ${Math.round(A.fee * 100)}%`]); }
     if (me.draft) rows.push(['입단', me.draft.round === '육성' ? `${me.draft.year} 육성선수 (${Sim.teamName(st, me.draft.team)})` : `${me.draft.year} 드래프트 ${me.draft.round}라운드 (${Sim.teamName(st, me.draft.team)})`]);
     return `<div class="panel"><h3>계약 상황</h3><div class="kv-list">${rows.map(([k, v]) => `<div><span>${k}</span><b>${esc(v)}</b></div>`).join('')}</div></div>`;
   }
@@ -1737,6 +1738,7 @@
       <div class="panel reveal"><h3>능력치 변화</h3>${ch.length ? `<div class="changes">${ch.map(([k, d]) => `<span class="chg ${d > 0 ? 'up' : 'down'}">${Sim.LABEL[k]} ${d > 0 ? '+' : ''}${d}</span>`).join('')}</div>` : '<div class="muted small">변화 없음</div>'}
         <div class="small muted" style="margin-top:8px">오버롤 ${Sim.disp(res.ovr)}${ovrD ? ` <i class="dv ${ovrD > 0 ? 'up' : 'down'}">${ovrD > 0 ? '▲' : '▼'}${Math.abs(ovrD)}</i>` : ''}${res.scout ? ` · 스카우트 관심도: <b style="color:var(--ink)">${esc(res.scout)}</b>` : ''}${res.salary ? ` · 내년 연봉 ${Sim.man(res.salary)}` : ''}</div></div>
       ${res.intl && res.intl.length ? `<div class="panel reveal"><h3>국제대회</h3>${res.intl.map(t => `<div class="small" style="margin-top:4px"><b>${esc(t.name)}</b>${t.exempt ? ' <span class="tiny muted">(병역 혜택 대회)</span>' : ''} — ${t.selected ? (t.outcome ? (t.outcome === '소집 고사' ? '국가대표에 뽑혔지만 소집을 고사했다.' : `<b style="color:var(--gold)">국가대표 출전 · ${esc(t.outcome)}</b>`) : '<b style="color:var(--gold)">국가대표 발탁</b>') : `<span class="muted">선발 실패 · ${esc(t.why || '')}</span>`}</div>`).join('')}</div>` : ''}
+      ${res.optPay && res.optPay.length ? `<div class="panel reveal"><h3>계약 옵션</h3>${res.optPay.map(o => `<div class="small" style="margin-top:4px">${o.ok ? '✅' : '❌'} ${esc(o.t)} — ${o.ok ? `<b>${Sim.man(o.amt)}</b> 받음` : '채우지 못했다'}</div>`).join('')}</div>` : ''}
       ${res.invest && res.invest.length ? `<div class="panel reveal"><h3>투자 결과</h3>${res.invest.map(t => `<div class="small" style="margin-top:4px">${esc(t)}</div>`).join('')}</div>` : ''}
       ${reactPanel(res)}
       ${App.dev ? `<div class="dev">계산 ${res.ms_time}ms · playCoef ${f2(res.playCoef || 0)} · 구간 ${(res.segs || []).join(',')}</div>` : ''}

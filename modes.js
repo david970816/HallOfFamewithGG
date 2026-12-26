@@ -2230,7 +2230,7 @@ const Modes = (function () {
     for (const slot of BAT_POS) { const c = mb.find(p => !used.has(p.id) && p.pos === slot); if (c) { field[slot] = c; used.add(c.id); } }
     for (const p of mb) if (!used.has(p.id)) { const slot = ['DH'].concat(BAT_POS).find(s => !field[s]); if (slot) { field[slot] = p; used.add(p.id); } }   // 같은 포지션이 둘이면 지명타자 → 빈 수비 자리
     const gb = gen.filter(isBatter);
-    for (const slot of BAT_POS) if (!field[slot]) { const c = gb.find(p => !used.has(p.id) && (p.pos === slot || slot === 'DH')) || gb.find(p => !used.has(p.id)); field[slot] = c; used.add(c.id); }
+    for (const slot of BAT_POS) if (!field[slot]) { const c = gb.find(p => !used.has(p.id) && (p.pos === slot || slot === 'DH')) || gb.find(p => !used.has(p.id)) || gb[0] || mb[0]; field[slot] = c; used.add(c.id); }   // 남는 타자가 없으면 한 명이 두 자리를 맡는다 (멈춤 방지)
     const off = p => { const b = bRates(p); return b.bb * 1.4 + (1 - b.k) * b.babip * 1.1 + b.hr * 2.5; };
     const ranked = BAT_POS.map(s => ({ p: field[s], slot: s })).sort((a, b) => off(b.p) - off(a.p));
     const order = [1, 3, 0, 2, 4, 5, 6, 7, 8].map(i => ({ p: slotPlayer(ranked[i].p, ranked[i].slot), slot: ranked[i].slot }));
