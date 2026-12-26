@@ -7,11 +7,79 @@
   const KEY_SAVE = 'dugout_save_' + VER, KEY_REC = 'dugout_records', KEY_DEV = 'dugout_dev', KEY_BENCH = 'dugout_bench2_' + VER;   // 2026-12-22: 시작 능력치·성장 공식이 바뀌어 비교 분포를 새로 만든다
   // 39차: 역대 최고점수 TOP 50 → 52차: 역대 TOP 20 + 시즌 TOP 50 (ALL_MAX·SEASON_MAX)
 
+  // ---------- 저장 압축 (빌드 128 사용자 요청) ----------
+  //   LZ77 + 허프만. 저장은 한 글자에 15비트씩 담는다 (아이폰은 글자마다 2바이트로 센다). 풀어서 원본과 똑같을 때만 바꿔 쓴다
+  const Pk = (() => {
+    const TAG = '\u0001GZ1', NL = 256 + 26, ND = 44, BLK = 32768, HB = 16;
+    const sym = v => { if (v < 4) return v; const k = 31 - Math.clz32(v); return 2 * k + ((v >> (k - 1)) & 1); };   // 큰 수는 자리수 + 나머지 비트
+    const xb = s => s < 4 ? 0 : (s >> 1) - 1, base = s => s < 4 ? s : (2 + (s & 1)) << ((s >> 1) - 1);
+    function lens(F) {   // 허프만 부호 길이 (15비트까지)
+      const n = F.length, L = new Uint8Array(n); let f = F;
+      for (; ;) {
+        const A = []; for (let i = 0; i < n; i++) if (f[i]) A.push([f[i], i]); if (!A.length) return L; if (A.length === 1) { L[A[0][1]] = 1; return L; } A.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+        const m = A.length, W = A.map(a => a[0]), P = new Int32Array(2 * m - 1); let i = 0, j = m; const take = () => i < m && (j >= W.length || W[i] <= W[j]) ? i++ : j++;
+        for (let q = m; q < 2 * m - 1; q++) { const a = take(), b = take(); P[a] = q; P[b] = q; W.push(W[a] + W[b]); }
+        const D = new Uint8Array(2 * m - 1); let mx = 0; for (let q = 2 * m - 3; q >= 0; q--) { D[q] = D[P[q]] + 1; if (q < m && D[q] > mx) mx = D[q]; }
+        if (mx <= 15) { for (let q = 0; q < m; q++) L[A[q][1]] = D[q]; return L; } f = Array.from(f, x => x ? (x >> 2) + 1 : 0);
+      }
+    }
+    function codes(L) { const N = new Uint16Array(17), C = new Uint16Array(L.length); for (const l of L) if (l) N[l + 1]++; for (let i = 1; i < 17; i++) N[i] = (N[i] + N[i - 1]) << (i > 1 ? 1 : 0); let c = 0; const K = new Uint16Array(16), cnt = new Uint16Array(16); for (const l of L) if (l) cnt[l]++; for (let i = 1; i < 16; i++) { c = (c + cnt[i - 1]) << 1; K[i] = c; } for (let i = 0; i < L.length; i++) if (L[i]) C[i] = K[L[i]]++; return C; }
+    const sum = B => { let a = 1, b = 0; for (let i = 0; i < B.length;) { const e = Math.min(B.length, i + 3800); for (; i < e; i++) { a += B[i]; b += a; } a %= 32749; b %= 32749; } return [a, b]; };
+    function enc(s) {
+      const B = new TextEncoder().encode(s), n = B.length, H = new Int32Array(1 << HB).fill(-1), Pv = new Int32Array(n), O = new Uint16Array(n + 4096); let on = 0, acc = 0, nb = 0;
+      const w = (v, c) => { if (c > 15) { w(v >>> 15, c - 15); v &= 32767; c = 15; } acc = (acc << c) | v; nb += c; if (nb >= 15) { nb -= 15; O[on++] = (acc >>> nb) + 32; acc &= (1 << nb) - 1; } };
+      const h = i => (Math.imul(B[i] | B[i + 1] << 8 | B[i + 2] << 16 | B[i + 3] << 24, 0x9E3779B1) >>> (32 - HB));
+      const [c1, c2] = sum(B); w(n >>> 15, 15); w(n & 32767, 15); w(c1, 15); w(c2, 15);
+      const TL = new Uint16Array(BLK), TD = new Int32Array(BLK); let tn = 0; let bl = 0;
+      const find = i => { bl = 0; let bd = 0, q = H[h(i)], k = 12; const mx = Math.min(n - i, 8000); while (q >= 0 && k-- > 0) { if (!bl || B[q + bl] === B[i + bl]) { let l = 0; while (l < mx && B[q + l] === B[i + l]) l++; if (l > bl) { bl = l; bd = i - q; if (l >= 128 || l === mx) break; } } q = Pv[q]; } if (bl < 4 || (bl === 4 && bd > 65536)) bl = 0; return bd; };
+      const ins = i => { const x = h(i); Pv[i] = H[x]; H[x] = i; };
+      const flush = () => {
+        const FL = new Uint32Array(NL), FD = new Uint32Array(ND); for (let i = 0; i < tn; i++) if (TD[i]) { FL[256 + sym(TL[i])]++; FD[sym(TD[i] - 1)]++; } else FL[TL[i]]++;
+        const LL = lens(FL), LD = lens(FD), CL = codes(LL), CD = codes(LD); w(tn, 16); for (const l of LL) w(l, 4); for (const l of LD) w(l, 4);
+        for (let i = 0; i < tn; i++) if (TD[i]) { let v = TL[i], x = sym(v); w(CL[256 + x], LL[256 + x]); if (xb(x)) w(v - base(x), xb(x)); v = TD[i] - 1; x = sym(v); w(CD[x], LD[x]); if (xb(x)) w(v - base(x), xb(x)); } else w(CL[TL[i]], LL[TL[i]]); tn = 0;
+      };
+      let i = 0; while (i < n) {
+        if (on > O.length - 70000 && on + 70000 > n) return null;   // 줄지 않는 글
+        if (i + 4 > n) { TL[tn] = B[i++]; TD[tn++] = 0; } else {
+          let d = find(i), l = bl; ins(i); if (l && l < 32 && i + 5 <= n) { const d2 = find(i + 1); if (bl > l + 1) { TL[tn] = B[i++]; TD[tn++] = 0; if (tn === BLK) flush(); d = d2; l = bl; ins(i); } }
+          if (l) { TL[tn] = l - 4; TD[tn++] = d; const e = Math.min(i + l, n - 3); for (let q = i + 1; q < e; q++) ins(q); i += l; } else { TL[tn] = B[i++]; TD[tn++] = 0; }
+        }
+        if (tn === BLK) flush();
+      }
+      if (tn) flush(); if (nb) O[on++] = ((acc << (15 - nb)) & 32767) + 32;
+      const R = [TAG]; for (let q = 0; q < on; q += 8192) R.push(String.fromCharCode.apply(null, O.subarray(q, Math.min(on, q + 8192)))); return R.join('');
+    }
+    function dec(s) {
+      let p = TAG.length, acc = 0, nb = 0; const r = c => { if (c > 15) { const a = r(c - 15); return a * 32768 + r(15); } while (nb < c) { acc = ((acc & ((1 << nb) - 1)) << 15) | (p < s.length ? s.charCodeAt(p) - 32 : 0); p++; nb += 15; } nb -= c; return (acc >>> nb) & ((1 << c) - 1); };
+      const tab = L => { const T = new Uint16Array(32768), C = codes(L); for (let i = 0; i < L.length; i++) if (L[i]) { const a = C[i] << (15 - L[i]); T.fill(i, a, a + (1 << (15 - L[i]))); } return T; };
+      const n = r(15) * 32768 + r(15), c1 = r(15), c2 = r(15), B = new Uint8Array(n); let o = 0;
+      while (o < n) {
+        if (p > s.length + 2) throw new Error('저장이 잘렸다'); const t = r(16), LL = new Uint8Array(NL), LD = new Uint8Array(ND); for (let i = 0; i < NL; i++) LL[i] = r(4); for (let i = 0; i < ND; i++) LD[i] = r(4); const A = tab(LL), D = tab(LD), g = (T, L) => { const x = T[r(15)]; nb += 15 - L[x]; return x; };
+        if (!t) throw new Error('저장이 깨졌다');
+        for (let i = 0; i < t; i++) { let x = g(A, LL); if (x < 256) { B[o++] = x; continue; } x -= 256; const l = base(x) + r(xb(x)) + 4; x = g(D, LD); const d = base(x) + r(xb(x)) + 1; if (d > o || o + l > n) throw new Error('저장이 깨졌다'); for (let q = 0; q < l; q++, o++) B[o] = B[o - d]; }
+      }
+      const c = sum(B); if (c[0] !== c1 || c[1] !== c2) throw new Error('저장이 깨졌다'); return new TextDecoder('utf-8', { ignoreBOM: true }).decode(B);
+    }
+    const is = s => typeof s === 'string' && s.startsWith(TAG); return { enc, dec, is };
+  })();
+  // 진행 저장만 압축한다. 저장할 때는 그대로 쓰고(빠르다), 잠시 손을 멈추면 압축본으로 바꾼다. 자리가 없으면 바로 압축한다
+  const PK = { re: /^(dugout_save_|gg_life$|gg_life_v|gg_mgr$|gg_on|gg_ol)/, min: 20000, wait: 1500, t: null, q: new Set(), c: {} };
+  function packStr(s) { try { const z = Pk.enc(s); return z && z.length < s.length * 0.8 && Pk.dec(z) === s ? z : null; } catch (e) { console.warn('저장 압축', e); return null; } }
+  function packKey(k) { try { const s = localStorage.getItem(k); if (!s || s.length < PK.min || Pk.is(s)) return; const z = packStr(s); if (z) localStorage.setItem(k, z); } catch (e) { /* 그대로 둔다 */ } }
+  function packNow(all) { clearTimeout(PK.t); PK.t = null; const Q = new Set(PK.q); PK.q.clear(); if (all) try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (PK.re.test(k)) Q.add(k); } } catch (e) { } Q.forEach(packKey); }
+  function packLater(k) { PK.q.add(k); clearTimeout(PK.t); PK.t = setTimeout(() => packNow(), PK.wait); }
+  setTimeout(() => packNow(true), 4000);   // 압축하기 전에 만든 저장도 한 번 줄여 둔다
   const store = {
-    get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+    get(k, d) {
+      try {
+        const v = localStorage.getItem(k); if (v == null) return d; if (!Pk.is(v)) return JSON.parse(v);
+        const c = PK.c[k]; if (c && c[0] === v) return JSON.parse(c[1]); const s = Pk.dec(v); PK.c = { [k]: [v, s] }; return JSON.parse(s);
+      } catch (e) { return d; }
+    },
     set(k, v) {
-      const s = JSON.stringify(v), put = () => { try { localStorage.setItem(k, s); return true; } catch (e) { return false; } };
-      if (put()) return true;
+      const s = JSON.stringify(v), big = s && s.length >= PK.min && PK.re.test(k); let z = null; const put = () => { try { localStorage.setItem(k, z || s); return true; } catch (e) { return false; } };
+      if (put()) { if (big) packLater(k); return true; }
+      PK.q.delete(k); packNow(true); if (big) z = packStr(s); if (put()) return true;
       // 저장 공간이 꽉 찼을 때: 인생모드 백업본(진행 저장은 그대로)을 지우고 다시 저장한다. 인생모드 자기 저장은 life.js가 따로 처리한다
       try { if (/^gg_life/.test(k) || localStorage.getItem('gg_life_auto') == null) return false; localStorage.removeItem('gg_life_auto'); } catch (e) { return false; }
       return put();
@@ -901,11 +969,72 @@
     const head = tab === 'season' ? `오늘 은퇴한 선수 중 포지션별 커리어 점수 1위 · 새 시즌까지 ${leftText(S.end - Date.now())}` : '역대 포지션별 커리어 점수 1위';
     return pageShell('명예의 전당 골든글러브', `${tabs}<div class="panel lu-panel"><div class="tiny muted" style="margin-bottom:8px">${head} · ${esc(sub)} · 이도류는 처음 고른 포지션</div>${field}</div>`);
   }
+  // ---------- 부문별 역대 기록 (빌드 128 사용자 요청) ----------
+  //   서버 supabase-records.sql: rec_book(부문 기록) · rec_card(카드) · rec_submit. 부문마다 30위까지, 한 선수는 한 부문에 한 번
+  const REC_CAT = [['hr', '홈런', 'B', '개'], ['h', '안타', 'B', '개'], ['rbi', '타점', 'B', '점'], ['sb', '도루', 'B', '개'], ['avg', '타율', 'B', ''], ['ops', 'OPS', 'B', ''], ['w', '다승', 'P', '승'], ['k', '탈삼진', 'P', '개'], ['sv', '세이브', 'P', '개'], ['hld', '홀드', 'P', '개'], ['era', '평균자책점', 'P', ''], ['war', 'WAR', 'A', '']];
+  const REC_SC = { c: '통산', s: '한 시즌' }, KEY_RUNS = 'dugout_runs', KEY_RWAIT = 'dugout_rec_wait', REC_MAX = 30;
+  const recTxt = (c, v) => { v = +v || 0; const d = REC_CAT.find(x => x[0] === c); return c === 'avg' || c === 'ops' ? r3(v) : c === 'era' ? f2(v) : c === 'war' ? f1(v) : Math.round(v).toLocaleString() + (d ? d[3] : ''); };
+  function recVals(b, p, ab, ip) {   // 규정(타석 ab · 아웃 ip)을 못 채우면 타율·OPS·평균자책점은 뺀다
+    const o = {}, R = x => Math.round(+x || 0), put = (k, v) => { if (isFinite(v) && (v > 0 || k === 'era')) o[k] = Math.round(v * 1000) / 1000; };
+    if (b && b.PA) { put('hr', R(b.HR)); put('h', R(b.H)); put('rbi', R(b.RBI)); put('sb', R(b.SB)); if (b.PA >= ab) { put('avg', Sim.AVG(b)); put('ops', Sim.OPS(b)); } }
+    if (p && p.outs) { put('w', R(p.W)); put('k', R(p.K)); put('sv', R(p.SV)); put('hld', R(p.HLD)); if (p.outs >= ip) put('era', Math.round(Sim.ERA(p) * 100) / 100); }
+    return o;
+  }
+  function recList(st) {   // 은퇴한 선수의 통산 12개 + 한 시즌 12개 (한 시즌은 가장 좋은 해)
+    const f = st.final, out = [], best = {}, t10 = w => Math.round((+w || 0) * 10) / 10;
+    const c = recVals(f.bat, f.pit, 3000, 3000); if (f.war > 0) c.war = t10(f.war);
+    for (const k in c) out.push({ s: 'c', c: k, v: c[k], t: String(f.mainTeamName || '').slice(0, 20) });
+    for (const h of st.hist || []) {
+      if (h.lvl !== '1군' || h.war == null) continue;
+      const o = recVals(h.bat && !h.bat.fut ? h.bat : null, h.pit && !h.pit.fut ? h.pit : null, 440, 432); if (h.war > 0) o.war = t10(h.war);
+      for (const k in o) if (!best[k] || (k === 'era' ? o[k] < best[k].v : o[k] > best[k].v)) best[k] = { s: 's', c: k, v: o[k], y: h.year, t: String(h.team || '').slice(0, 20) };
+    }
+    return out.concat(Object.keys(best).map(k => best[k]));
+  }
+  function recPost(b) {
+    return lbFetch('rpc/rec_submit', { method: 'POST', body: JSON.stringify(b) }).then(r => {
+      const L = (r || []).filter(x => REC_CAT.some(c => c[0] === x.c) && REC_SC[x.s]); if (L.length) { const m = store.get(KEY_RUNS, []); store.set(KEY_RUNS, (Array.isArray(m) ? m : []).filter(x => x !== b.run).concat([b.run]).slice(-60)); }
+      App.rk.d = {}; return L.sort((x, y) => x.n - y.n);
+    });
+  }
+  function recSubmit(st) {
+    if (!statOK()) return; const f = st.final, r = recList(st); if (!r.length) return; const c = cardData(st);
+    let run = 'r' + Date.now().toString(36); while (run.length < 18) run += Math.floor(Math.random() * 36).toString(36);
+    const b = { run, name: f.name, pos: f.mainPos && f.mainPos !== 'TW' ? f.mainPos : f.pos, two_way: !!(st.me.twoWay || st.me.twoWayChosen), hof: !!(f.hof && f.hof.in), avatar: c.avatar, color: c.color, card: c, r };
+    st._rec = 'checking';
+    recPost(b).then(L => { st._rec = L; }, () => { st._rec = null; const w = store.get(KEY_RWAIT, []); store.set(KEY_RWAIT, (Array.isArray(w) ? w : []).concat([b]).slice(-3)); })   // 연결이 안 되면 적어 두었다가 다음에 홈에서 다시 보낸다
+      .then(() => { if (App.view === 'retire' && App.st === st) render(); });
+  }
+  let recBusy = false;
+  function recResend() {   // 못 보낸 기록 (최근 3명까지)
+    if (!statOK() || recBusy) return; const w = store.get(KEY_RWAIT, []); if (!Array.isArray(w) || !w.length) return; recBusy = true;
+    const b = w[0]; recPost(b).then(() => true, e => /leaderboard 400/.test(e && e.message || '')).then(ok => { recBusy = false; if (ok) { const n = store.get(KEY_RWAIT, []).filter(x => x.run !== b.run); if (n.length) store.set(KEY_RWAIT, n); else store.del(KEY_RWAIT); } });
+  }
+  function recLine(st) {   // 은퇴 결산 한 칸: 부문 30위 안에 든 것만
+    const L = st._rec; if (!Array.isArray(L) || !L.length) return '';
+    return `<div class="panel reveal rec-won"><h3>📖 부문별 역대 기록에 올랐다</h3><div class="rec-chips">${L.map(x => `<button class="rec-chip${x.n <= 3 ? ' top' : ''}" data-act="rec-open" data-v="${x.s}-${x.c}">${REC_SC[x.s]} ${REC_CAT.find(c => c[0] === x.c)[1]} <b>${x.n}위</b></button>`).join('')}</div></div>`;
+  }
+  App.rk = { s: 'c', c: 'hr', d: {} };   // d['c-hr'] = { L 줄, at, err, ld }
+  function recLoad() {
+    const K = App.rk, key = K.s + '-' + K.c, D = K.d[key] || (K.d[key] = {}); if (!LB_ON || D.ld || (D.at && Date.now() - D.at < 60000)) return D; D.ld = true;
+    lbFetch(`rec_book?select=run,v,name,pos,two_way,hof,avatar,color,yr,tm&s=eq.${K.s}&c=eq.${K.c}&order=k.desc,id.asc&limit=${REC_MAX}`).then(r => { D.L = r || []; D.err = false; }, () => { D.err = true; }).then(() => { D.ld = false; D.at = Date.now(); if (App.view === 'records') render(); });
+    return D;
+  }
+  function viewRecords() {
+    const K = App.rk, D = recLoad(), cat = REC_CAT.find(x => x[0] === K.c) || REC_CAT[0], mine = store.get(KEY_RUNS, []), me = r => Array.isArray(mine) && mine.indexOf(r.run) >= 0;
+    const tabs = `<div class="lg-pick" style="margin-bottom:8px">${Object.keys(REC_SC).map(k => `<button class="${K.s === k ? 'on' : ''}" aria-pressed="${K.s === k}" data-act="rec-s" data-v="${k}">${REC_SC[k]} 기록</button>`).join('')}</div>`;
+    const cats = `<div class="panel">${[['B', '타자'], ['P', '투수'], ['A', '종합']].map(([g, t]) => `<div class="rec-cats"><span class="tiny muted">${t}</span><div class="lg-pick">${REC_CAT.filter(x => x[2] === g).map(x => `<button class="${K.c === x[0] ? 'on' : ''}" aria-pressed="${K.c === x[0]}" data-act="rec-c" data-v="${x[0]}">${x[1]}</button>`).join('')}</div></div>`).join('')}</div>`;
+    const who = r => `${esc(Sim.POSNAME[r.pos] || r.pos)}${r.two_way ? '·이도류' : ''}${K.s === 's' && r.yr ? ` · ${+r.yr}` : ''}${r.tm ? ` · ${esc(r.tm)}` : ''}${r.hof ? ' · 명전' : ''}`;
+    const note = /^(avg|ops)$/.test(K.c) ? K.s === 's' ? '규정타석을 채운 시즌만' : '통산 3000타석 이상' : K.c === 'era' ? K.s === 's' ? '규정이닝을 채운 시즌만' : '통산 1000이닝 이상' : '';
+    const list = !LB_ON ? '<div class="muted small">온라인 서버가 설정되지 않았다.</div>' : D.L ? D.L.length ? `<div class="rank-list rec-list">${D.L.map((r, i) => `<button class="rank-row${me(r) ? ' mine' : ''}" data-act="rec-card" data-v="${esc(r.run)}"><b class="num rk${i < 3 ? ' rk' + (i + 1) : ''}">${i + 1}</b><canvas class="pod-av rec-av" width="16" height="16" data-av="${+r.avatar || 1}" data-color="${/^#[0-9a-fA-F]{3,8}$/.test(r.color || '') ? r.color : '#3d4a5c'}"></canvas><span class="spacer"><b>${esc(r.name)}</b>${me(r) ? ' <span class="rec-me">내 선수</span>' : ''}<span class="muted tiny rec-who">${who(r)}</span></span><b class="num">${recTxt(K.c, r.v)}</b></button>`).join('')}</div>` : '<div class="muted small">아직 기록이 없다. 첫 번째 주인공이 되어 보자.</div>'
+      : D.err ? '<div class="muted small">기록을 불러오지 못했다. 잠시 뒤에 다시 열어 보자.</div>' : '<div class="muted small">기록을 불러오는 중…</div>';
+    return pageShell('부문별 역대 기록', `<div class="panel small muted">커리어모드에서 은퇴한 선수의 기록을 부문마다 ${REC_MAX}위까지 남긴다. 커리어 점수가 낮아도 한 부문에서 뛰어나면 이름을 올릴 수 있다.</div>${tabs}${cats}<div class="panel"><h3>${REC_SC[K.s]} ${cat[1]} <span class="tiny muted">전체 플레이어${note ? ' · ' + note : ''}</span></h3>${list}<div class="tiny muted" style="margin-top:6px">이름을 누르면 야구카드를 볼 수 있다. ${K.s === 's' ? '한 시즌 기록은 한 선수의 가장 좋은 시즌 하나만 올라간다.' : 'KBO·일본·미국 1군 기록을 모두 더한다.'}</div></div>`);
+  }
   function drawPodium() {
     document.querySelectorAll('canvas.pod-av, canvas.cont-av').forEach(cv => drawAvatar(cv, +cv.dataset.av || 1, cv.dataset.color));
     document.querySelectorAll('canvas.badge-pix').forEach(cv => { const b = BADGES.find(x => x.id === cv.dataset.badge); if (b) drawBadge(cv, b, cv.dataset.on === '1'); });   // 65차: 뱃지 도트
     document.querySelectorAll('.badge-grid').forEach(dragScroll);
-    if (App.view === 'home' && Date.now() - (App._judgeAt || 0) > 60000) { App._judgeAt = Date.now(); judgeSeasonBadges(); backfillTop50(); resendHigh(); }
+    if (App.view === 'home' && Date.now() - (App._judgeAt || 0) > 60000) { App._judgeAt = Date.now(); judgeSeasonBadges(); backfillTop50(); resendHigh(); recResend(); }
   }
   // 65차: 가로 줄을 마우스로 끌어서 밀기 + 세로 휠을 가로로 (터치는 브라우저 기본 스와이프)
   function dragScroll(el) {
@@ -970,6 +1099,7 @@
         ${window.Life ? '<button class="btn block" data-act="l-go">🌱 인생리그 모드 (선수로 리그참가)</button>' : ''}
         ${window.Mgr ? '<button class="btn block" data-act="x-go" data-v="x-league">🧢 감독 리그모드 (감독으로 리그참가)</button>' : ''}
         <button class="btn block" data-act="page" data-v="lineup">🧤 명예의 전당 골든글러브</button>
+        <button class="btn block" data-act="page" data-v="records">📖 부문별 역대 기록</button>
         ${window.ModesUI ? '<button class="btn block" data-act="x-go" data-v="x-vault">🗂️ 선수 보관함</button>' : ''}
         ${App.admin ? `<button class="btn block small ghost" data-act="admin">${App.dev ? '<span class="admin-on">관리자 모드 ON</span> · 끄기' : '관리자 모드 들어가기'}</button>` : ''}
       </div>
@@ -1998,6 +2128,7 @@
       ${f.hof && f.hof.in ? `<div class="panel reveal hof-panel"><div class="hof-title">명예의 전당 헌액</div><div class="small">${esc(f.name)}의 이름이 명예의 전당에 새겨졌다.</div><div class="stamps" style="justify-content:center">${f.hof.why.map(w => `<span class="stamp gold">${esc(w)}</span>`).join('')}</div><button class="btn small" data-act="hof-replay" style="margin-top:10px">헌액식 다시 보기</button></div>`
         : `<div class="panel reveal small muted" style="text-align:center">명예의 전당 헌액 기준에는 닿지 못했다.${f.hof && f.hof.why && f.hof.why.length ? `<div style="margin-top:6px">달성한 기준 ${f.hof.why.length}개 · 헌액에는 ${f.hof.need || 2}개 이상 필요</div><div class="stamps" style="justify-content:center">${f.hof.why.map(w => `<span class="stamp">${esc(w)}</span>`).join('')}</div>` : ''}</div>`}
       ${retNumPanel(st)}
+      ${recLine(st)}
       ${window.ModesUI ? ModesUI.retirePanel(st) : ''}
       <div class="panel reveal" id="share-src">
         <div class="big-score"><span>CAREER SCORE</span><b class="num">${f.score}</b>
@@ -2168,7 +2299,7 @@
     for (let i = 0; i < 40; i++) conf += `<i style="left:${(i * 41) % 100}%;background:${colors[i % colors.length]};animation-delay:${(0.9 + (i * 0.11) % 1.8).toFixed(2)}s;animation-duration:${(2.4 + (i % 5) * 0.3).toFixed(2)}s"></i>`;
     App.troView = App.view;
     $modal.innerHTML = `<div class="tro-overlay" data-act="trophy-ok"><div class="hof-confetti">${conf}</div><div class="tro-box"><canvas class="tro-scene" width="132" height="88" role="img" aria-label="그라운드에서 우승컵을 든 선수들"></canvas>
-        <div class="hof-kicker">CHAMPIONS</div><div class="tro-big">${esc(o.t)}</div><div class="tro-sub">${esc(o.sub)}</div><div class="tro-msg">${esc(o.msg)}</div><button class="btn go" data-act="trophy-ok">계속</button></div></div>`;
+        <div class="hof-kicker">${esc(o.k || 'CHAMPIONS')}</div><div class="tro-big">${esc(o.t)}</div><div class="tro-sub">${esc(o.sub)}</div><div class="tro-msg">${esc(o.msg)}</div><button class="btn go" data-act="trophy-ok">계속</button></div></div>`;
     const cv = $modal.querySelector('.tro-scene'); if (cv) playChamp(cv, { color: o.color || '#1f3a68', seed: o.seed || 1, medal: 0 });
   }
   // 23차: 명예의 전당 헌액식 (은퇴 결산 첫 진입 때 한 번, '다시 보기'로 재생)
@@ -2299,6 +2430,7 @@
     if (mine.hof) bump('hof');
     { const p0 = [st.me.flags && st.me.flags.pos0, f.mainPos, st.me.pos].find(p => STAT_POS.indexOf(p) >= 0); if (p0 && statOK()) lbFetch('rpc/add_score', { method: 'POST', body: JSON.stringify({ p: p0, s: f.score }) }).catch(() => { }); }
     if (LB_ON && !LOCALHOST) lbFetch('rpc/add_career',{ method: 'POST', body: JSON.stringify({ d: careerRow(st) }) }).catch(() => { });
+    recSubmit(st);   // 빌드 128: 부문별 역대 기록
     if (LB_ON) lbSubmit(st);   // 47차: 온라인 TOP 50 (이 기기 기록은 연결 실패 때 보여 줄 예비용)
     store.set(KEY_REC, top);
     save();   // 39차: 커리어 저장 데이터는 지운다 (화면의 은퇴 결산은 메모리에 남아 있음)
@@ -2695,6 +2827,7 @@
     else if (App.view === 'notice') html = viewNotice();
     else if (App.view === 'patch') html = viewPatch();
     else if (App.view === 'lineup') html = viewLineup();
+    else if (App.view === 'records') html = viewRecords();
     else if (/^x-/.test(App.view) && window.ModesUI) html = ModesUI.view(App.view);   // 확장 모드 (modes-ui.js)
     else if (/^l-/.test(App.view) && window.Life) html = Life.view(App.view);   // 인생모드 (life.js)
     else { App.view = 'home'; html = viewHome(); }
@@ -2703,7 +2836,7 @@
     if (App.view === 'x-league' && window.Mgr) Mgr.after();   // 감독 모드: 선수 이름 누르기
     if (App.view === 'create') afterCreate();
     if (App.view === 'home') { startHero(); drawPodium(); }
-    if (App.view === 'lineup') drawPodium();
+    if (App.view === 'lineup' || App.view === 'records') drawPodium();
     if (App.view === 'main' || App.view === 'retire') afterCard();
     if (App.view === 'main') maybePostPop();   // 68차
     // 59차: 우승 애니메이션이 떠 있는 동안 같은 화면이 다시 그려져도(국제대회 마지막 경기 0.8초 뒤 등) 지우지 않는다 — '계속'을 눌러야 닫힘
@@ -2949,12 +3082,13 @@
   // 2026-12-23 (사용자 요청): 저장 칸 — 모드마다 저장 공간을 얼마나 쓰는지 (인생모드·리그모드 설정이 같이 쓴다)
   const SAVE_G = [['커리어모드', /^dugout_save_/], ['인생모드', /^gg_life/], ['리그모드', /^gg_(mgr|league)/], ['온라인 랭킹전', /^gg_on/], ['선수보관함', /^gg_vault/], ['기록·뱃지', /./]];
   function saveBox(cur) {
+    packNow(true);
     const N = SAVE_G.map(() => 0); let a = 0; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i), n = k.length + (localStorage.getItem(k) || '').length; a += n; N[SAVE_G.findIndex(g => g[1].test(k))] += n; } } catch (e) { }
     const MAX = 5242880, p = Math.min(100, Math.round(a / MAX * 100)), mb = n => n >= 10486 ? `${(n / 1048576).toFixed(2)}MB` : n ? `${Math.max(1, Math.round(n / 1024))}KB` : '없음';
-    return `<div class="panel"><h3>저장</h3><div class="small">진행 상황은 이 브라우저에 자동으로 저장된다.</div><div class="row l-stat" style="gap:8px"><div class="l-bar${p > 85 ? ' red' : ''}"><i style="width:${p}%"></i></div><b class="num">${p}%</b></div><div class="tiny muted">저장 공간 약 5MB 중 ${mb(a)} 사용</div>
+    return `<div class="panel"><h3>저장</h3><div class="small">진행 상황은 이 브라우저에 자동으로 저장된다. 공간을 아끼려고 압축해서 담는다.</div><div class="row l-stat" style="gap:8px"><div class="l-bar${p > 85 ? ' red' : ''}"><i style="width:${p}%"></i></div><b class="num">${p}%</b></div><div class="tiny muted">저장 공간 약 5MB 중 ${mb(a)} 사용</div>
       <div class="sv-g">${SAVE_G.map(([t], i) => `<div class="${t === cur ? 'me' : ''}"><span>${t}</span><div class="l-bar"><i style="width:${N[i] ? Math.max(1, Math.round(N[i] / MAX * 100)) : 0}%"></i></div><b class="num">${mb(N[i])}</b></div>`).join('')}</div>${N[0] ? `<div class="sv-tip${p >= 70 ? ' warn' : ''}">${p >= 70 ? '⚠️ <b>저장 공간이 얼마 남지 않았다.</b> ' : '💡 저장 공간이 부족하면 '}진행 중인 커리어모드를 은퇴까지 마무리하자. 커리어모드가 쓰던 ${mb(N[0])}가 비워진다. 은퇴한 선수는 선수보관함에 남길 수 있다.</div>` : p >= 70 ? '<div class="sv-tip warn">⚠️ <b>저장 공간이 얼마 남지 않았다.</b> 하지 않는 모드를 마무리하면 공간이 비워진다.</div>' : ''}</div>`;
   }
-  window.GG = { saveBox, App, champScene, award: awardNow, store, $modal, render, save, armed, drawAvatar, TEAMCOLOR, cardData, standingsHTML, recTable, teamRoster, awardsHTML, barsHTML, cardBg, lbFetch, sbAuth, LB_ON, LOCALHOST, openCard, cardAw: a => sortAw(mergeAw(a.filter(awKeep))), cardTrophy: trophyList };   // lbFetch·LB_ON·LOCALHOST: 단장모드 온라인 서버용
+  window.GG = { saveBox, _pk: { Pk, PK, packNow, packStr }, App, champScene, award: awardNow, store, $modal, render, save, armed, drawAvatar, TEAMCOLOR, cardData, standingsHTML, recTable, teamRoster, awardsHTML, barsHTML, cardBg, lbFetch, sbAuth, LB_ON, LOCALHOST, openCard, cardAw: a => sortAw(mergeAw(a.filter(awKeep))), cardTrophy: trophyList };   // lbFetch·LB_ON·LOCALHOST: 단장모드 온라인 서버용
   document.addEventListener('click', e => {
     const el = e.target.closest('[data-act]');
     if (!el) return;
@@ -3004,6 +3138,10 @@
       case 'rossort-p': App.rosPit = v; render(); break;
       case 'compkey': App.compKey = v; render(); break;
       case 'lu-tab': App.lu.tab = v; render(); break;
+      case 'rec-s': App.rk.s = v === 's' ? 's' : 'c'; render(); break;
+      case 'rec-c': App.rk.c = v; render(); break;
+      case 'rec-open': { const [s, c] = v.split('-'); App.rk.s = s; App.rk.c = c; App.view = 'records'; render(); window.scrollTo(0, 0); break; }
+      case 'rec-card': if (/^[a-z0-9]{8,40}$/.test(v)) lbFetch(`rec_card?select=card&run=eq.${v}`).then(r => { if (r && r[0] && App.view === 'records') openCard(r[0].card.name || '', r[0].card, null, null); }).catch(() => { }); break;
       case 'admin': if (!App.admin) break; App.dev = !App.dev; store.set(KEY_DEV, App.dev); render(); break;
       case 'play': playSeason(); break;
       case 'camp-pick': if (App.camp && !App.camp.res) { App.camp.k = v; render(); } break;
@@ -3029,6 +3167,7 @@
           if (r && r.intl) { $modal.innerHTML = ''; App.intlRes = r.intl; App.intlShown = 0; App.intlInn = 0; App.view = 'intl'; render(); window.scrollTo(0, 0); clearTimeout(App.intlT); intlReveal(); return; }
           if (curId === 'intlCall' && nextIsCall()) { showEvent(); return; }   // 61차: 같은 해 다음 대회 소집
           if (curId === 'intlCall' && App.afterIntl) { $modal.innerHTML = ''; const f = App.afterIntl; App.afterIntl = null; f(); return; }
+          if (App.view === 'intl' && !App.intlRes) App.view = 'main';   // 빌드 128: 끝난 국제대회 화면에 머무르지 않게
           if (App.st.pending.length) showEvent(); else { $modal.innerHTML = ''; render(); }
         }, r);
         break;

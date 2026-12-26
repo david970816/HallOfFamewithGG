@@ -334,6 +334,7 @@ const ModesUI = (function () {
       ${c.career.aw && c.career.aw.length ? `<div class="stamps sm">${c.career.aw.map(a => `<span class="stamp ${/MVP|우승|골든/.test(a) ? 'gold' : ''}">${esc(a)}</span>`).join('')}</div>` : ''}
       <h4 class="x-h4">모드 기록</h4>${cardRecords(c)}${c.filler ? '' : lifeHTML(c)}
       ${(() => { const L = myLineup(vault()), k = Object.keys(L).find(s => L[s].id === c.id); return k ? `<div class="small x-ok" style="margin-top:12px">✔ 내 라인업 ${esc(LU_KO[k])}</div>` : `<button class="btn small block" data-act="x-lu-set" data-v="${esc(c.id)}" style="margin-top:12px">내 라인업 ${esc(M.POS_KO[c.pos])}로 넣기</button>`; })()}
+      ${window.Mgr && !c.filler ? `<button class="btn small block" data-act="m-card" data-v="${esc(c.id)}" style="margin-top:8px">🧢 이 선수를 감독으로 만들기</button>` : ''}
       <div class="row" style="gap:8px;margin-top:8px"><button class="btn small red" data-act="x-del" data-v="${esc(c.id)}" style="flex:1">보관함에서 삭제</button><button class="btn small" data-act="x-close-btn" style="flex:1">닫기</button></div>
       <div class="tiny muted" style="margin-top:6px">삭제해도 지난 경기·시즌 기록은 기록실에 남는다.</div>`);
   }
@@ -2705,7 +2706,7 @@ const ModesUI = (function () {
     const swapNote = (p, slot, bench) => {
       if (!slot || slot === 'DH' || M.natural(p, slot)) return `<div class="tiny x-okline">✔ 수비도 그대로 (${esc(M.POS_KO[slot] || slot)})</div>`;
       const d = bench.filter(c => c !== p && M.natural(c, slot)).sort((a, b) => b.r.def - a.r.def)[0];
-      return d ? `<div class="tiny x-warn">⚠ ${esc(M.POS_KO[slot])} 수비가 안 맞아 공격이 끝나면 ${esc(d.name)}(으)로 자동 교체</div>` : `<div class="tiny x-warn">⚠ ${esc(M.POS_KO[slot])} 맞는 후보가 없어 그대로 수비 (능력치 감점)</div>`;
+      return d ? `<div class="tiny x-warn">⚠ ${esc(M.POS_KO[slot])} 수비가 안 맞아 공격이 끝나면 ${esc(Sim.josa(d.name, '으로', '로'))} 자동 교체</div>` : `<div class="tiny x-warn">⚠ ${esc(M.POS_KO[slot])} 맞는 후보가 없어 그대로 수비 (능력치 감점)</div>`;
     };
     let html = '';
     if (batting) {
@@ -3723,7 +3724,7 @@ const ModesUI = (function () {
       case "x-cr-emb": { const nm = document.getElementById('x-club-name'); if (nm) X.create.name = nm.value; const inp = document.getElementById("x-cr-emb"), e = inp ? [...inp.value.replace(/[<>&"'`\\\s]/g, "")].slice(0, 2).join("").slice(0, 4) : ""; if (e) X.create.emblem = e; G().render(); break; }
       case "x-club-set": { const lg = league(); if (!lg) break; lg.club[el.dataset.k] = v; clubChanged(lg); break; }
       case "x-club-uni": { const lg = league(); if (!lg) break; lg.club.uni = Object.assign({}, UNI_DEF, lg.club.uni, { [el.dataset.k]: v }); clubChanged(lg); break; }
-      case "x-club-name": { const lg = league(), inp = document.getElementById("x-club-rename"), nm = inp ? inp.value.replace(/[<>&"'`\\]/g, "").trim().slice(0, 12) : ""; if (!lg) break; if (!nm) { X.msg = "구단 이름을 적어 줘"; G().render(); clubSheet(); break; } lg.club.name = nm; X.msg = `✏️ 구단 이름을 ${nm}(으)로 바꿨다`; clubChanged(lg); break; }
+      case "x-club-name": { const lg = league(), inp = document.getElementById("x-club-rename"), nm = inp ? inp.value.replace(/[<>&"'`\\]/g, "").trim().slice(0, 12) : ""; if (!lg) break; if (!nm) { X.msg = "구단 이름을 적어 줘"; G().render(); clubSheet(); break; } lg.club.name = nm; X.msg = `✏️ 구단 이름을 ${Sim.josa(nm, '으로', '로')} 바꿨다`; clubChanged(lg); break; }
       case "x-club-emb": { const lg = league(), inp = document.getElementById("x-club-emb"), e = inp ? [...inp.value.replace(/[<>&"'`\\\s]/g, "")].slice(0, 2).join("").slice(0, 4) : ""; if (!lg || !e) break; lg.club.emblem = e; clubChanged(lg); break; }
       case 'x-cr': { const nm = document.getElementById('x-club-name'); if (nm) X.create.name = nm.value; X.create[el.dataset.k] = v; G().render(); break; }
       case 'x-lg-create': {

@@ -127,6 +127,7 @@ const Fans = (() => {
     else if (f.k === 'rm') { const to = tn(f.t), x = { F: f.n, FR: tn(f.from), TO: to, T: to }, home = f.t === f.from; story(st, f, 'rm', ['rm', f.h], home ? Object.assign(x, { TO: undefined }) : x, ['rmfa'], home ? [] : [[f.t, 'rmfa']].concat(f.o >= 77 || mine(f.from) ? [[f.from, 'rmlose', null, 'L']] : [])); }
     else if (f.k === 'rmm') story(st, f, 'rmm', ['rmm', f.h], { MN: f.m, T: tn(f.t) }, ['rmm'], [[f.t, 'rmmg', null, 'L']]);
     else if (f.k === 'fire' || f.k === 'hire') story(st, f, 'mgr', [f.k], { MN: f.m, EV: f.x, T: tn(f.t) }, ['mgr'], [[f.t, f.k]], { big: 1.5 });
+    else if (f.k === 'miv') { const v = f.e === 'kept' || f.e === 'broke'; story(st, f, 'mgr', [v ? 'mivv' + f.e : 'miv'], { MN: f.m, EV: f.x, T: tn(f.t) }, ['miv' + f.e], [[f.t, 'miv' + f.e, null, f.e === 'broke' ? 'L' : f.e === 'kept' ? 'W' : 'N']], { big: v ? 1.5 : 1.3 }); }   // 감독 인터뷰 (빌드 128)
     else if (f.k === 'mgre') story(st, f, 'stay', ['mgre'], { YR: f.y, LS: f.x }, ['mgr'], []);
     else if (f.k === 'fo') story(st, f, 'fo', ['fo'], { OUT: f.out, IN: f.in, EV: f.x, T: tn(f.t) }, ['fo'], [[f.t, 'fo']]);
     else if (f.k === 'fonew') story(st, f, 'fo', ['fonew'], { YR: f.y, LS: f.x }, ['fo'], (f.top || []).map(r => [r[0], 'fonew', null, 'N', { IN: r[1] }]));

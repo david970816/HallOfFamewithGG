@@ -181,7 +181,8 @@ const Modes = (function () {
       closer: !!(me.flags && (me.flags.closer || (me.flags.pos0 === 'CL'))),
       r, ovr: S.disp(prime.ovr), oppOvr: tw ? S.disp(me.role === 'P' ? S.ovrAt(r, 'DH') : S.ovrAt(r, 'RP')) : null,
       primeAge: prime.age, primeYear: prime.year, primeSrc: prime.src, growth: me.growth || 'std', aging: me.meteor ? 'meteor' : me.awaken && me.awaken.kind === 'flash' ? 'flash' : me.aging || 'std',   // 노화 유형 (모드 노화에 쓴다)
-      career: { war: Math.round((f.war || 0) * 10) / 10, score: f.score || 0, hof: !!(f.hof && f.hof.in), seasons: f.seasons || 0, retireAge: f.retireAge || me.age, aw },
+      career: { war: Math.round((f.war || 0) * 10) / 10, score: f.score || 0, hof: !!(f.hof && f.hof.in), seasons: f.seasons || 0, retireAge: f.retireAge || me.age, aw,
+        k: f.bat && f.pit ? { G: Math.max(f.bat.G || 0, f.pit.G || 0), H: Math.round(f.bat.H || 0), HR: Math.round(f.bat.HR || 0), RBI: Math.round(f.bat.RBI || 0), W: f.pit.W || 0, SV: f.pit.SV || 0, K: Math.round(f.pit.K || 0) } : undefined, tm: f.teams || [], rn: (f.retNum && f.retNum.team) || undefined },   // 빌드 128: 보관함 선수가 감독이 될 때 쓴다
       savedAt: Date.now(),
     };
   }
@@ -1272,7 +1273,7 @@ const Modes = (function () {
   function startPreview(c, age) { const p = newLife(cardPlayer(c), c, age); return { ovr: p.ovr, age: p.age, pa: p.pa }; }
   const startCard = (c, age) => newLife(cardPlayer(c), c, age);
   // 아직 리그에 안 넣은 보관함 카드 (라인업 선택 창에 '새로 투입'으로 보인다)
-  function freshCards(lg, vault, any) { if (!any && !canSign(lg)) return []; return (vault.cards || []).filter(c => !c.filler && cardUsable(c, lg) && !lg.cards['v:' + c.id]).map(c => Object.assign(cardPlayer(c), { fresh: true, pa: primeAgeOf(c) })); }
+  function freshCards(lg, vault, any) { if (!any && !canSign(lg)) return []; return (vault.cards || []).filter(c => !c.filler && cardUsable(c, lg) && !lg.cards['v:' + c.id] && !(lg.G && lg.G.pl && lg.G.pl.vc === c.id)).map(c => Object.assign(cardPlayer(c), { fresh: true, pa: primeAgeOf(c) })); }
   function signCards(lg, vault) {
     const ids = new Set(); let n = 0;
     if (!lg.own) { ownPlayers(lg); n++; }   // 예전 리그도 원래 구단 선수를 받는다
