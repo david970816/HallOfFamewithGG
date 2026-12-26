@@ -355,6 +355,52 @@
       .catch(() => { App.stats.err = true; })
       .then(() => { App.stats.loading = false; App.stats.at = Date.now(); if (App.view === 'home') render(); });
   }
+  // 모드별 플레이 시간 (2026-12-26 사용자 요청): 화면을 켜 놓고 실제로 누르고 있을 때만 센다. 서버 supabase-playtime.sql. 관리자가 한 것은 세지 않는다
+  const PT = { p: {}, mode: null, act: 0, last: 0, sent: Date.now() }, PT_IDLE = 180000, PT_SEND = 300000;   // p[모드] = 아직 안 보낸 초
+  const PT_CAREER = ['create', 'main', 'loading', 'camp', 'campload', 'regular', 'post', 'intl', 'cdraft', 'result', 'retire'];
+  function ptMode() {   // 경기 보는 화면은 바로 전 모드에 넣는다
+    const v = App.view || ''; if (v === 'x-watch' || v === 'x-loading') return PT.mode;
+    return PT.mode = /^l-/.test(v) ? 'life' : v === 'x-league' ? 'mgr' : v === 'x-online' ? 'online' : PT_CAREER.indexOf(v) >= 0 ? 'career' : null;
+  }
+  function ptYear(m) {   // 몇 년 차까지 갔는지 (모든 모드가 2027년에 시작한다)
+    try { const y = m === 'career' ? App.st && App.st.year : m === 'life' ? +String((Life._st() || {}).date || '').slice(0, 4) : m === 'mgr' ? (ModesUI._i.league('lg') || {}).year : 0; return y >= 2027 ? y - 2026 : 0; } catch (e) { return 0; }
+  }
+  function ptTick() {
+    const now = Date.now(), dt = now - PT.last; PT.last = now; const m = ptMode();
+    if (m && !document.hidden && now - PT.act < PT_IDLE && dt > 0) PT.p[m] = (PT.p[m] || 0) + Math.min(dt, 15000) / 1000;   // 컴퓨터가 잠들었던 시간은 빼고
+    if (now - PT.sent >= PT_SEND) ptSend(false);
+  }
+  function ptSend(bye) {
+    if (!statOK() || App.admin) { PT.p = {}; return; } PT.sent = Date.now();
+    for (const m in PT.p) {
+      const s = Math.min(1800, Math.floor(PT.p[m])); if (s < 10) continue; PT.p[m] -= s;
+      lbFetch('rpc/play_add', { method: 'POST', keepalive: !!bye, body: JSON.stringify({ p_dev: devId(), p_mode: m, p_sec: s, p_yr: ptYear(m) }) }).catch(() => { PT.p[m] = Math.min(1800, (PT.p[m] || 0) + s); });
+    }
+  }
+  function ptStart() {
+    const hit = () => { PT.act = Date.now(); }; PT.last = Date.now(); ['pointerdown', 'keydown', 'wheel', 'touchmove'].forEach(e => window.addEventListener(e, hit, { passive: true, capture: true }));
+    setInterval(ptTick, 5000); document.addEventListener('visibilitychange', () => { if (document.hidden) { ptSend(true); } else PT.last = Date.now(); }); window.addEventListener('pagehide', () => ptSend(true));
+  }
+  App.play = { d: null, at: 0, err: false, ld: false };
+  function playLoad() {
+    const Y = App.play; if (!LB_ON || Y.ld || (Y.at && Date.now() - Y.at < 60000)) return; Y.ld = true;
+    lbFetch('rpc/play_report', { method: 'POST', body: JSON.stringify({ p_key: store.get(KEY_ADMIN, '') || '' }) }).then(r => { Y.d = r; Y.err = !r; }).catch(() => { Y.err = true; }).then(() => { Y.ld = false; Y.at = Date.now(); if (App.view === 'home') render(); });
+  }
+  function playPanel() {
+    if (!App.admin || !LB_ON) return ''; playLoad(); const Y = App.play, box = h => `<div class="panel admin-panel"><h3>관리자 · 모드별 플레이 시간</h3>${h}</div>`;
+    if (!Y.d) return box(`<div class="small muted">${Y.err ? '불러오지 못했다. Supabase에서 supabase-playtime.sql을 실행했는지 확인.' : '불러오는 중…'}</div>`);
+    const N = x => (+x || 0).toLocaleString(), T = s => { const m = Math.round((+s || 0) / 60); return m < 60 ? `${m}분` : m < 6000 ? `${Math.floor(m / 60)}시간${m % 60 ? ` ${m % 60}분` : ''}` : `${N(Math.round(m / 60))}시간`; }, av = (s, n) => n ? T(s / n) : '-', P = (a, b) => b ? `${Math.round(a * 100 / b)}%` : '-';
+    const M = [['career', '커리어모드'], ['online', '온라인 랭킹전'], ['life', '인생리그 모드 (선수)'], ['mgr', '감독 리그모드 (감독)']], all = M.reduce((a, [k]) => a + (+(Y.d[k] || {}).s || 0), 0);
+    const bar = (ns, ls) => { const t = ns.reduce((a, n) => a + +n, 0); return `<div class="funnel tiny">${ls.map((l, i) => `<span>${l} <b class="num">${N(ns[i])}</b>명 <i class="muted">${P(ns[i], t)}</i></span>`).join('')}</div>`; };
+    return box(M.map(([k, t]) => { const x = Y.d[k]; if (!x) return '';
+      return `<div class="stat-blk"><div class="stat-ttl">${t} <span class="tiny muted">최근 30일 시간의 ${P(x.s, all)}</span></div>
+        <div class="season-sum"><div><b>${N(x.tu)}명</b><span>오늘 사람</span></div><div><b>${av(x.ts, x.tu)}</b><span>오늘 1명 평균</span></div><div><b>${N(x.u)}명</b><span>30일 사람</span></div><div><b>${av(x.s, x.u)}</b><span>30일 1명 평균</span></div></div>
+        <div class="tiny muted" style="margin-top:6px">30일 동안 한 사람이 플레이한 시간</div>${bar(x.b, ['10분 미만', '10분~1시간', '1시간 이상'])}
+        ${k === 'online' ? '' : `<div class="tiny muted" style="margin-top:6px">진행한 연차</div>${bar(x.y, ['1년 차', '2~3년 차', '4~9년 차', '10년 차 이상'])}`}
+        <div class="tiny muted" style="margin-top:6px">다시 온 사람</div><div class="funnel tiny"><span>다음 날 <b class="num">${N(x.r1)}</b>/${N(x.n1)}명 <i class="muted">${P(x.r1, x.n1)}</i></span><span>7일 안 <b class="num">${N(x.r7)}</b>/${N(x.n7)}명 <i class="muted">${P(x.r7, x.n7)}</i></span></div>
+        <details class="tiny" style="margin-top:6px"><summary>날짜별 (최근 14일) · 전체 ${T(x.all)}</summary>${(x.day || []).map(r => `<div class="row" style="gap:8px"><span style="flex:1">${esc(String(r.d).slice(5).replace('-', '/'))}</span><span class="num">${N(r.u)}명</span><span class="num" style="min-width:90px;text-align:right">평균 ${av(r.s, r.u)}</span></div>`).join('') || '<div class="muted">아직 없다</div>'}</details></div>`; }).join('')
+      + '<div class="tiny muted" style="margin-top:8px">사람 = 기기 기준 · 화면을 켜 놓고 3분 안에 누른 적이 있을 때만 시간을 센다 · 관리자가 한 것은 빠진다 · 다시 온 사람은 처음 한 날부터 기간이 다 지난 사람만 센다 · 이 기능이 들어간 뒤부터 쌓인다</div>');
+  }
   function statsPanel() {
     if (!App.admin) return '';
     const box = inner => `<div class="panel admin-panel"><h3>관리자 · 이용 통계 <span class="tiny muted">전체 온라인</span></h3>${inner}</div>`;
@@ -929,6 +975,7 @@
       </div>
       ${App.dev ? '<div class="panel admin-panel small">관리자 모드: 진행 화면에서 내 선수의 잠재능력(PA)·등급·성장/노화 유형·전성기 시기를, 리그 탭 구단 기록에서 선수 OVR을 볼 수 있다.</div>' : ''}
       ${statsPanel()}
+      ${playPanel()}
       ${badgePanel()}
       ${homeBoard(recs)}
       <p class="tiny muted" style="text-align:center;margin-top:18px">리그 선수는 2027 시즌 실제 명단 기준(능력치는 가상) · 진행 중인 게임은 이 브라우저에 저장된다</p>
@@ -3063,6 +3110,7 @@
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Date.now() - last > 60000) tick(); });
   })();
 
+  ptStart();
   (function countVisit() {
     // 접속 = 순방문자: 기기마다 한국 날짜로 하루 한 번
     try {
@@ -3108,7 +3156,7 @@
   })();
 
   // 디버그·테스트용 핸들
-  window.__app = App;
+  window.__app = App; window.__pt = { PT, ptTick, ptSend, ptMode, ptYear };
   window.__card = { drawCard, cardData, histTables, retiredNumber, retNumPanel, render: () => render() };   // 64차: 카드 확인용
   // 51차: 게임에 처음 들어올 때 아직 안 본 공지가 있으면 팝업으로 알린다
   if (CT.notices.length && isNew('notice')) App.noticePop = true;
