@@ -956,6 +956,12 @@ const Modes = (function () {
     });
     return days;
   }
+  function schedFix(lg) {   // 2026-12-26 (사용자 요청): 예전 일정으로 시작한 시즌도 막판 2연전 두 바퀴를 3연전 한 바퀴 + 한 경기로 바꾼다. 앞의 네 바퀴는 두 일정이 똑같다
+    const c = lg.cur, n = 12 * (lg.teams.length - 1); if (!c || c.phase !== 'reg' || (lg.s3 && lg.s3 <= lg.year) || c.day >= n || !c.sched || c.sched.length !== MB.league.games) return false;
+    const N = leagueSchedule(lg.seed + ':' + lg.season, lg.teams.map(t => t.id), 1); if (N.length !== c.sched.length) return false;
+    const k9 = d => d.map(g => g.slice().sort().join()).sort().join('|'); for (let d = 0; d < n; d += 3) if (k9(N[d]) !== k9(c.sched[d])) return false;   // 대진 순서가 다르면 손대지 않는다
+    c.sched = c.sched.slice(0, n).concat(N.slice(n)); lg.s3 = lg.year; return true;
+  }
   // 경기 날짜: KBO처럼 요일에 맞춘 시리즈. 3월 28일 이후 첫 화요일 개막.
   //   3연전은 화~목 · 금~일, 2연전은 화~수 · 목~금 · 토~일. 월요일은 쉰다. day = 정규시즌 경기일 번호(0부터)
   const WD = ['일', '월', '화', '수', '목', '금', '토'];
@@ -1602,12 +1608,13 @@ const Modes = (function () {
   // 이번 차례를 쉬게 하나: 다른 구단·인생모드는 피로를 보고, 감독 리그모드의 내 구단은 코치 의견(G.sr 없음)이나 감독이 고른 대로 (G.srx = { d, id, v })
   function spRest(lg, tid, id, day) {
     if (!ftOn(lg, id) || day >= 200) return false; const G = tid === lg.my ? lg.G : null, x = G && G.srx;
-    if (x && x.d === day && x.id === id) return x.v === 'rest'; if (G && G.sr === 'me') return false; return ftOf(lg, id, day) >= MB.ft.lim;
+    if (x && x.d === day && x.id === id) return x.v === 'rest'; return ftOf(lg, id, day) >= MB.ft.lim;
   }
-  function spSub(lg, tid, lu, day) {   // 대체 선발: 로테이션 밖에서 오늘 던질 수 있는 투수 (마무리·필승조 제외, 선발투수 먼저)
+  function spSub(lg, tid, lu, day) { const A = spSubs(lg, tid, lu, day), x = tid === lg.my && lg.G ? lg.G.srx : null; return (x && x.d === day && x.s && A.find(p => p.id === x.s)) || A[0] || null; }   // srx.s: 감독이 고른 대체 선발 (2026-12-26)
+  function spSubs(lg, tid, lu, day) {   // 대체 선발 후보: 로테이션 밖에서 오늘 던질 수 있는 투수 (마무리·필승조 제외, 선발투수 먼저)
     const no = new Set((lu.sp || []).concat(bpList(lg, tid, lu).filter(x => x.role === 'cl' || x.role === 'su').map(x => x.id), ['ME'])), t = lg.teams.find(x => x.id === tid), P = tid === lg.my ? myPool(lg) : t ? t.roster.map(id => lgPlayer(lg, id)) : [];
     const v = p => S.ovrAt(p.r, 'SP') + (p.pos === 'SP' ? 12 : 0) - ftDrop(lg, p.id, day) * 2;
-    return P.filter(p => p && isPitcher(p) && p.role !== 'TW' && !p.filler && !no.has(p.id) && !isHurt(lg, p.id, day) && !pitRest(lg, p.id, day) && ((lg.cur.pUse || {})[p.id] || []).indexOf(day - 1) < 0).sort((a, b) => v(b) - v(a))[0] || null;
+    return P.filter(p => p && isPitcher(p) && p.role !== 'TW' && !p.filler && !no.has(p.id) && !isHurt(lg, p.id, day) && !pitRest(lg, p.id, day) && ((lg.cur.pUse || {})[p.id] || []).indexOf(day - 1) < 0).sort((a, b) => v(b) - v(a));
   }
   function spPlan(lg, tid) {   // 다음 경기 선발: { id 나갈 투수, base 원래 차례, ft 피로, rest 쉬나, sub 쉬면 나갈 투수 }
     const lu = tid === lg.my ? lg.lineup : lg.lineups[tid]; if (!lu || !lu.sp || !lg.cur || !bpOn(lg)) return null; const d = nowDay(lg), L = lu.sp.slice(0, lg.cur.phase === 'post' ? 4 : 5), n = L.length; if (!n) return null;
@@ -1752,8 +1759,9 @@ const Modes = (function () {
     rollInjuries(lg, box, d);
     addBox(cur.stats, box); addFld(cur.stats, box); delete box.f; addStand(cur.stand, box); addTeam(cur, box); markUse(lg, box, d);
     if (a === lg.my || h === lg.my) { cur.myBox[id] = box; cur.myGames.push(id); }
-    addNews(lg, box, d, id); if (boxHook) boxHook(lg, box, d, null);
+    if (lg.G && rlHook) rlHook(lg, box, d, false); addNews(lg, box, d, id); if (boxHook) boxHook(lg, box, d, null);
   }
+  let rlHook = null;   // 감독 리그모드 최근 경기: 모든 구단 (mgr.js가 넣는다)
   let boxHook = null;   // 인생모드 팬 커뮤니티: 경기가 끝날 때마다 글감을 적는다 (life.js가 넣는다)
   // 소식: 경기 결과에서 뉴스거리 뽑기. 내 구단은 결과·연승연패·홈런·맹타·호투·부상 모두, 다른 구단은 큰 기록만 (멀티 홈런·4안타·완봉·두 자릿수 홈런 고비·긴 부상)
   const NEWS_MAX = 300;
@@ -1915,7 +1923,7 @@ const Modes = (function () {
   }
   // 포스트시즌 한 경기 결과 반영. 시리즈가 끝나면 다음 라운드로 (마지막이면 시즌 종료)
   function recordPost(lg, n, box) {
-    const cur = lg.cur, P = cur.post, r = n.r;
+    const cur = lg.cur, P = cur.post, r = n.r; if (lg.G && rlHook) rlHook(lg, box, n.dk, true);
     rollInjuries(lg, box, n.dk); markUse(lg, box, n.dk);
     r.games.push({ id: n.id, win: box.win, sc: box.sc, a: n.a, h: n.h });
     if (!P.stats) P.stats = {};
@@ -2064,7 +2072,8 @@ const Modes = (function () {
     if (X.a === 'meteor' && a === X.from && !p.mtd && !p.bm && o0 >= 52) { up(Math.min(92, o0 + 13 + Math.floor(R() * 8))); p.mtd = 1; p.pot = Math.max(p.pot || 0, cur()); p.px = 0; p.pk = cur(); note('mt'); return; }   // 혜성형: 한두 해 반짝
     if (a <= end && !p.mtd && a < X.st) {
       const m = (X.g === 'early' ? (a <= 21 ? 1.4 : a <= 24 ? 1 : 0.6) : X.g === 'late' ? (a <= 23 ? 0.7 : a <= 24 ? 0.9 : 1.4) : 1) * (X.a === 'meteor' && !p.mtd ? 0.7 : 1) * slow;
-      each(() => (a <= 24 ? 1 + R() * 2 : R() * 1.5) * m); const cap = p.foreign || p.pot == null ? 99 : Math.max(o0, p.pot); if (cur() > cap) lowerTo(p, cap); return;
+      const mid9 = keys.reduce((s, k) => s + p.r[k], 0) / keys.length, W9 = {}; let sw = 0; for (const k of keys) sw += W9[k] = lg.G ? clamp(1 + (mid9 - p.r[k]) * 0.035, 0.45, 1.8) : 1;   // 2026-12-26 (사용자 요청 · 감독 리그모드): 그 선수의 부족한 능력치가 더 빨리 오른다. 오르는 양의 합은 그대로
+      each(k => (a <= 24 ? 1 + R() * 2 : R() * 1.5) * m * W9[k] * keys.length / sw); const cap = p.foreign || p.pot == null ? 99 : Math.max(o0, p.pot); if (cur() > cap) lowerTo(p, cap); return;
     }
     if (a < X.st) {   // 전성기: 대부분 그대로, 가끔 조금 오르거나 내린다
       if (p.mtd) return; const u = R(), d = 0.6 + R() * 1.6; if (u < D.prime) each(() => d * (0.6 + R() * 0.8)); else if (u > 1 - D.prime) each(() => -d * (0.6 + R() * 0.8)); if (p.pot && cur() > p.pot) p.pot = cur(); return;
@@ -2926,11 +2935,11 @@ const Modes = (function () {
     devOf, devPx, devEnd, devYear, devFlash, devT, MB, lowerTo, capOf, BAT_POS, VAULT_POS, POS_KO, MONTHS, simPos, natural, bodyOf, strainOf, STR, dispOvr, ovrOf, effR, offPenalty,
     primeOf, cardFromCareer, ensureFillers, vaultCheck, vaultAdd, vaultRemove, cardPlayer, isBatter, isPitcher,
     ageCards, resetLives, retireCard, retireOwn, retireNum, legendLine, farmMove, inFarm, farmOn, futStandings, futRoster, seasonReport, leagueOffseason, hofInduct, cardLimited: limited, hofTotals, aiSeason, mgrGoal, mgrDone, clubInit, playF, MILE, startAgeOf, primeAgeOf, livesLeft, usesOf, cardUsable,
-    moOf, moAdd, moSet, slOn, slSet, moTxt, moGood, moWord, moIc, playGame, createGame, benchPitchers, setPAHook, handOf, watchDay, watchPost, playPostGame, postNext, postSkipOthers, myHurt, ptSlow, hurtFix, hurtSub, famOf, MPOS, isHurt, isNat, isCloser, ftOf, ftWord, bioOf, bioWord, spRest, spPlan, nextSp, canReorderRot, autoLineup, myAutoLineup, autoBench, BN_N, PB_N, bnN, clearMyLineup, fillEmpty, hasEmpty, bpN, spTurnAt, BP_N, BP_ROLE, bpOn, bpSync, bpInit, bpList, bpRole, pitRest, pitWhy, restNeed, REST_NP, condOf, tiredDrop, nowDay, benchPitchers, fitsSlot, myLineupFit, checkLineup, makeRosters,
+    moOf, moAdd, moSet, slOn, slSet, moTxt, moGood, moWord, moIc, playGame, createGame, benchPitchers, setPAHook, handOf, watchDay, watchPost, playPostGame, postNext, postSkipOthers, myHurt, ptSlow, hurtFix, hurtSub, famOf, MPOS, isHurt, isNat, isCloser, ftOf, ftWord, bioOf, bioWord, spRest, spSubs, spPlan, schedFix, nextSp, canReorderRot, autoLineup, myAutoLineup, autoBench, BN_N, PB_N, bnN, clearMyLineup, fillEmpty, hasEmpty, bpN, spTurnAt, BP_N, BP_ROLE, bpOn, bpSync, bpInit, bpList, bpRole, pitRest, pitWhy, restNeed, REST_NP, condOf, tiredDrop, nowDay, benchPitchers, fitsSlot, myLineupFit, checkLineup, makeRosters,
     gameDate, dateTxt, postDate,
     teamStats, newLeague, signCards, activateCard, startCard, onNoAge, onDropCard, freshCards, canSign, vaultRoom, signOpen, inPre, preNext, startPreview, renameKo, ownPlayers, myPool, lgPlayer, playLeagueDay, playLeagueDays, seriesLeft, nextOpp, playLeagueMonth, playLeagueAll, leagueStandings, leaguePostInit, playLeagueSeries, playLeaguePostAll, nextLeagueSeason, monthOf, seriesWins, leaders,
     seasonSummary, leagueSummary, awardsOf, USER_CLUBS,
-    _t: { simPos, gradeOf, gradeOne, syncMyRoster, setBoxHook: f => { boxHook = f; }, aiAge0, capTop, hash, makeRng, standList, addBox, emptyStat, startLeagueSeason, slotPlayer, genPlayer, makeRosters, kboNames },   // 인생모드(life.js)도 쓴다
+    _t: { simPos, gradeOf, gradeOne, syncMyRoster, setBoxHook: f => { boxHook = f; }, setRlHook: f => { rlHook = f; }, aiAge0, capTop, hash, makeRng, standList, addBox, emptyStat, startLeagueSeason, slotPlayer, genPlayer, makeRosters, kboNames },   // 인생모드(life.js)도 쓴다
   };
 })();
 if (typeof module !== 'undefined') module.exports = Modes;

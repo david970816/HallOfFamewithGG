@@ -530,7 +530,7 @@ const ModesUI = (function () {
   // ---------- 원작 커리어 모드 화면 그대로 쓰기 (순위표·기록실·구단 기록·시상·포스트시즌·로딩) ----------
   // 원작 화면 함수는 st(커리어 상태)에서 구단 이름(st.lg.teams)과 내 구단(st.me.team)만 쓴다
   const fakeSt = (teams, my) => ({ lg: { teams: teams.map(t => ({ id: t.id, name: t.name })) }, me: { team: my }, L: {} });
-  function leagueTabHTML(st, sum, title, psN, extra) {
+  function leagueTabHTML(st, sum, title, psN, extra, noRec) {
     const g = G(), App = g.App;
     const L = { standings: sum.standings, post: { seeds: sum.standings.slice(0, psN).map(s => s.id) }, stats: sum.stats, teams: sum.standings };
     const S = sum.stats, kind = App.recKind || 'bat', sortKey = kind === 'bat' ? (App.recBat || 'OPS') : (App.recPit || 'ERA');
@@ -538,7 +538,7 @@ const ModesUI = (function () {
     const teamPanel = App.lgTeam && sum.standings.some(t => t.id === App.lgTeam) ? g.teamRoster(st, L, App.lgTeam) : '';
     return `<div class="panel"><h3>${esc(title)} 순위</h3>${g.standingsHTML(st, L, {})}<div class="tiny muted" style="margin-top:4px">구단을 누르면 소속 선수 기록이 열린다</div>${extra || ''}</div>
       ${teamPanel}
-      <div class="panel"><h3>기록실 TOP 20</h3>${recs}</div>
+      ${noRec ? '' : `<div class="panel"><h3>기록실 TOP 20</h3>${recs}</div>`}
       ${sum.awards ? `<div class="panel"><h3>시상</h3>${g.awardsHTML(st, sum.awards)}</div>` : ''}`;
   }
   // 포스트시즌 (원작 viewPost와 같은 모양). rv = { i: 공개 중인 라운드, shown: 공개한 경기 수 }
@@ -654,14 +654,21 @@ const ModesUI = (function () {
       <div class="tiny muted" style="margin-top:4px">머리글을 누르면 그 기록으로 정렬 · 구단을 누르면 구단 정보 · 옆으로 밀면 더 보인다</div></div>`;
   }
   function lgLeagueTab(lg) {
-    if (lg.G) { const tm = X.lgv === 'tm', sg = `<div class="seg l-lseg">${[['st', '팀 순위'], ['tm', '팀 기록']].map(([k, t]) => `<button class="${(tm ? 'tm' : 'st') === k ? 'on' : ''}" data-act="x-lgv" data-v="${k}">${t}</button>`).join('')}</div>`; return sg + (tm ? teamTable(lg, lg.G.out ? null : lg.my) : lgLeagueTab0(lg)); }
+    if (lg.G) {   // 2026-12-26 (사용자 요청): 타자 순위 · 투수 순위를 팀 순위 옆 단추로 (인생모드처럼)
+      const v = ['tm', 'bat', 'pit'].indexOf(X.lgv) >= 0 ? X.lgv : 'st', sg = `<div class="seg l-lseg">${[['st', '팀 순위'], ['bat', '타자 순위'], ['pit', '투수 순위'], ['tm', '팀 기록']].map(([k, t]) => `<button class="${v === k ? 'on' : ''}" data-act="x-lgv" data-v="${k}">${t}</button>`).join('')}</div>`;
+      return sg + (v === 'tm' ? teamTable(lg, lg.G.out ? null : lg.my) : v === 'st' ? lgLeagueTab0(lg) : lgRecTab(lg, v));
+    }
     return lgLeagueTab0(lg);
+  }
+  function lgRecTab(lg, kind) {
+    const g = G(), App = g.App, S = M.leagueSummary(lg, false).stats; App.recKind = kind;
+    return `<div class="panel"><h3>${lg.year} ${kind === 'bat' ? '타자' : '투수'} 순위 TOP 20</h3><div class="tiny muted" style="margin-bottom:6px">맨 윗줄을 누르면 그 기록 순서로 바뀐다</div>${g.recTable(lgFake(lg), S, kind, S[kind], kind === 'bat' ? App.recBat || 'OPS' : App.recPit || 'ERA', { qualify: true, limit: 20, rank: true, team: true, act: 'recsort' })}</div>`;
   }
   function lgLeagueTab0(lg) {
     const sum = M.leagueSummary(lg, false);
     if (lg.cur.awards) sum.awards = lg.cur.awards;
     const pl = lg.cur.phase === 'done' ? postLines(lg.cur.post, id => lgTeamName(lg, id)) : '';
-    return leagueTabHTML(lgFake(lg), sum, `${lg.year} ${MODE[X.mode].title}`, 5, pl ? `<div class="small" style="margin-top:10px">${pl}</div>` : '');
+    return leagueTabHTML(lgFake(lg), sum, `${lg.year} ${MODE[X.mode].title}`, 5, pl ? `<div class="small" style="margin-top:10px">${pl}</div>` : '', !!lg.G);
   }
   // 경기 날짜 표시: 정규시즌은 달력 날짜, 포스트시즌은 시리즈 이름 + 날짜
   const PS_KEY = { WC: 0, SPO: 1, PO: 2, KS: 3 }, PS_NAME = { WC: '와일드카드', SPO: '준PO', PO: 'PO', KS: '한국시리즈' };
@@ -891,6 +898,7 @@ const ModesUI = (function () {
       ${slot && at !== p.pos && ovrAt !== own ? `<div class="tiny muted" style="margin-top:6px">${esc(M.POS_KO[slot] || slot)} 자리 기준 OVR <b>${ovrAt}</b></div>` : ''}
       ${pt ? `<div class="tiny x-warn" style="margin:4px 0 0">${esc(pt)}</div>` : ''}
       ${note ? `<div class="tiny muted" style="margin-top:4px">${note}</div>` : ''}
+      ${X.mode && league() && league().G && window.Mgr && Mgr.recent ? Mgr.recent(league(), p.id, 'x-h4') : ''}
       ${X.mode && league() ? lgHistHTML(league(), p.id) : stat ? `<h4 class="x-h4">이번 시즌</h4><div class="small">${[batLine(stat.b), pitLine(stat.p)].filter(Boolean).join('<br>') || '출전 기록 없음'}</div>` : ''}
       ${vc && !p.filler ? `<h4 class="x-h4">원작</h4><div class="small">통산 WAR <b>${vc.career.war}</b> · ${vc.career.seasons}시즌${vc.career.hof ? ' · <b>명예의 전당</b>' : ''}</div>${vc.career.aw && vc.career.aw.length ? `<div class="stamps sm">${vc.career.aw.map(a => `<span class="stamp ${/MVP|우승|골든/.test(a) ? 'gold' : ''}">${esc(a)}</span>`).join('')}</div>` : ''}` : ''}
       <button class="btn small block" data-act="x-close-btn" style="margin-top:14px">닫기</button>`);
@@ -1240,13 +1248,14 @@ const ModesUI = (function () {
     const fs = farmOn ? M.futStandings(lg) : null, me = fs && fs.find(s => s.id === lg.my), cap = M.MB.fut.cap;
     const tbl = fs ? `<details class="aw-gg" style="margin-top:8px"><summary class="small">퓨처스 순위 보기</summary><table class="lg x-box"><tr><th>순위</th><th>구단</th><th>승</th><th>패</th><th>무</th><th>승차</th></tr>${fs.map(s => `<tr class="${s.id === lg.my ? 'me' : ''}"><td>${s.rank}</td><td>${esc(s.name)} 2군</td><td>${s.w}</td><td>${s.l}</td><td>${s.t}</td><td>${s.gb ? s.gb.toFixed(1) : '-'}</td></tr>`).join('')}</table></details>` : '';
     const capBox = lg.on ? `<div class="panel x-actcap"><b>📥 하루에 보관함에서 ${M.MB.online.actMax}명까지 투입 가능</b><span class="x-actcap-n">오늘 남은 투입 <b class="num">${M.actLeft(lg)}/${M.MB.online.actMax}</b></span></div>` : "";   // 2026-12-07: 랭킹전 하루 투입 제한을 내 선수 맨 위에
-    return `${capBox}<div class="panel"><div class="row" style="align-items:center"><h3 style="margin:0">1군</h3><span class="tiny muted" style="margin-left:8px">${one.length}명 · ${lg.G ? '✔' : '★'} 지금 라인업</span></div>
+    const rl = lg.G && farmOn ? (X.rl === '2' ? '2' : '1') : '';   // 2026-12-26 (사용자 요청): 감독 리그모드 선수단은 1군 · 2군을 따로 본다
+    return `${capBox}${rl ? `<div class="seg l-kseg">${[['1', `1군 ${one.length}명`], ['2', `2군 ${two.length}명`]].map(([k, t]) => `<button class="${rl === k ? 'on' : ''}" data-act="x-rl" data-v="${k}">${t}</button>`).join('')}</div>` : ''}${rl === '2' ? '' : `<div class="panel"><div class="row" style="align-items:center"><h3 style="margin:0">1군</h3><span class="tiny muted" style="margin-left:8px">${one.length}명 · ${lg.G ? '✔' : '★'} 지금 라인업</span></div>
         <div class="tiny muted" style="margin:4px 0 6px">이름을 누르면 넣을 자리를 고르고, 초상화를 누르면 이 모드 역대 기록${lg.on ? ' · 🗑️ 로 기존 구단 선수를 내보낼 수 있다' : ''}${farmOn ? ' · 2군 ↓ 으로 퓨처스에 보내 키울 수 있다' : park ? ' · 2군 ↓ 으로 2군 보관함에 넣으면 라인업에서 빠진다' : ''}</div>
-        ${groups(one)}</div>
+        ${groups(one)}</div>`}
       ${!farmOn && park ? `<div class="panel x-fut"><div class="row" style="align-items:center;gap:8px"><h3 style="margin:0">🗂️ 2군 보관함</h3><span class="tiny muted">${two.length}명</span></div>
         <div class="tiny muted" style="margin:4px 0 6px">2군 보관함 선수는 라인업에 들어가지 않고 경기에도 안 나온다. 1군 ↑ 으로 언제든 다시 올릴 수 있다. 🗑️ 를 누르면 구단에서 뺀다 (보관함 선수는 보관함에 남는다).</div>
         ${two.length ? groups(two) : '<div class="small muted">2군 보관함이 비어 있다. 1군 목록에서 2군 ↓ 로 넣어 보자.</div>'}</div>` : ''}
-      ${farmOn ? `<div class="panel x-fut"><div class="row" style="align-items:center;gap:8px"><h3 style="margin:0">🌱 퓨처스 (2군)</h3><span class="tiny muted">${two.length}명</span><span class="spacer"></span><span class="small">${me && me.w + me.l + me.t ? `<b>${me.rank}위</b> ${me.w}-${me.l}${me.t ? '-' + me.t : ''}` : '개막 전'}</span></div>
+      ${farmOn && rl !== '1' ? `<div class="panel x-fut"><div class="row" style="align-items:center;gap:8px"><h3 style="margin:0">🌱 퓨처스 (2군)</h3><span class="tiny muted">${two.length}명</span><span class="spacer"></span><span class="small">${me && me.w + me.l + me.t ? `<b>${me.rank}위</b> ${me.w}-${me.l}${me.t ? '-' + me.t : ''}` : '개막 전'}</span></div>
         <div class="tiny muted" style="margin:4px 0 6px">2군 선수는 1군 경기에 못 나오고 퓨처스에서 뛴다. 많이 뛸수록 다음 해 더 자란다.</div>
         ${two.length ? groups(two) : '<div class="small muted">2군 선수가 없다. 1군 목록에서 2군 ↓ 로 내려 보자.</div>'}${tbl}</div>` : ''}
       ${lg.G && window.Mil ? Mil.panel(lg) : ''}
@@ -1287,6 +1296,7 @@ const ModesUI = (function () {
     sheet(`<div class="row" style="gap:10px;align-items:center"><canvas class="x-av" width="16" height="16" data-av="${a.av}" data-color="${esc(a.color)}" style="width:52px;height:52px"></canvas>
         <div style="flex:1"><b style="font-size:17px">${esc(p.name)}</b><div class="tiny muted">${esc(M.isCloser(p) ? '마무리' : M.POS_KO[p.pos] || p.pos)} · ${esc(lg.club.name)} · ${R.seasons.length}시즌${p.filler ? ' · 생성 선수' : ''}</div></div>
         <div class="x-card-ovr big"><b class="num">${p.ovr || M.dispOvr(p.r, p.pos)}</b><i>OVR</i></div></div>
+      ${lg.G && window.Mgr && Mgr.recent ? Mgr.recent(lg, id, 'x-h4') : ''}
       <h4 class="x-h4">우승 · 수상</h4>
       ${champs.length || titles.length ? `<div class="stamps sm">${champs.map(y => `<span class="stamp gold">🏆 ${y} 우승</span>`).join('')}${titles.map(t => `<span class="stamp ${/MVP|골든/.test(t) ? 'gold' : ''}">${esc(t)}</span>`).join('')}</div>` : '<div class="tiny muted">아직 없음</div>'}
       ${showB ? `<h4 class="x-h4">타격 기록</h4>${batTab}` : ''}${showP ? `<h4 class="x-h4">투구 기록</h4>${pitTab}` : ''}
@@ -3572,6 +3582,7 @@ const ModesUI = (function () {
       case 'x-go': if (X.watch) watchEnd(); go(v || 'x-online'); break;
       case 'x-watch-start': if (X.mode === 'on') rkStart(); else watchStart(); break;
       case 'x-lgv': X.lgv = v; G().render(); break;
+      case 'x-rl': X.rl = v; G().render(); break;
       case 'x-rk-go': rkStart(); break;
       case 'x-rk-skip': rkStart({ skip: 1 }); break;
       case 'x-rk-modes': rkModes(); break;

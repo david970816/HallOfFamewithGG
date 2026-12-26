@@ -14,8 +14,8 @@ const Life = (() => {
   const BAT = S.BAT || ['con', 'pow', 'eye', 'spd', 'def', 'arm'], PIT = S.PIT || ['vel', 'ctl', 'stf', 'brk', 'sta', 'men'];
   const KO = { con: '컨택', pow: '파워', eye: '선구안', spd: '주력', def: '수비', arm: '어깨', vel: '구속', ctl: '제구', stf: '구위', brk: '변화구', sta: '체력', men: '멘탈' };
   const POS = [['C', '포수'], ['1B', '1루수'], ['2B', '2루수'], ['3B', '3루수'], ['SS', '유격수'], ['LF', '좌익수'], ['CF', '중견수'], ['RF', '우익수'], ['SP', '선발투수'], ['RP', '구원투수']];
-  const POS_KO = Object.assign(Object.fromEntries(POS), { DH: '지명타자', P: '투수' });   // 지명타자는 생성 화면에 없고 33-5 전문 타자 전환으로만 된다
-  const isP = pos => pos === 'SP' || pos === 'RP' || pos === 'P';   // 'P' = 만들 때 고른 '투수' (보직 미정)
+  const POS_KO = Object.assign(Object.fromEntries(POS), { DH: '지명타자', P: '투수', CL: '마무리투수' });   // 지명타자는 생성 화면에 없고 33-5 전문 타자 전환으로만 된다
+  const isP = pos => pos === 'SP' || pos === 'RP' || pos === 'CL' || pos === 'P';   // 'P' = 만들 때 고른 '투수' (보직 미정) · 'CL' = 보관함의 마무리 투수
   // 투수 보직 (사용자 요청): 처음에는 '투수'로만 시작 (me.pu = 보직 미정, 안에서는 SP로 둔다) → 고교 졸업 때 선발/구원을 고른다 → 이후 보직 훈련(숙련 rprof) + 감독 면담으로 바꾼다 [기본값 M9]
   const RPROF = { pick: 100, other: 40, need: 60, tr: 3 };   // 보직 훈련 1번 +3 → 7번이면 요청 가능
   const posKo = me => me && me.pu ? '투수' : POS_KO[me.pos];
@@ -6688,7 +6688,9 @@ const Life = (() => {
         else if (p.age >= FOR.old) out = '계약 만료(나이)';
         else if (pit) { const K = FOR.keepP, z = foMax(p); out = l.ip < K.ip0 * z || l.era > K.cut ? '재계약 포기' : l.ip >= K.ip * z && l.era <= K.era ? null : R() < kp ? null : '재계약 포기'; }
         else { const K = FOR.keepB; out = l.pa < K.pa0 || l.ops < K.cut ? '재계약 포기' : l.pa >= K.pa && l.ops >= K.ops ? null : R() < kp ? null : '재계약 포기'; }
-        const fd = D9 && D9.t === t.id ? D9.by[id] : null; if (fd && out !== '해외 진출') out = fd === 'keep' ? null : '재계약 포기'; else if (fd && fd !== 'keep') out = '재계약 포기';
+        const fd = D9 && D9.t === t.id ? D9.by[id] : null, me8 = !!(lg.G && lg.G.foMe === t.id);
+        if (me8 && !fd && out !== '해외 진출') { const W8 = lg.G.foW && lg.G.foW.y === y + 1 ? lg.G.foW : (lg.G.foW = { y: y + 1, L: [] }); W8.L.push({ id, n: ten, x: l.pa || l.ip ? foTxt(p, l) : '' }); if (ten === FOR.legend) p.fxLeg = y; return; }   // 2026-12-26 (사용자 요청): 감독 리그모드의 내 구단 재계약은 새해에 묻고 3월까지 정한다
+        if (fd && out !== '해외 진출') out = fd === 'keep' ? null : '재계약 포기'; else if (fd && fd !== 'keep') out = '재계약 포기';
         if (!out) {
           (kept[t.id] = kept[t.id] || []).push(p.name);
           if (t.id === my) foHis(st, { t: t.id, name: p.name, pos: p.pos, k: '재계약', why: foTxt(p, l) });   // 다른 구단 재계약은 패널 표에서 본다
@@ -10441,7 +10443,7 @@ const Life = (() => {
   // 2026-12-23 (사용자 요청): 능력을 별 다섯 개로 (반 개씩). 현재 능력은 누구나, 잠재력은 감독 모드에서 내 구단과 스카우트한 선수만
   const STV = [50, 55, 60, 65, 69, 73, 77, 82], starN = v => 1 + STV.filter(x => v >= x).length * 0.5;
   const starH = n => `<span class="st5" title="별 ${n}개"><i style="width:${n * 20}%"></i></span>`;
-  function plSheet(st, id, more, top) {   // more: 감독 모드가 아래에 덧붙이는 칸 · top: 이름 아래 (잠재력 별)
+  function plSheet(st, id, more, top, mid) {   // more: 감독 모드가 아래에 덧붙이는 칸 · top: 이름 아래 (잠재력 별) · mid: 능력치 바로 아래 (최근 경기)
     const lg = proLg(st), A = G(), fr9 = lg && (inFr(lg, id) || (lg.G && (lg.farm || []).indexOf(id) >= 0)); let p = lg && (lg.players[id] || (lg.G && lg.cards || {})[id]), h = '', head = '';
     const cd9 = !!(p && lg.G && (lg.cards || {})[id]), kA = a => cd9 ? a : kAge(a); let hs = null, dr = null;
     if (!p && /^D:/.test(id)) { const [, y, no] = id.split(':'); dr = ((st.drafts || {})[y] || { picks: [] }).picks.find(x => String(x[1]) === no); if (dr) dr = { y, r: dr[0], no: dr[1], t: dr[2], name: dr[4], sch: dr[5], pos: dr[6], hid: dr[3], kind: dr[8], ln: dr[9] }; if (dr) { const z = hwFind(st, dr.hid, y), q9 = lg && lg.dq && lg.dq.L.find(x => x.p.id === 'W:' + dr.hid); hs = z ? z.p : null; if (q9) hs = Object.assign({}, hs || {}, q9.p, { grade: hs && hs.grade, sch: hs && hs.sch }); } }
@@ -10457,7 +10459,7 @@ const Life = (() => {
     if (p && lg.cur && lg.cur.phase === 'reg' && !lg.G && M.moIc(lg, id)) h += `<div class="small" style="margin-top:4px">${M.moWord(lg, id).join(' ')}</div>`;
     if (q) h += `<h4>능력치</h4>${(pit ? PIT : BAT).map(k => `<div class="row l-stat"><span style="width:58px">${KO[k]}</span><div class="l-bar"><i style="width:${Math.min(100, dispV(q.r[k]))}%"></i></div><b class="num" style="width:30px;text-align:right">${dispV(q.r[k])}</b></div>`).join('')}`;
     if (p) {
-      const rows = phRows(st, lg, id, pit); h += `${lgDetail(lg, id, pit)}<h4>시즌별 성적 · 1군</h4>${phTable(st, rows, pit, lg)}`;
+      const rows = phRows(st, lg, id, pit); h += `${mid || ''}${lgDetail(lg, id, pit)}<h4>시즌별 성적 · 1군</h4>${phTable(st, rows, pit, lg)}`;
       const fr8 = t && fr9 && !inFr(lg, id) && lg.cur.fut && lg.cur.fut.stats[id], fs9 = fr8 || (t && inFr(lg, id) ? frStat(lg, t, id) : null); if (fs9) h += `<h4>${lg.year} 퓨처스 성적${fr8 ? '' : ' <span class="tiny muted">(추정)</span>'}</h4><div class="small">${esc(statLine(fs9) || '기록 없음')}</div>`;
       const c = t ? ctAny(st, lg, id) : null;
       if (c) h += `<h4>계약</h4><div class="small">${esc(c.kind)} · ${c.y0 === c.y1 ? `${c.y0}시즌` : `${c.y0}~${c.y1}시즌`}<br>${c.sub ? esc(c.sub) : `연봉 <b>${wonTxt(c.aav)}</b>`}${c.est ? ' <span class="tiny muted">(추정)</span>' : ''}${c.total ? ` · 보장 총액 ${wonTxt(c.total)}` : ''}${c.yrs ? `<br>프로 ${c.yrs}년 차${c.left != null ? (c.left ? ` · FA 자격까지 약 ${c.left}시즌` : ' · FA 자격 있음') : ''}` : ''}</div>`;

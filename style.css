@@ -485,7 +485,7 @@ table.lg tr.me td { background: rgba(196,53,43,.1); font-weight: 800; }
 /* ---------- 전환점 모달 ---------- */
 .overlay { position: fixed; inset: 0; background: rgba(15, 18, 26, .55); display: flex; align-items: flex-end; justify-content: center; z-index: 50; animation: fade .2s ease both; padding: 12px; }
 @keyframes fade { from { opacity: 0; } }
-.sheet { width: 100%; max-width: 440px; background: var(--paper); border-radius: 20px; padding: 18px; box-shadow: 0 20px 50px rgba(0,0,0,.3); animation: up .3s ease both; margin-bottom: env(safe-area-inset-bottom); }
+.sheet { width: 100%; max-width: 440px; max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain; background: var(--paper); border-radius: 20px; padding: 18px; box-shadow: 0 20px 50px rgba(0,0,0,.3); animation: up .3s ease both; margin-bottom: env(safe-area-inset-bottom); }
 .speaker { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; }
 .avatar-sq { width: 40px; height: 40px; border-radius: 10px; background: var(--navy); color: var(--paper); display: grid; place-items: center; font-weight: 900; font-size: 15px; flex: none; }
 .speaker b { display: block; font-size: 14px; }
@@ -1830,3 +1830,13 @@ button .bar .lbl { text-decoration: none; }
 .m-srest .l-stat { gap: 8px; align-items: center; } .m-srest .l-stat > span { font-size: 12px; font-weight: 800; }
 .m-srest .btn { margin-top: 8px; }
 .x-mc-grid:not(.x-rotrow) .x-mc.next::before { content: none; }   /* 대체 선발은 칸 이름에 "오늘 선발"로 적는다 */
+/* 공지 투표 */
+.poll { margin-top: 12px; padding: 14px 12px 12px; border-radius: 12px; background: var(--paper2); }
+.poll-h { font-size: 13px; font-weight: 800; color: var(--red); margin-bottom: 8px; }
+.poll-q { margin-bottom: 14px; } .poll-q > b { display: block; font-size: 14px; margin-bottom: 6px; }
+.poll-o, .poll-r { position: relative; display: flex; align-items: center; width: 100%; min-height: 42px; margin-top: 6px; padding: 8px 12px; border-radius: 10px; font: inherit; font-size: 14px; text-align: left; color: var(--ink); background: var(--paper); border: 0; box-shadow: inset 0 0 0 1.5px rgba(0,0,0,.12); overflow: hidden; }
+.poll-o { cursor: pointer; }
+.poll-o.on, .poll-r.on { font-weight: 800; box-shadow: inset 0 0 0 2px var(--red); }
+.poll-r i { position: absolute; inset: 0 auto 0 0; background: rgba(200, 50, 45, .14); } .poll-r span { position: relative; flex: 1; } .poll-r em { position: relative; font-style: normal; font-weight: 800; }
+.poll-err { color: var(--red); margin-bottom: 8px; }
+.poll-adm { margin-top: 10px; padding: 10px; border-radius: 10px; border: 1.5px dashed rgba(0,0,0,.25); } .poll-adm > b { font-size: 12px; }

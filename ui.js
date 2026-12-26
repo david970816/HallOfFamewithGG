@@ -233,8 +233,39 @@
       + CT.guide.map(s => `<div class="panel guide-sec"><h3>${esc(s.title)}</h3>${s.body.map(p => `<p>${esc(p)}</p>`).join('')}</div>`).join(''));
   }
   function viewNotice() {
-    return pageShell('공지사항', CT.notices.length ? CT.notices.map(n => `<div class="panel guide-sec"><div class="tiny muted">${esc(n.date)}</div><h3>📢 ${esc(n.title)}</h3>${n.body.map(p => `<p>${esc(p)}</p>`).join('')}${n.highlight ? `<p class="notice-hl">${esc(n.highlight)}</p>` : ''}</div>`).join('')
+    return pageShell('공지사항', CT.notices.length ? CT.notices.map(n => `<div class="panel guide-sec"><div class="tiny muted">${esc(n.date)}</div><h3>📢 ${esc(n.title)}</h3>${n.body.map(p => `<p>${esc(p)}</p>`).join('')}${n.highlight ? `<p class="notice-hl">${esc(n.highlight)}</p>` : ''}${pollHTML(n.poll)}</div>`).join('')
       : '<div class="panel muted small">공지사항이 없다.</div>');
+  }
+  // 공지 투표 (2026-12-26 사용자 요청): 기기마다 한 표, 다시 투표하면 답만 바뀐다. 서버 supabase-poll.sql. 내 답은 이 기기에도 적어 둔다
+  const KEY_POLL = 'dugout_poll', PL = {};   // PL[id] = { sel 고르는 중인 답, edit 다시 고르는 중, busy, err, res 결과, at 결과를 받은 시각 }
+  const pollOf = id => (CT.notices.find(n => n.poll && n.poll.id === id) || {}).poll, pollMine = id => (PL[id] || {}).my || (store.get(KEY_POLL, {}) || {})[id] || null;   // my: 저장 공간이 꽉 차 적어 두지 못해도 결과는 보인다
+  function pollHTML(P) {
+    if (!P) return ''; const s = PL[P.id] || (PL[P.id] = { sel: [] }), my = pollMine(P.id), show = P.closed || (my && !s.edit);
+    const adm = App.admin && !!s.res; if (App.admin) pollLoad(P.id);   // 결과는 관리자만 본다 (2026-12-26 사용자 요청)
+    const cnt = (q, o) => ((s.res || []).find(r => r.q === q + 1 && r.o === o + 1) || { n: 0 }).n * 1;
+    const body = P.qs.map((x, q) => {
+      const tot = x.a.reduce((a, _, o) => a + cnt(q, o), 0);
+      return `<div class="poll-q"><b>${q + 1}. ${esc(x.q)}</b>${x.a.map((t, o) => {
+        const on = show ? !!my && my[q] === o + 1 : s.sel[q] === o + 1;
+        return show ? `<div class="poll-r${on ? ' on' : ''}"><span>${on ? '✓ ' : ''}${esc(t)}</span></div>`
+          : `<button class="poll-o${on ? ' on' : ''}" data-act="poll-pick" data-v="${esc(P.id)}" data-q="${q}" data-o="${o + 1}" aria-pressed="${on}">${esc(t)}</button>`; }).join('')}${adm ? `<div class="poll-adm"><b>관리자만 보이는 결과 · ${tot}표</b>${x.a.map((t, o) => { const pc = tot ? Math.round(cnt(q, o) * 100 / tot) : 0; return `<div class="poll-r"><i style="width:${pc}%"></i><span>${esc(t)}</span><em class="num">${cnt(q, o)}표 · ${pc}%</em></div>`; }).join('')}</div>` : ''}</div>`; }).join('') + (App.admin && s.rerr ? '<div class="small poll-err">관리자: 결과를 불러오지 못했다. Supabase에서 supabase-poll.sql을 실행했는지 확인.</div>' : '');
+    const ready = P.qs.every((_, q) => s.sel[q]), foot = P.closed ? '<div class="small muted">투표가 끝났습니다.</div>'
+      : show ? `<div class="row" style="align-items:center;gap:8px"><span class="small" style="flex:1">참여해 주셔서 감사합니다.</span><button class="btn small" data-act="poll-edit" data-v="${esc(P.id)}">답 바꾸기</button></div>`
+      : `${s.err ? `<div class="small poll-err">${esc(s.err)}</div>` : ''}<button class="btn go block" data-act="poll-send" data-v="${esc(P.id)}" ${ready && !s.busy ? '' : 'disabled'}>${s.busy ? '보내는 중…' : ready ? '투표하기' : '모두 골라 주세요'}</button>`;
+    return `<div class="poll" data-poll="${esc(P.id)}"><div class="poll-h">🗳️ 투표</div>${body}${foot}</div>`;
+  }
+  function pollDraw(id) { document.querySelectorAll('.poll').forEach(e => { if (e.dataset.poll === id) e.outerHTML = pollHTML(pollOf(id)); }); }   // 투표 칸만 다시 그린다
+  function pollLoad(id) {
+    const s = PL[id]; if (!LB_ON || s.ld || (s.at && Date.now() - s.at < 60000)) return; s.ld = true;
+    lbFetch('rpc/poll_result', { method: 'POST', body: JSON.stringify({ p_poll: id, p_key: store.get(KEY_ADMIN, '') || '' }) }).then(r => { s.res = r || []; s.rerr = false; }).catch(() => { s.rerr = true; }).then(() => { s.ld = false; s.at = Date.now(); pollDraw(id); });
+  }
+  function pollSend(id) {
+    const P = pollOf(id), s = PL[id]; if (!P || !s || s.busy || !P.qs.every((_, q) => s.sel[q])) return; const ans = s.sel.slice();
+    if (!statOK()) { s.err = '테스트 화면에서는 투표를 보내지 않습니다.'; pollDraw(id); return; }
+    s.busy = true; s.err = ''; pollDraw(id);
+    lbFetch('rpc/poll_send', { method: 'POST', body: JSON.stringify({ p_poll: id, p_dev: devId(), p_ans: ans }) })
+      .then(() => { const m = store.get(KEY_POLL, {}) || {}; m[id] = ans; store.set(KEY_POLL, m); s.my = ans; s.edit = false; s.at = 0; }).catch(() => { s.err = '투표를 보내지 못했습니다. 잠시 뒤 다시 시도해 주세요.'; })
+      .then(() => { s.busy = false; pollDraw(id); });
   }
   // 51차: 새 공지 팝업 — 가장 최신 공지 하나를 보여 주고, 닫거나 '공지사항 전체 보기'를 누르면 본 것으로 기록 (빨간 점도 사라짐)
   function noticeModal() {
@@ -245,7 +276,7 @@
       <div class="notice-pop-kicker">📢 공지사항</div>
       <div class="tiny muted">${esc(n.date)}</div>
       <h3 id="notice-pop-title">${esc(n.title)}</h3>
-      <div class="notice-pop-body">${n.body.map(p => `<p>${esc(p)}</p>`).join('')}${n.highlight ? `<p class="notice-hl">${esc(n.highlight)}</p>` : ''}</div>
+      <div class="notice-pop-body">${n.body.map(p => `<p>${esc(p)}</p>`).join('')}${n.highlight ? `<p class="notice-hl">${esc(n.highlight)}</p>` : ''}${pollHTML(n.poll)}</div>
       <div class="row" style="gap:8px;margin-top:12px">${more ? '<button class="btn" data-act="notice-all" style="flex:1">공지사항 전체 보기</button>' : ''}<button class="btn go" data-act="notice-close" style="flex:1">확인</button></div>
     </div></div>`;
   }
@@ -2961,6 +2992,9 @@
       case 'cardimg': cardImage(); break;
       case 'reccard': showRecCard(v); break;
       case 'notice-close': if (el.classList.contains('notice-overlay') && e.target.closest('.notice-pop')) break; App.noticePop = false; markSeen('notice'); $modal.innerHTML = ''; render(); break;
+      case 'poll-pick': { const s = PL[v]; if (s && !s.busy) { s.sel[+el.dataset.q] = +el.dataset.o; s.err = ''; pollDraw(v); } break; }
+      case 'poll-send': pollSend(v); break;
+      case 'poll-edit': { const s = PL[v]; if (s) { s.edit = true; s.sel = (pollMine(v) || []).slice(); pollDraw(v); } break; }
       case 'ask-open': askModal(); break;
       case 'badge-info': badgeModal(el.dataset.v); break;
       case 'badge-close': if (el.classList.contains('notice-overlay') && e.target.closest('.notice-pop')) break; $modal.innerHTML = ''; break;
