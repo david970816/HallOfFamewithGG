@@ -1676,7 +1676,7 @@ const Mgr = (() => {
     return `${plBox(lg)}${acPanel(lg)}<div class="panel"><h3>🧢 ${esc(lg.G.name)} 감독 경력</h3><div class="l-cells" style="--x:1"><div class="m-cell"><span>시즌</span><b class="num">${L0.length}</b></div><div class="m-cell"><span>우승</span><b class="num">${c(x => x.champ)}</b></div><div class="m-cell"><span>가을야구</span><b class="num">${c(x => x.rank <= 5)}</b></div><div class="m-cell"><span>통산</span><b class="num">${L0.reduce((a, x) => a + x.w, 0)}승</b></div></div>
       ${L0.slice().reverse().map(x => `<div class="l-hrow small">${x.year} · ${esc(x.club || lg.club.name)} · ${x.rank}위 ${x.w}승 ${x.l}패${x.champ ? ' 🏆' : ''} <span class="muted">· 목표 ${esc(GOAL[x.goal] || '-')} ${x.ok ? '✅' : '❌'}</span></div>`).join('') || '<div class="small muted" style="margin-top:8px">첫 시즌이 끝나면 여기에 쌓인다.</div>'}</div>
       ${(lg.legends || []).length || (lg.fame || []).length ? `<div class="panel"><h3>🏅 ${esc(lg.club.name)} 레전드</h3>${(lg.legends || []).map(x => `<div class="l-hrow small"><b class="num">${x.num}번</b> ${esc(x.name)} 영구결번 <span class="muted">(${x.at || x.year})</span></div>`).join('')}${(lg.fame || []).map(x => `<div class="l-hrow small">🏛️ ${esc(x.name)} 구단 명예의 전당 <span class="muted">(${x.at}) · ${x.q.yrs}시즌 WAR ${x.q.war}</span></div>`).join('')}</div>` : ''}
-      <button class="btn block" data-act="m-recs" style="margin-bottom:10px">📖 올해 지난 경기 ${lg.G.rec.length}경기 보기</button>${I().clubBookHTML(lg)}${I().histPanel(lg.hist, I().lgFake(lg), id => tn(lg, id), h => `${h.year} · ${h.championName || ''} 우승`)}`;
+      <button class="btn block" data-act="m-recs" style="margin-bottom:10px">📖 올해 지난 경기 ${lg.G.rec.length}경기 보기</button>${L.carTop(lg.G.w, lg, +V.cark || 0)}${I().clubBookHTML(lg)}${I().histPanel(lg.hist, I().lgFake(lg), id => tn(lg, id), h => `${h.year} · ${h.championName || ''} 우승`)}`;
   }
   const vRecs = lg => `<div class="l-top"><button class="l-back" data-act="m-page" data-v="">‹ 뒤로</button><b class="l-brand">지난 경기</b><span class="spacer"></span><span class="tiny muted">${lg.year}</span></div><div class="panel">${lg.G.rec.slice().reverse().map(x => recRow(lg, x, true)).join('') || '<div class="small muted">아직 치른 경기가 없다.</div>'}</div><div class="tiny muted">🧢 = 승부처에서 내가 지시한 타석</div>`;
   const LUS = { ask: ['매번 확인'], auto: ['자동 확정'] };
@@ -1885,6 +1885,7 @@ const Mgr = (() => {
       case 'm-more': V.more = 1; re(); break;
 
       case 'm-recs': V.page = 'recs'; re(true); break;
+      case 'm-cark': V.cark = +v; re(); break;
       case 'm-opt': { G.set[el.dataset.k] = v; const m = el.dataset.k === 'lu' && v === 'auto' ? luNeed(lg) : null; if (m) answer(lg, m.id, 'auto'); done(); break; }
       case 'm-ext': xPop(lg, v); break;
       case 'm-xgo': xAsk(lg, v, el.dataset.k); A.$modal.innerHTML = ''; done(); break;

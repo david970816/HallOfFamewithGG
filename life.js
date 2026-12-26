@@ -3841,6 +3841,7 @@ const Life = (() => {
     const A = atOf(st), lg = st.lg; if (A.done === lg.year) return; A.done = lg.year;
     for (const [id, s] of Object.entries(lg.cur.stats)) {
       const e = A.p[id] || (A.p[id] = { n: id === 'ME' ? st.me.name : (lg.players[id] || {}).name || id, v: [0, 0, 0, 0, 0, 0] });
+      if (!e.pa) { e.pa = 1; const p9 = lg.players[id]; if (p9) ATC.forEach(([k, , side], i) => { if ((side === 'p') === isP(p9.pos)) e.v[i] += preSum(st, lg, id, k); }); }   // 게임을 시작하기 전의 실제 기록 (한 번만)
       e.t = s.t; ATC.forEach(([k, , side], i) => e.v[i] += s[side][k] || 0); e.y = lg.year;
     }
     // 크기: 은퇴한 선수 중 어느 부문 상위 50에도 없는 사람은 지운다
@@ -3850,7 +3851,8 @@ const Life = (() => {
   }
   function atRows(st, ci) {   // 시즌 중이면 올해 기록을 더한 값
     const A = atOf(st), lg = st.lg, live = lg && A.done !== lg.year && lg.cur.stats, out = {};
-    for (const [id, e] of Object.entries(A.p)) out[id] = { id, n: e.n, t: e.t, v: e.v[ci] };
+    const [k9, , sd9] = ATC[ci]; for (const [id, e] of Object.entries(A.p)) out[id] = { id, n: e.n, t: e.t, v: e.v[ci], pa: e.pa };
+    if (lg) for (const t of lg.teams) for (const id of t.roster.concat(t.fr || [])) { const p = lg.players[id], o = out[id]; if (!p || (o && o.pa) || isP(p.pos) !== (sd9 === 'p')) continue; const v = preSum(st, lg, id, k9); if (!v) continue; if (o) o.v += v; else out[id] = { id, n: p.name, t: t.id, v }; }
     if (live) for (const [id, s] of Object.entries(lg.cur.stats)) { const o = out[id] || (out[id] = { id, n: id === 'ME' ? st.me.name : (lg.players[id] || {}).name || id, t: s.t, v: 0 }); o.v += s[ATC[ci][2]][ATC[ci][0]] || 0; o.t = s.t; }
     const L = Object.values(out).filter(x => x.v > 0).sort((a, b) => b.v - a.v || (a.id === 'ME' ? -1 : 0));
     let rank = 0; L.forEach((x, i) => { if (i === 0 || x.v !== L[i - 1].v) rank = i + 1; x.rank = rank; x.tie = (L[i - 1] && L[i - 1].v === x.v) || (L[i + 1] && L[i + 1].v === x.v); });
@@ -3865,7 +3867,7 @@ const Life = (() => {
     return `${head} ${tgt.rank}위 ${tgt.n}${same.length > 1 ? ` 외 ${same.length - 1}명` : ''}과(와) 공동 순위까지 ${d}개, 단독 추월까지 ${d + 1}개.`;
   }
   function atBook(st, quiet) {   // 통산 1위(단독) 보유자가 바뀌면 신기록 기사 (이전·신규 보유자 ID·구단·경기·수치 저장)
-    const A = atOf(st);
+    const A = atOf(st); if (!A.pv) { A.pv = 1; A.book = {}; }   // 실제 기록을 더하면서 1위가 바뀐 것은 신기록 기사로 내지 않는다
     ATC.forEach(([k, cat], ci) => {
       const L = atRows(st, ci), top = L[0]; if (!top || (L[1] && L[1].v === top.v)) return;
       const b = A.book[ci];
@@ -3877,7 +3879,7 @@ const Life = (() => {
       const key = `rec|${ci}|${top.id}|${st.lg.year}|new`; if (A.news[key]) return; A.news[key] = 1;
       const art = { key, ci, id: top.id, v: top.v, d: st.date };
       A.art.unshift(art); A.art = A.art.slice(0, 40);
-      const m = mail(st, { cat: '기록', from: '기록위원회', title: `📜 통산 ${cat} 1위 — ${top.n} ${top.v}`, body: `${top.n}(${tName(st, top.t)})이(가) 통산 ${cat} ${top.v}개로 단독 1위에 올랐다.\n이전 보유: ${b.n}(${tName(st, b.t)}) ${b.v}개 (${dTxt(b.d)}부터).\n집계: ${A.y0}년부터 이 리그.`, stopK: top.id === 'ME' ? 'rec' : null }, top.id === 'ME');
+      const m = mail(st, { cat: '기록', from: '기록위원회', title: `📜 통산 ${cat} 1위 — ${top.n} ${top.v}`, body: `${top.n}(${tName(st, top.t)})이(가) 통산 ${cat} ${top.v}개로 단독 1위에 올랐다.\n이전 보유: ${b.n}(${tName(st, b.t)}) ${b.v}개 (${dTxt(b.d)}부터).\n집계: 실제 KBO 기록 + 이 리그에서 뛴 기록.`, stopK: top.id === 'ME' ? 'rec' : null }, top.id === 'ME');
       art.mail = m.id;
     });
   }
@@ -3900,7 +3902,7 @@ const Life = (() => {
       ${my ? `<div class="small" style="margin:6px 0;padding:6px;background:#f6f1e4;border-radius:6px">🎯 ${esc(my)}</div>` : ''}
       ${b ? `<div class="tiny muted">기록 보유: ${esc(b.n)}(${esc(tName(st, b.t))}) ${b.v}${b.prev ? ` · 이전 ${esc(b.prev.n)} ${b.prev.v}` : ''}</div>` : ''}
       <table class="tbl small" style="width:100%"><tr><th>순위</th><th>선수</th><th>구단</th><th>통산</th></tr>${L.slice(0, 20).map(x => `<tr ${x.id === 'ME' ? 'style="font-weight:700;background:#fff6d8"' : ''}><td>${x.tie ? '공동 ' : ''}${x.rank}</td><td>${esc(x.n)}</td><td>${esc(tName(st, x.t))}</td><td>${x.v}</td></tr>`).join('')}${(() => { const me = L.find(x => x.id === 'ME'); return me && me.rank > 20 ? `<tr style="font-weight:700"><td>${me.rank}</td><td>${esc(me.n)}</td><td>${esc(tName(st, me.t))}</td><td>${me.v}</td></tr>` : ''; })()}</table>
-      <div class="tiny muted">${A.y0 || '-'}년(이 인생의 프로 첫 해)부터 이 리그 1군 정규시즌 집계. 동률은 공동 순위, 다음 순위는 동률 인원만큼 건너뛴다.</div></div>`;
+      <div class="tiny muted">1군 정규시즌 통산이다. ${PAST_NOTE} 게임이 시작되기 전에 은퇴한 선수는 없다. 동률은 공동 순위, 다음 순위는 동률 인원만큼 건너뛴다.</div></div>`;
   }
 
   // ---------- ④ 리그 생태계 점검 (27-1 4단계): 중복 선수 · 소속 누락 · 중복 계약 ----------
@@ -4283,7 +4285,7 @@ const Life = (() => {
     const seed = T.hash(st.seed + '|pro') >>> 0, { teams, players } = kboRost(seed), my = teams[0].id;
     const lg = { v: 1, mode: 'league', seed, my, shadow: 1, club: { name: teams[0].name, emblem: '⚾', color: teams[0].color, from: teams[0].name }, year: y, season: 1, teams, players, cards: {}, lineup: null, lineups: {}, hist: [], cardRec: {}, ageV: 1, capV: 1, realV: 1, aiV: 2, fnV: 1, fillV: 7, life: true, brk: 1 };
     for (const t of teams) { lg.lineups[t.id] = M.autoLineup(t.roster.map(id => players[id])); for (const id of t.roster) if (players[id].age == null) players[id].age = T.aiAge0(id, players[id], y); }   // 실제 선수는 실제 나이 (개막 해 − 출생연도)
-    lg.lineup = lg.lineups[my]; frInit(st, lg, true); T.startLeagueSeason(lg);
+    lg.lineup = lg.lineups[my]; frInit(st, lg, true); T.startLeagueSeason(lg); nameUniq(st, lg);
     return lg;
   }
   const plgName = (lg, id) => ((lg.teams.find(t => t.id === id)) || {}).name || id;
@@ -6228,7 +6230,7 @@ const Life = (() => {
   const pct = v => isFinite(v) ? (v * 100).toFixed(1) + '%' : '-';
   function recBat(b, L) {
     if (!b.PA) return null;
-    const obp = (b.H + b.BB) / b.PA, slg = (b.H + b.D + 2 * b.T + 3 * b.HR) / Math.max(1, b.AB), avg = b.H / Math.max(1, b.AB);
+    const obp = (b.H + b.BB + (b.HP || 0)) / b.PA, slg = (b.H + b.D + 2 * b.T + 3 * b.HR) / Math.max(1, b.AB), avg = b.H / Math.max(1, b.AB);
     const bip = b.AB - b.K - b.HR;
     return { 타율: f3(avg), 출루율: f3(obp), 장타율: f3(slg), OPS: f3(obp + slg), 'OPS+': L ? Math.round(100 * (obp / L.obp + slg / L.slg - 1)) : '-', 'wRC+': L && L.lw ? S.wRCp(b, L.lw) : '-', 가중출루율: f3(S.wOBA(b)), 순장타율: f3(slg - avg), '인플레이 타율': bip > 0 ? f3((b.H - b.HR) / bip) : '-', '볼넷 비율': pct(b.BB / b.PA), '삼진 비율': pct(b.K / b.PA), '볼넷/삼진': b.K ? f2(b.BB / b.K) : '-' };
   }
@@ -10377,6 +10379,42 @@ const Life = (() => {
   }
   function rkUse(st) { return (st.hist || []).reduce((a, h) => h.k ? [a[0] + h.k.b.PA, a[1] + h.k.p.outs] : a, [0, 0]); }   // 앞선 시즌까지 내 1군 [타석, 아웃]
   const phObj = r => { const o = {}; (r[2] ? PHP : PHB).forEach((k, i) => { o[k] = r[4 + i]; }); return o; };
+  // ---------- 빌드 131 (사용자 요청): 첫 명단 실제 선수의 지난 KBO 1군 기록 (past.js · 게임 파일에만 있고 저장에는 넣지 않는다) ----------
+  //   '이름|출생연도': 'b' 또는 'p' + '연도(두 자리)구단,숫자…' 를 ; 로 이은 글자. 비어 있는 칸은 자료에 없던 값
+  const PSB = ['G', 'AB', 'R', 'H', 'D', 'T', 'HR', 'RBI', 'SB', 'CS', 'BB', 'HP', 'K', 'PA'], PSP = ['G', 'GS', 'W', 'L', 'SV', 'HLD', 'outs', 'H', 'HR', 'BB', 'K', 'ER', 'BF', 'CG', 'SHO'], psC = {};
+  const PCUT = {};   // 자료가 어느 해에서 끊긴 선수가 생기면 '이름|출생연도': 마지막 해 (그 뒤 KBO 성적을 모른다). 2026-12-27에 네 명을 모두 채웠다
+  function pastOf(p, pit) {   // [{ y, t, s, re: 1 }]
+    if (!p || !p.by || !window.KBO_PAST) return []; const k = `${String(p.name).replace(/[a-z]$/, '')}|${p.by}`, raw = window.KBO_PAST[k]; if (!raw || (raw[0] === 'p') !== !!pit) return [];
+    return psC[k] || (psC[k] = raw.slice(1).split(';').map(x => { const v = x.split(','), m = /^(\d\d)([A-Z]+)$/.exec(v[0]), s = {}; (pit ? PSP : PSB).forEach((c, i) => { s[c] = v[i + 1] === '' || v[i + 1] == null ? null : +v[i + 1]; }); if (!pit && !s.PA) s.PA = s.AB + (s.BB || 0) + (s.HP || 0); return { y: 2000 + +m[1], t: m[2], w: null, s, re: 1, cut: PCUT[k] || 0 }; }));
+  }
+  const pastY0 = lg => Math.min(lg.year, ...(lg.hist || []).map(h => h.year));   // 이 리그가 시작한 해. 그 앞해만 실제 기록을 쓴다
+  const pastSum = (lg, p, k) => { const y0 = pastY0(lg); return pastOf(p, isP(p.pos)).reduce((a, r) => a + (r.y < y0 ? r.s[k] || 0 : 0), 0); };
+  // 역대 기록실이 모으기 시작한 해(y0) 앞의 기록: 실제 기록 + 내가 프로에 오기 전 이 리그에서 뛴 해
+  const preSum = (st, lg, id, k) => { const p = lg.players[id], y0 = (st.at || {}).y0 || lg.year, pit = isP(p.pos); return pastSum(lg, p, k) + ((st.ph || {})[id] || []).reduce((a, r) => a + (!!r[2] === pit && r[0] < y0 ? phObj(r)[k] || 0 : 0), 0); };
+  // 통산 기록 달성 뉴스 (두 모드): 경기에 나온 선수만 본다. 지난 기록을 모르는 고참은 뺀다
+  const MSN = { b: [['HR', '홈런', [100, 200, 300, 400, 500, 600, 700]], ['H', '안타', [1000, 1500, 2000, 2500, 3000]], ['RBI', '타점', [1000, 1500, 2000]], ['SB', '도루', [200, 300, 400, 500]]], p: [['W', '승', [100, 150, 200]], ['SV', '세이브', [100, 200, 300, 400]], ['HLD', '홀드', [100, 150, 200]], ['K', '탈삼진', [1000, 1500, 2000, 2500]]] }, msC = new WeakMap();
+  function msBase(st, lg, id, p, k) {
+    let C = msC.get(lg); if (!C || C.y !== lg.year) msC.set(lg, C = { y: lg.year }); const c = id + k; if (C[c] !== undefined) return C[c];
+    const pit = isP(p.pos), L = ((st.ph || {})[id] || []).filter(r => !!r[2] === pit && r[0] < lg.year); if (L.length >= PH.keep || (p.by && pastY0(lg) - p.by >= 23 && !pastOf(p, pit).length) || pastOf(p, pit).some(r => r.cut)) return C[c] = null;
+    return C[c] = pastSum(lg, p, k) + L.reduce((a, r) => a + (phObj(r)[k] || 0), 0);
+  }
+  function msCheck(st, lg, box, d, post) {
+    const cur = lg.cur; if (post || !cur || !cur.stats) return; const first = !cur.mlk, K = cur.mlk || (cur.mlk = []), quiet = first && cur.day > 3, ids = quiet ? Object.keys(cur.stats) : [].concat(...Object.values(box.b || {}), ...Object.values(box.p || {})).map(r => r[0]);
+    for (const id of new Set(ids)) {
+      if (id === 'ME') continue; const p = lg.players[id], s = cur.stats[id]; if (!p || !s) continue; const pit = isP(p.pos), z = pit ? s.p : s.b;
+      for (const [k, ko, N] of MSN[pit ? 'p' : 'b']) {
+        const b = msBase(st, lg, id, p, k); if (b == null) continue; const n = N.find(x => b < x && b + (z[k] || 0) >= x); if (!n || K.indexOf(id + k + n) >= 0) continue; K.push(id + k + n); if (quiet) continue;
+        const nx = N[N.indexOf(n) + 1]; mail(st, { cat: '리그', from: '스포츠 속보', title: `[뉴스] ${p.name}(${plgName(lg, s.t)}), 통산 ${n.toLocaleString()}${ko}`, body: `${jo(p.name, '이', '가')} ${mdTxt(d)} 경기에서 KBO 1군 통산 ${n.toLocaleString()}${jo(ko, '을', '를')} 채웠다. ${kAge(p.age)}세, ${POS_KO[p.pos] || p.pos}.\n올해 기록: ${statLine(s)}${nx ? `\n다음 이정표는 ${nx.toLocaleString()}${ko}이다.` : ''}` }, true);
+      }
+    }
+  }
+  // 현역 통산 순위 (감독 모드 [기록]): 실제 기록 + 게임에서 쌓은 기록
+  const CARK = [['HR', '홈런', 'b'], ['H', '안타', 'b'], ['RBI', '타점', 'b'], ['SB', '도루', 'b'], ['W', '승리', 'p'], ['SV', '세이브', 'p'], ['HLD', '홀드', 'p'], ['K', '탈삼진', 'p']];
+  function carTop(st, lg, ci) {
+    const [k, ko, side] = CARK[ci] || CARK[0], out = []; for (const id in lg.players) { const p = lg.players[id]; if (!p || p.ret || isP(p.pos) !== (side === 'p')) continue; const t = teamOfAny(lg, id); if (!t) continue; const v = phRows(st, lg, id, side === 'p').reduce((a, r) => a + (r.s[k] || 0), 0); if (v) out.push({ id, n: p.name, t, v, age: p.age }); }
+    out.sort((a, b) => b.v - a.v); return `<div class="panel"><h3>📚 현역 통산 순위 — ${ko}</h3><div class="seg wrap">${CARK.map((x, i) => `<button class="${i === ci ? 'on' : ''}" data-act="m-cark" data-v="${i}">${x[1]}</button>`).join('')}</div><table class="tbl small" style="width:100%"><tr><th>순위</th><th>선수</th><th>구단</th><th>통산</th></tr>${out.slice(0, 20).map((x, i, A) => `<tr><td>${1 + A.findIndex(z => z.v === x.v)}</td><td>${esc(x.n)}</td><td>${esc(plgName(lg, x.t))}</td><td>${x.v.toLocaleString()}</td></tr>`).join('')}</table><div class="tiny muted">지금 KBO에서 뛰는 선수만 센다. ${PAST_NOTE}</div></div>`;
+  }
+  const PAST_NOTE = '2026년까지는 실제 기록이고, 자료를 찾지 못한 선수는 게임에서 쌓은 기록만 나온다.';
   function teamOfAny(lg, id) { for (const t of lg.teams) if (t.roster.indexOf(id) >= 0) return t.id; return lg.G && ((lg.own && lg.own.indexOf(id) >= 0) || (lg.cards && lg.cards[id])) ? lg.my : inFr(lg, id); }
   // 다른 선수의 계약: FA 계약은 실제로 맺은 조건, 나머지는 능력과 연차로 낸 추정 연봉 [기본값 M9]
   const aiV = o => clamp((o - 46.7) * 2.4, 5, 100);
@@ -10440,6 +10478,7 @@ const Life = (() => {
   }
   function phRows(st, lg, id, pit) {   // 시즌별 기록: 올해 + 적어 둔 해 + 수상 기록에 남은 해
     const out = {}, c = lg.cur && lg.cur.stats[id], pl9 = lg.players[id] || (lg.cards || {})[id];
+    if (pl9 && !lg.noLg) { const y0 = pastY0(lg); for (const r of pastOf(pl9, pit)) if (r.y < y0) out[r.y] = Object.assign({}, r); }   // 게임을 시작하기 전의 실제 기록
     if (lg.G) for (const e of ((lg.cardRec || {})[id] || { seasons: [] }).seasons) { const x = pit ? e.p : e.b; if (x && (pit ? x.outs || x.G : x.PA)) out[e.year] = { y: e.year, t: lg.my, w: e.war, s: Object.assign({}, x) }; }
     for (const r of (st.ph || {})[id] || []) if (!!r[2] === pit) out[r[0]] = { y: r[0], t: r[1], w: r[3], s: phObj(r) };
     for (const h of lg.hist || []) { const a = h.awards; if (!a || out[h.year]) continue; const L = [a.mvp, a.poy, a.roy].concat(Object.values(a.titles || {}), ...Object.values(a.gg || {})); const e = L.find(x => x && x.id === id); if (e && (pit ? e.pit : e.bat)) out[h.year] = { y: h.year, t: e.team, w: e.war, s: pit ? e.pit : e.bat }; }
@@ -10453,26 +10492,30 @@ const Life = (() => {
     const stats = {}; let pa = 0, o = 0; for (const id in st.ph) for (const r of st.ph[id]) if (r[0] === y) { const s = T.emptyStat(), x = phObj(r), z = r[2] ? s.p : s.b; for (const k in x) if (!/^f\d$/.test(k)) z[k] = x[k] || 0; stats[id] = s; pa += s.b.PA; o += s.p.outs; }
     return C[y] = pa > 3000 && o > 2000 ? recLeague({ cur: { stats } }) : null;
   }
+  // 실제 기록에 빈칸이 있으면 0이 아니라 -로 보여 준다: 표의 칸 → 그 칸을 셈하는 데 필요한 기록
+  const PNEED = [{ 타석: 'BB', 출루율: 'BB', OPS: 'BB', 득점: 'R', 볼넷: 'BB', 삼진: 'K', 도루: 'SB', '도루 실패': 'CS', 가중출루율: 'BB', '인플레이 타율': 'K', '볼넷 비율': 'BB', '삼진 비율': 'K', '볼넷/삼진': 'BB' }, { 세이브: 'SV', 홀드: 'HLD', '이닝당 출루': 'H BB', 탈삼진: 'K', 볼넷: 'BB', 피안타: 'H', 피홈런: 'HR', 완투: 'CG', 완봉: 'SHO', '수비무관 자책': 'HR BB K', '9이닝당 삼진': 'K', '9이닝당 볼넷': 'BB', '9이닝당 홈런': 'HR', '삼진−볼넷 비율': 'BB K BF', 피안타율: 'H BF' }];
   const NOLG = ['OPS+', 'wRC+', '조정 평균자책', '수비무관 자책', 'WAR'];   // 리그 전체 기록이 있어야 나오는 수치 — 랭킹전에서는 뺀다 (2026-12-24 사용자 요청)
   function phTable(st, rows, pit, lg, noLg) {
     if (!rows.length) return '<div class="small muted">1군 기록이 아직 없다.</div>';
-    const sum = {}; for (const r of rows) for (const k of pit ? PHP : PHB) sum[k] = (sum[k] || 0) + (r.s[k] || 0);
+    const sum = {}; for (const r of rows) for (const k of (pit ? PHP : PHB).concat('HP')) sum[k] = (sum[k] || 0) + (r.s[k] || 0);
+    if (pit && rows.some(r => r.re && r.s.GS == null)) sum.GS = null; const re9 = rows.some(r => r.re), cut9 = (rows.find(r => r.cut) || {}).cut;
     // 2026-12-24 (사용자 요청): 출루율 · 볼넷 · 득점 · 2루타 · 3루타 등 모은 기록을 모두 보여 준다 + 수비 기록 표
-    const n0 = v => v || 0, ob = s => s.PA ? (s.H + n0(s.BB)) / s.PA : NaN, sl = s => s.AB ? (s.H + n0(s.D) + 2 * n0(s.T) + 3 * n0(s.HR)) / s.AB : NaN, W9 = w => w == null ? '-' : w.toFixed(1);
+    const n0 = v => v || 0, ob = s => s.PA ? (s.H + n0(s.BB) + n0(s.HP)) / s.PA : NaN, sl = s => s.AB ? (s.H + n0(s.D) + 2 * n0(s.T) + 3 * n0(s.HR)) / s.AB : NaN, W9 = w => w == null ? '-' : w.toFixed(1);
     // 세부 기록 (2026-12-24 사용자 요청): 올해 상세 기록과 같은 항목. 합계의 wRC+ · OPS+ 등은 타석(이닝)으로 평균 낸다
     const AK = pit ? ['조정 평균자책', '수비무관 자책', '9이닝당 삼진', '9이닝당 볼넷', '9이닝당 홈런', '삼진−볼넷 비율', '피안타율'] : ['wRC+', 'OPS+', '가중출루율', '순장타율', '인플레이 타율', '볼넷 비율', '삼진 비율', '볼넷/삼진'], LK = pit ? ['조정 평균자책', '수비무관 자책'] : ['wRC+', 'OPS+'];
     const full = s => Object.assign({}, T.emptyStat()[pit ? 'p' : 'b'], s), adv = (s, L) => (pit ? recPit : recBat)(full(s), L) || {}, wt = r => (pit ? r.s.outs : r.s.PA) || 0;
     let near = 0; const LN = lg && lg.cur && lg.cur.stats ? recLeague(lg) : null, okN = !!(LN && LN.lw && Object.values(lg.cur.stats).reduce((a, s) => a + s.b.PA, 0) > 3000);
     const nearL = y => { const Q = st.phL || {}, k = Object.keys(Q).concat(okN ? [lg.year] : []).sort((a, b) => Math.abs(a - y) - Math.abs(b - y))[0]; if (k == null) return null; near = 1; return Q[k] || LN; };   // 리그 평균이 남지 않은 해: 가까운 해의 평균
-    for (const r of rows) r.a = adv(r.s, noLg ? null : LN && r.y === lg.year ? LN : phLeague(st, r.y) || nearL(r.y));
+    for (const r of rows) r.a = adv(r.s, noLg ? null : LN && r.y === lg.year ? LN : phLeague(st, r.y) || (r.re ? null : nearL(r.y)));
     const sa = adv(sum, null); for (const k of LK) { let n = 0, v = 0; for (const r of rows) { const x = r.a[k]; if (x == null || x === '-') continue; n += wt(r); v += x * wt(r); } sa[k] = n ? k === '수비무관 자책' ? f2(v / n) : Math.round(v / n) : '-'; }
     if (pit) { const B = rows.filter(r => r.s.BF), z = { outs: 0, H: 0, BB: 0, K: 0, BF: 0 }; for (const r of B) for (const k in z) z[k] += r.s[k] || 0; const q = adv(z, null); for (const k of ['삼진−볼넷 비율', '피안타율']) sa[k] = z.BF ? q[k] : '-'; }   // 상대한 타자 수는 빌드 120부터 적는다
     const HD = pit ? ['연도', '구단', '경기', '선발', '승-패', '세이브', '홀드', '이닝', '평균자책', '이닝당 출루', '탈삼진', '볼넷', '피안타', '피홈런', '자책점', '완투', '완봉', 'WAR'] : ['연도', '구단', '경기', '타율', '출루율', '장타율', 'OPS', '타석', '타수', '안타', '2루타', '3루타', '홈런', '타점', '득점', '볼넷', '삼진', '도루', '도루 실패', 'WAR'];
-    const CV = (s, w) => pit ? [n0(s.G), n0(s.GS), `${n0(s.W)}-${n0(s.L)}`, n0(s.SV), n0(s.HLD), ipTxt(n0(s.outs)), s.outs ? f2(s.ER * 27 / s.outs) : '-', s.outs ? f2((n0(s.H) + n0(s.BB)) * 3 / s.outs) : '-', n0(s.K), n0(s.BB), n0(s.H), n0(s.HR), n0(s.ER), n0(s.CG), n0(s.SHO), W9(w)] : [n0(s.G), avg3(s.H, s.AB), f3(ob(s)), f3(sl(s)), f3(ob(s) + sl(s)), n0(s.PA), n0(s.AB), n0(s.H), n0(s.D), n0(s.T), n0(s.HR), n0(s.RBI), n0(s.R), n0(s.BB), n0(s.K), n0(s.SB), n0(s.CS), W9(w)];
+    const CV = (s, w) => pit ? [n0(s.G), s.GS === null ? '-' : n0(s.GS), `${n0(s.W)}-${n0(s.L)}`, n0(s.SV), n0(s.HLD), ipTxt(n0(s.outs)), s.outs ? f2(s.ER * 27 / s.outs) : '-', s.outs ? f2((n0(s.H) + n0(s.BB)) * 3 / s.outs) : '-', n0(s.K), n0(s.BB), n0(s.H), n0(s.HR), n0(s.ER), n0(s.CG), n0(s.SHO), W9(w)] : [n0(s.G), avg3(s.H, s.AB), f3(ob(s)), f3(sl(s)), f3(ob(s) + sl(s)), n0(s.PA), n0(s.AB), n0(s.H), n0(s.D), n0(s.T), n0(s.HR), n0(s.RBI), n0(s.R), n0(s.BB), n0(s.K), n0(s.SB), n0(s.CS), W9(w)];
     const HA = HD.concat(AK), okC = k => !noLg || NOLG.indexOf(k) < 0;
-    const tn9 = t => plgName({ teams: GAME_DATA.teams }, t), line = (lab, t, s, w, a, c) => `<tr class="${c || ''}"><td>${lab}</td><td>${esc(t)}</td>${CV(s, w).concat(AK.map(k => a[k] == null ? '-' : a[k])).filter((v, i) => okC(HA[i + 2])).map(v => `<td>${v}</td>`).join('')}</tr>`;
+    const miss = (R, h) => { const q = PNEED[pit ? 1 : 0][h]; return !!q && R.some(r => r.re && q.split(' ').some(k => r.s[k] == null && !(k === 'BF' && R.length > 1))); };
+    const tn9 = t => plgName({ teams: GAME_DATA.teams }, t), line = (lab, t, s, w, a, c, R) => `<tr class="${c || ''}"><td>${lab}</td><td>${esc(t)}</td>${CV(s, w).concat(AK.map(k => a[k] == null ? '-' : a[k])).map((v, i) => miss(R, HA[i + 2]) ? '-' : v).filter((v, i) => okC(HA[i + 2])).map(v => `<td>${v}</td>`).join('')}</tr>`;
     const fl = s => [n0(s.f0), n0(s.f1), s.f0 ? f3((s.f0 - n0(s.f1)) / s.f0) : '-', n0(s.f2), n0(s.f3), n0(s.f4), s.f3 || s.f4 ? pct(s.f3 / (s.f3 + s.f4)) : '-', n0(s.f5)], FR = pit ? [] : rows.filter(r => r.s.f0 || r.s.f3 || r.s.f4 || r.s.f5), fsum = FR.length > 1 ? sum : null;
-    return `<div class="tbl-scroll"><table class="lg l-mini l-ph"><tr>${HA.filter(okC).map(x => `<th>${x}</th>`).join('')}</tr>${rows.map(r => line(r.y + (r.now ? ' 중' : ''), tn9(r.t), r.s, r.w, r.a)).join('')}${rows.length > 1 ? line('합계', '', sum, rows.reduce((a, r) => a + (r.w || 0), 0), sa, 'me') : ''}</table></div><div class="tiny muted">옆으로 밀면 더 볼 수 있다.${noLg ? '' : ` ${pit ? '조정 평균자책은' : 'wRC+와 OPS+는'} 100이 리그 평균이다.`}${near ? ' 리그 평균이 남아 있지 않은 해는 가까운 해의 평균으로 계산했다.' : ''}</div>${FR.length ? `<h4>수비 기록</h4><div class="tbl-scroll"><table class="lg l-mini l-ph"><tr>${['연도', '구단', '수비 기회', '실책', '수비율', '호수비', '도루 저지', '도루 허용', '저지율', '송구 아웃'].map(x => `<th>${x}</th>`).join('')}</tr>${FR.map(r => `<tr><td>${r.y}${r.now ? ' 중' : ''}</td><td>${esc(tn9(r.t))}</td>${fl(r.s).map(v => `<td>${v}</td>`).join('')}</tr>`).join('')}${fsum ? `<tr class="me"><td>합계</td><td></td>${fl(fsum).map(v => `<td>${v}</td>`).join('')}</tr>` : ''}</table></div>` : ''}`;
+    return `<div class="tbl-scroll"><table class="lg l-mini l-ph"><tr>${HA.filter(okC).map(x => `<th>${x}</th>`).join('')}</tr>${rows.map(r => line(r.y + (r.now ? ' 중' : ''), tn9(r.t), r.s, r.w, r.a, '', [r])).join('')}${rows.length > 1 ? line('합계', '', sum, rows.some(r => r.w != null) ? rows.reduce((a, r) => a + (r.w || 0), 0) : null, sa, 'me', rows) : ''}</table></div><div class="tiny muted">옆으로 밀면 더 볼 수 있다.${noLg ? '' : ` ${pit ? '조정 평균자책은' : 'wRC+와 OPS+는'} 100이 리그 평균이다.`}${near ? ' 리그 평균이 남아 있지 않은 해는 가까운 해의 평균으로 계산했다.' : ''}${re9 ? ` 게임을 시작하기 전은 실제 KBO 기록이다. 그 해들은 WAR과 리그 평균에 견준 수치가 없어서, 그 수치의 합계는 게임에서 뛴 해만 센다.${cut9 ? ` 이 선수는 ${cut9}년 뒤 KBO 기록을 찾지 못해 통산이 실제보다 적다.` : ''}` : ''}</div>${FR.length ? `<h4>수비 기록</h4><div class="tbl-scroll"><table class="lg l-mini l-ph"><tr>${['연도', '구단', '수비 기회', '실책', '수비율', '호수비', '도루 저지', '도루 허용', '저지율', '송구 아웃'].map(x => `<th>${x}</th>`).join('')}</tr>${FR.map(r => `<tr><td>${r.y}${r.now ? ' 중' : ''}</td><td>${esc(tn9(r.t))}</td>${fl(r.s).map(v => `<td>${v}</td>`).join('')}</tr>`).join('')}${fsum ? `<tr class="me"><td>합계</td><td></td>${fl(fsum).map(v => `<td>${v}</td>`).join('')}</tr>` : ''}</table></div>` : ''}`;
   }
   const fldGrid = f => f && f.some(v => v) ? recGrid(Object.assign(f[0] ? { '수비 기회': f[0], 실책: f[1], 수비율: f3((f[0] - f[1]) / f[0]), 호수비: f[2] } : {}, f[3] + f[4] ? { '도루 저지': `${f[3]}/${f[3] + f[4]}` } : {}, f[5] ? { '송구 아웃': f[5] } : {})) : '';
   // 선수 창의 올해 상세 기록 (인생모드 내 기록과 같은 칸 · 두 모드 공통, 2026-12-24)
@@ -10792,13 +10835,14 @@ const Life = (() => {
   T.setBoxHook((lg, box, d, n) => {   // 지금 돌리는 인생의 리그만 (리그모드·검산용 리그는 뺀다)
     const st = [PA_ST, S0, lg.G && lg.G.w].find(s => s && (s.lg === lg || s.plg === lg)); if (!st) return;
     if (!lg.G && !st.plgQuiet && window.Mgr && Mgr.rlAdd) try { Mgr.rlAdd(lg, box, n ? st.date : gdYmd(lg, lg.year, d)); } catch (e) { console.error('최근 경기', e); }   // 빌드 130: 프로 선수의 최근 5경기
+    if (!st.plgQuiet || lg.G) try { msCheck(st, lg, box, n ? st.date : gdYmd(lg, lg.year, d), n); } catch (e) { console.error('통산 기록', e); }   // 빌드 131: 통산 기록 달성 뉴스
     try { Fans.onBox(st, lg, box, gdYmd(lg, lg.year, n ? lg.cur.sched.length + 1 + lg.cur.post.rounds.reduce((a, r) => a + r.games.length, 0) : d), n); } catch (e) { console.error('커뮤니티 글감', e); }
   });
   // 감독 리그모드(mgr.js)가 같이 쓰는 리그 부분만
   const LG = { frTell, realMgr,
     clamp, rng, dispV, WD, ymd, toD, addDays, addMonths, futLine, weekKey, dayDiff, dTxt, mdTxt, jo, kAge, wonTxt, koTxt, POS_KO, isP, mail, flushWeek, kboRost, frInit, frWeek, frAge, frFill, frIntake, frPot, frNew, FR, rkCap, inFr,
     plSheet, starN, starH, AS, AS_KO, asMake, asTxt, asSide, asDate, viewAsg, asSet: k => { UI.asS = k; }, grpOf, schEst, statLine, linkNames, psBack: () => { G().$modal.innerHTML = UI.psPrev || ''; UI.psPrev = null; }, phSave, mailOld, foPre, foPost, foDaily, foLeft, foBack, foRes, foRtTxt, foTxt, foLine, isFace, trKeep, ctHeld, extOk, extDeal, extNews, extWeek, EXT, winYears, runOf, gapOf, pctTxt, pctSub, rmMail, trPlan, trDue, trRm, foPv, foWish, foNames, foRef, ctPeek, ctMul, gauss, foSign, foPool, foOf, foIs, foGrp, foK, foSlot, bkDay, brkOn, gdYmd, plgNews, plgMg, plgFa, plgName, lfaNext, lfaFlush, lfaRm, lfaRumor, lfaRmNow, mgNew, mgHire, mgDay, mgWeek, mgSeasonEnd, mgNewSeason, mgInit,
-    svLeft, svWhen, svTxt, svDaily, aitVals, aitWeek, aitWinter, tmList, tmLine, tmSum, tmHoles, ctAny, ctNew, pctTxt, mkPay, mkAge, psSched, feedRow, MF, mlSort, gmPut, psNews, psBody, loading, luPro, luField, luText, clubInfo, clubN, clubFut, clubRoster, phRows, phTable, phFlat, lgDetail, luLine, BAT, PIT, KO, FIC, fOf, awRows,
+    svLeft, svWhen, svTxt, svDaily, aitVals, aitWeek, aitWinter, tmList, tmLine, tmSum, tmHoles, ctAny, ctNew, pctTxt, mkPay, mkAge, psSched, feedRow, MF, mlSort, gmPut, psNews, psBody, loading, luPro, luField, luText, clubInfo, clubN, clubFut, clubRoster, carTop, phRows, phTable, phFlat, lgDetail, luLine, BAT, PIT, KO, FIC, fOf, awRows,
   };
   return { LG, view, after, load, _st: () => S0, _new: newLife, _adv: advance, _step: stepDay, _ans: answer, _set(st) { S0 = st; }, _run: runProgress, _live: () => UI.live, _ui: UI, B, px: pxImg, pvPits, pjExt, pjCur: () => PJ_X, pjArs, pjZhB, pxCard, pxInfo, pjTxt: (p, key) => pjBatTxt(pjStub(key || "x"), p), _t: { mig: migrateAll, s36: () => ({ PJ, pjDP, pjFit, pjPA, pjCheck, pjTend, pjBat, pjSmart, pjBatTxt }), s35: () => ({ PV, pvPA, pvGame, pvSum, pvArs, pvPref, pvLgAvg, pvHotSet }), s34: () => ({ GMX, gmMul, gmW, gmWhy }), s33: () => ({ mtWeek, mtRetire, mtScore }), s32: () => ({ opMake, opMove, opRetire, opFarewell, fcOf }), s31: () => ({ AIT, aitWeek, aitDo, aitVals }), s30: () => ({ pcAward, pcMove }), s29: () => ({ HSC, hscSave, hscYear, hscCand, hscHired, farewellMates, farewellSend, mgHire }), s28: () => ({ BP, bpMail, bpSeason, bpAnswer }), s27: () => ({ MB, faSignNow, mbScout, mbWeek, mbStart }),
  s26: () => ({ LC, retire, lcOf, lcCheck, lcYear, lcRetire, lcPanel, lcMenCar }),
