@@ -686,8 +686,8 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
   // 29차: 주전 경쟁용 (기대 WAR 지수, 오버롤 눈금)
   function myVal(me, r) { return valAt(r || me.r, me.pos); }
   function myOppVal(me, r) { return me.role === 'P' ? valAt(r || me.r, 'DH') : valAt(r || me.r, 'RP'); }
-  const roleOn = me => !!(me.contract && me.contract.role);   // 빌드 130: 계약에 넣은 주전 보장
-  function trustB(me) { return clamp(Math.trunc((me.trust - 50) / 10), -5, 5) + (roleOn(me) ? 8 : 0); }
+  const roleOn = me => !!(me.contract && me.contract.role) || me.role1 === 1;   // 빌드 130: 계약에 넣은 주전 보장 · 빌드 132: 단년계약의 역할 me.role1 (1 주전 보장, -1 보장 없이 경쟁, 그해만)
+  function trustB(me) { return clamp(Math.trunc((me.trust - 50) / 10), -5, 5) + (roleOn(me) ? 8 : me.role1 === -1 ? -4 : 0); }
   function peakBoost(me) { const p = me.peak; return p && me.age >= p.from && me.age < p.from + p.len ? p.boost * (me.role === 'P' ? BAL.peak.pitMult : 1) : 0; }
   function effR(me, extra) { const e = {}; const f = me.stage === 'pro' ? (me.form || 0) + peakBoost(me) - (me.lvPen || 0) : 0; for (const k of ALL) e[k] = me.r[k] + (me.tmp[k] || 0) + (extra || 0) + f; return e; }
   function addR(me, k, d) { me.r[k] = clamp(me.r[k] + d, 20, 99); }
@@ -2012,7 +2012,7 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
     if (me.stage === 'hs' && !me.twOffered && BAL.twoWay.offerTiers.indexOf(me.tier) >= 0 && avgKeys(me.r, oppKeys(me)) >= BAL.twoWay.offerMin && R.chance(BAL.twoWay.offerP)) { me.twOffered = true; queue(st, 'twoway'); }
     // 진행 단계 전환
     me.age++;
-    st.year++;
+    st.year++; delete me.role1;   // 단년계약의 역할 약속은 그해까지
     if (me.stage === 'hs') {
       if (me.grade === 3) {
         // 13차: 잠재력 특급 이상 또는 스카우트 '1라운드 유력'이고 능력치 기준을 넘으면 미국 구단 직행 제안
@@ -3451,22 +3451,27 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
         c.lev = salaryLeverage(st, c.offer);
         c.ask10 = Math.round(c.offer * 1.1 / 100) * 100; c.ask25 = Math.round(c.offer * 1.25 / 100) * 100;
         c.arb = me.svc >= 3 && me.lastSeason && me.lastSeason.war >= WS(2);
+        // 빌드 132 (사용자 요청): 단년계약도 역할에 따라 연봉이 다르다
+        c.role = roleGuess(st, me.team); c.main = /유력/.test(c.role) || !!((me.lastSeason && me.lastSeason.starter) || disp(myOVR(me)) >= 70);
+        c.rs = Math.round(c.offer * (1 - TERMS.role) / 100) * 100; c.cs = Math.round(c.offer * 1.06 / 100) * 100; c.rOK = c.main && c.rs >= BAL.minSal;
         c.mv = Math.round(marketValue(me) * (cfgOf(st.lg).salMul || 1) / 100) * 100;
         // 64차: 성적·능력치가 좋으면 구단이 다년계약도 함께 제시 (FA까지 남은 기간 안, 연봉은 조금 더 얹어 고정)
         const left = (me.faAt == null ? 99 : me.faAt) - me.svc, y = left >= 2 ? offerYrs(me, Math.min(5, left)) : 1;
         c.multi = y >= 2 ? { yrs: y, sal: Math.round(c.offer * R.range(1.03, 1.12) / 100) * 100 } : null;
       },
-      text: (st, me, c) => `연봉 협상 테이블. 구단 제시액은 연 ${man(c.offer)}${c.prev ? ` (올해 ${man(c.prev)})` : ''}. 에이전트(${AGENCY[agencyOf(me).tier].name} · 협상력 ${c.lev.agent}급) 분석 — 성적 ${c.lev.perf} · 팬들의 관심 ${c.lev.pop} · 명성 ${c.lev.fame}.`,
+      text: (st, me, c) => `연봉 협상 테이블. 구단 제시액은 연 ${man(c.offer)}${c.prev ? ` (올해 ${man(c.prev)})` : ''}.${c.role ? ` 구단이 보는 내 자리는 '${c.role}'.` : ''} 에이전트(${AGENCY[agencyOf(me).tier].name} · 협상력 ${c.lev.agent}급) 분석 — 성적 ${c.lev.perf} · 팬들의 관심 ${c.lev.pop} · 명성 ${c.lev.fame}.`,
       ch: (st, me, c) => {
-        c.opts = ['ok', c.multi ? 'multi' : null, 'a10', 'a25', c.arb ? 'arb' : null].filter(Boolean);
-        return c.opts.map(o => ({ ok: `제시액에 사인한다 (1년 연 ${man(c.offer)})`, multi: c.multi ? `${c.multi.yrs}년 다년계약에 사인한다 (연 ${man(c.multi.sal)}, 계약 기간 동안 고정)` : '', a10: `조금 더 올려 달라고 한다 (연 ${man(c.ask10)} 요구 · 에이전트 판단: ${c.lev.w10})`, a25: `크게 올려 달라고 버틴다 (연 ${man(c.ask25)} 요구 · 에이전트 판단: ${c.lev.w25})`, arb: `연봉조정을 신청한다 (구단안 vs 선수안, 지면 감독과 서먹해진다)` }[o]));
+        c.opts = ['ok', c.rOK ? 'main' : null, c.main ? 'comp' : null, c.multi ? 'multi' : null, 'a10', 'a25', c.arb ? 'arb' : null].filter(Boolean);
+        return c.opts.map(o => ({ ok: `제시액에 사인한다 (1년 연 ${man(c.offer)}${c.role ? ` · ${c.role}` : ''})`, main: `주전 보장을 넣는다 (1년 연 ${man(c.rs)} · 부진해도 계속 기회를 받는다)`, comp: `보장 없이 경쟁하고 더 받는다 (1년 연 ${man(c.cs)} · 자리 경쟁에서 조금 불리하다)`, multi: c.multi ? `${c.multi.yrs}년 다년계약에 사인한다 (연 ${man(c.multi.sal)}, 계약 기간 동안 고정)` : '', a10: `조금 더 올려 달라고 한다 (연 ${man(c.ask10)} 요구 · 에이전트 판단: ${c.lev.w10})`, a25: `크게 올려 달라고 버틴다 (연 ${man(c.ask25)} 요구 · 에이전트 판단: ${c.lev.w25})`, arb: `연봉조정을 신청한다 (구단안 vs 선수안, 지면 감독과 서먹해진다)` }[o]));
       },
       safe: 0,
       res: (st, me, i, c) => {
         const k = c.opts[i];
         const sign = (sal, txt) => { me.salary = sal; if (me.contract && me.contract.until < st.year) me.contract = null; return txt; };
         if (k === 'ok') { me.trust += 2; return sign(c.offer, '도장을 찍고 바로 훈련장으로 향했다.'); }
-        if (k === 'multi') { const m = c.multi; me.trust += 3; me.salary = m.sal; me.contract = { salary: m.sal, until: st.year + m.yrs - 1, kind: '다년' }; story(st, `${me.age}세, ${m.yrs}년 다년계약. 연 ${man(m.sal)}.`); return `${m.yrs}년 동안 연봉 걱정은 없다.`; }
+        if (k === 'main') { me.role1 = 1; me.trust += 1; story(st, `${me.age}세, 주전 보장을 넣은 1년 계약. 연 ${man(c.rs)}.`); return sign(c.rs, '계약서에 주전 보장이 들어갔다. 이제 보여 줄 차례다.'); }
+        if (k === 'comp') { me.role1 = -1; return sign(c.cs, '"자리는 제가 따내겠습니다." 연봉을 조금 더 받기로 했다.'); }
+        if (k === 'multi') { const m = c.multi; me.trust += 3; me.salary = m.sal; me.contract = { salary: m.sal, until: st.year + m.yrs - 1, kind: '다년' }; story(st, `${me.age}세, ${m.yrs}년 다년계약. 연 ${man(m.sal)}.`); termsAsk(st, 0); return `${m.yrs}년 동안 연봉 걱정은 없다.`; }
         if (k === 'arb') {
           if (R.chance(clamp(0.35 + (c.lev.p10 - 0.5) * 0.5, 0.2, 0.65))) { const s = Math.round(Math.min(Math.max(c.offer, c.offer + (c.mv - c.offer) * 0.25), Math.max(c.offer * 1.3, (c.prev || c.offer) * BAL.raiseCap)) / 100) * 100; /* 66차: 조정 승리도 인상 폭 제한 */ story(st, `${me.age}세, 연봉조정에서 승리. 연 ${man(s)}.`); return sign(s, `조정위원회가 선수 손을 들어줬다. 연 ${man(s)}.`); }
           me.trust -= 10; return sign(c.offer, '조정에서 졌다. 구단안대로 사인했고, 구단과의 공기가 서늘하다.');

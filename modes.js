@@ -387,7 +387,7 @@ const Modes = (function () {
       const lead = score[t] - score[1 - t];
       const st = { p, role, line: emptyP(), entryLead: lead, entryInn: inn0, exitLead: null, start: role === 'SP' };
       // 선발은 투구 수 목표(체력 능력치에 따라), 구원은 아웃 목표
-      st.npTarget = role === 'SP' ? Math.round(clamp((sides[t].bp && p.id !== 'ME' ? MB.ft.np : MB.np.spBase) + ((p.r.sta || 50) - 50) * MB.np.spSta + R.gauss() * 8, 70, 125)) : role === 'LR' && sides[t].bp ? 55 : MB.np.rp;
+      st.npTarget = role === 'SP' && p.short ? MB.ft.short : role === 'SP' ? Math.round(clamp((sides[t].bp && p.id !== 'ME' ? MB.ft.np : MB.np.spBase) + ((p.r.sta || 50) - 50) * MB.np.spSta + R.gauss() * 8, 70, 125)) : role === 'LR' && sides[t].bp ? 55 : MB.np.rp;
       st.target = role === 'SP' ? 27 : MB.relOuts[role] || 3;
       const prev = cur[t];
       pit[t].push(st); used[t].add(p.id); cur[t] = st;
@@ -1593,22 +1593,23 @@ const Modes = (function () {
   function tiredDrop(lg, p, day) { const v = condOf(lg, p, day); return MB.cond.tired.find(([min]) => v >= min)[1] + ftDrop(lg, p.id, day); }   // 체력 구간별 단계 감소 + 누적 피로
   // ---------- 선발 누적 피로와 컨디션 (2026-12-24 사용자 요청 · 리그·인생모드) ----------
   //   cur.ft = { id: [피로 0~100, 그 경기일] }: 선발로 던질 때마다 투구 수만큼 쌓이고(체력 능력치가 높으면 덜) 닷새 쉬어도 일부만 풀린다. 한 번 거르면 크게 풀린다
-  //   lim 이상이면 그 차례를 다른 투수에게 맡긴다. 인생모드 내 선수('ME')는 자기 피로 규칙(life.js FAT)이 따로 있어 여기서는 뺀다
+  //   lim 이상이면 그 차례를 다른 투수에게 맡긴다. 인생모드 내 선수('ME')도 선발이면 같은 규칙을 받는다 (2026-12-27 사용자 요청, 컨디션만 뺀다)
   //   컨디션 = 몇 주에 걸쳐 천천히 오르내리는 투수의 몸 상태. 저장하지 않고 날짜로 계산한다
-  MB.ft = { k: 0.33, sta: 0.016, rec: 3, free: 6, more: 6, lim: 70, drop: [[85, 5], [70, 3.5], [50, 1.5], [0, 0]], np: 86, bio: 1.6 };   // 규정이닝 투수가 한 시즌 20명 안팎이 되게 맞췄다
-  const ftOn = (lg, id) => bpOn(lg) && !!lg.cur && id !== 'ME';
+  MB.ft = { k: 0.315, sta: 0.016, rec: 3, free: 6, more: 6, lim: 70, drop: [[85, 4.5], [70, 3], [50, 1.2], [0, 0]], np: 86, bio: 1.6, short: 55 };   // 빌드 123: 규정이닝 투수 한 시즌 20명 안팎 → 빌드 132: 조금 완화 (k 0.33 → 0.315, 능력치 감소도 작게)
+  const ftOn = lg => bpOn(lg) && !!lg.cur;
   function ftOf(lg, id, day) { const x = ftOn(lg, id) && lg.cur.ft && lg.cur.ft[id]; if (!x) return 0; const n = Math.max(0, day - x[1]), F = MB.ft; return Math.max(0, Math.round(x[0] - n * F.rec - Math.max(0, n - F.free) * F.more)); }
   const ftDrop = (lg, id, day) => { const v = ftOf(lg, id, day); return v ? MB.ft.drop.find(x => v >= x[0])[1] : 0; };
   function ftAdd(lg, p, np, day) { if (!p || !ftOn(lg, p.id)) return; const F = MB.ft, A = lg.cur.ft || (lg.cur.ft = {}); A[p.id] = [Math.min(100, Math.round(ftOf(lg, p.id, day) + np * F.k * clamp(1 - ((p.base || p).r.sta - 50) * F.sta, 0.45, 1.4))), day]; }
   function bioOf(lg, id, day) {   // -1 ~ 1
-    if (!ftOn(lg, id) || day >= 200) return 0; const h = hash(`${lg.cur.sseed}|bio|${id}`), a = h % 360, b = (h >>> 9) % 360, n1 = 38 + (h >>> 4) % 18, n2 = 17 + (h >>> 7) % 8;
+    if (!ftOn(lg, id) || id === 'ME' || day >= 200) return 0; const h = hash(`${lg.cur.sseed}|bio|${id}`), a = h % 360, b = (h >>> 9) % 360, n1 = 38 + (h >>> 4) % 18, n2 = 17 + (h >>> 7) % 8;
     return 0.65 * Math.sin((day / n1 * 360 + a) * Math.PI / 180) + 0.35 * Math.sin((day / n2 * 360 + b) * Math.PI / 180);
   }
   const bioWord = v => v >= 0.6 ? '아주 좋다' : v >= 0.25 ? '좋다' : v > -0.25 ? '보통' : v > -0.6 ? '떨어졌다' : '많이 떨어졌다';
   const ftWord = v => v >= 85 ? '아주 많이 쌓였다' : v >= MB.ft.lim ? '많이 쌓였다' : v >= 50 ? '조금 쌓였다' : '괜찮다';
+  const srGo = (lg, id, day) => { const x = lg.srGo; return !!x && x.id === id && x.d === day && x.y === lg.year; };   // 빌드 132: 인생모드에서 내가 던지겠다고 자청한 날
   // 이번 차례를 쉬게 하나: 다른 구단·인생모드는 피로를 보고, 감독 리그모드의 내 구단은 코치 의견(G.sr 없음)이나 감독이 고른 대로 (G.srx = { d, id, v })
   function spRest(lg, tid, id, day) {
-    if (!ftOn(lg, id) || day >= 200) return false; const G = tid === lg.my ? lg.G : null, x = G && G.srx;
+    if (!ftOn(lg, id) || day >= 200 || srGo(lg, id, day)) return false; const G = tid === lg.my ? lg.G : null, x = G && G.srx;
     if (x && x.d === day && x.id === id) return x.v === 'rest'; return ftOf(lg, id, day) >= MB.ft.lim;
   }
   function spSub(lg, tid, lu, day) { const A = spSubs(lg, tid, lu, day), x = tid === lg.my && lg.G ? lg.G.srx : null; return (x && x.d === day && x.s && A.find(p => p.id === x.s)) || A[0] || null; }   // srx.s: 감독이 고른 대체 선발 (2026-12-26)
@@ -1702,7 +1703,7 @@ const Modes = (function () {
     if (!ok(spP)) spP = pool.filter(q => ok(q) && isPitcher(q) && q.role !== 'TW').sort((a, b) => S.ovrAt(b.r, 'SP') - S.ovrAt(a.r, 'SP'))[0] || spP;
     if (roleOn && restDay && ok(spP) && spRest(lg, tid, spP.id, dayKey)) { const q = spSub(lg, tid, lu, dayKey); if (q) spP = P(q.id); }   // 피로가 쌓인 선발은 한 번 거른다
     if (!spP) spP = cardPlayer(fillerCard('SP', 9));   // 투수가 아무도 없으면 (은퇴로 다 빠졌을 때) 그 경기만 생성 선수
-    const sp = tired(lg, slotPlayer(spP, 'SP'), dayKey);
+    let sp = tired(lg, slotPlayer(spP, 'SP'), dayKey); if (restDay && roleOn && srGo(lg, sp.id, dayKey)) sp = Object.assign({}, sp, { short: 1 });   // 자청한 등판은 짧게
     cur.rot[tid] = rot + 1;
     const can = p => { const u = cur.pUse[p.id] || []; const d = dayKey; return ok(p) && !(u.indexOf(d - 1) >= 0 && u.indexOf(d - 2) >= 0) && u.indexOf(d) < 0 && condOf(lg, p, d) >= MB.cond.minRel && !(roleOn && pitRest(lg, p.id, d)); };
     // 마무리 두 명: 첫 번째가 지쳤으면 두 번째가 마무리, 남는 한 명은 중간계투로. 중간계투는 최근 덜 던진 투수부터

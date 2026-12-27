@@ -1429,6 +1429,7 @@
       : me.svc >= A.svc ? `포스팅 신청 가능 · 해외 FA까지 1군 ${A.faSvc - me.svc}시즌`
       : `포스팅까지 1군 ${A.svc - me.svc}시즌 · 해외 FA까지 ${A.faSvc - me.svc}시즌`;
     const more = !c ? [] : [c.bon != null ? ['계약금', c.bon ? Sim.man(c.bon) : '없음'] : null, c.total ? ['총액', `${c.yrs}년 ${Sim.man(c.total)}`] : null, c.total ? ['옵션', c.opts && c.opts.length ? `${c.opts.map(Sim.optTxt).join(' · ')}${c.optGot ? ` · 지금까지 ${Sim.man(c.optGot)} 받음` : ''}` : '없음'] : null, c.total ? ['주전', c.role ? '주전 보장 있음 (계약이 끝날 때까지)' : '보장 없음 (경쟁)'] : null].filter(Boolean);
+    if (me.role1 && !(c && c.role)) more.push(['역할', me.role1 === 1 ? '주전 보장 있음 (올해까지)' : '보장 없음 (경쟁)']);
     const rows = [['계약', kind], ['연봉', Sim.man(me.salary)], ...more, ['기간', c ? `${c.until}년까지 · ${left > 0 ? `남은 ${left}년` : '올해로 만료'}` : '-'], ['FA', fa], ['해외', ab], ['병역', mil]];
     // 62차: 에이전시 (협상력이 높을수록 연봉 협상·FA 몸값에 유리, 수수료는 연봉에서 뗀다)
     { const ag = me.agency || { tier: me.flags && me.flags.bigAgent ? 'big' : 'small', skill: me.flags && me.flags.bigAgent ? 80 : 40 }, A = Sim.AGENCY[ag.tier]; const g = ag.skill >= 82 ? 'S' : ag.skill >= 66 ? 'A' : ag.skill >= 50 ? 'B' : 'C'; rows.splice(2 + more.length, 0, ['에이전시', `${A.name} · 협상력 ${g}급 · 수수료 ${Math.round(A.fee * 100)}%`]); }
