@@ -1348,7 +1348,7 @@ const Life = (() => {
     } else if (R0.applied) {
       mail(st, { cat: '중요', from: '에이전트', title: `${y} 신인 드래프트 — 이름이 불리지 않았다`, body: `${DR.rounds}라운드까지 끝났지만 지명되지 않았다.${mates.length ? `\n같은 학교에서는 ${mates.map(p => p[4]).join(', ')}이(가) 뽑혔다.` : ''}\n\n남은 길을 정하자.`, act: 'l-draft' }, true);
       drPathMail(st);
-    } else mail(st, { cat: '드래프트', title: `📣 ${y} 신인 드래프트 결과 — 1순위 ${R0.picks[0] ? `${R0.picks[0][4]}(${R0.picks[0][5]})` : '-'}`, body: `${R0.picks.length}명 지명.${mates.length ? `\n${schName(st)}: ${mates.map(p => `${p[4]} → ${tName(st, p[2])} ${p[0]}R`).join(', ')}` : ''}\nKBO 메뉴에서 지명식 전체를 볼 수 있다.`, act: 'l-draft' }, true);
+    } else mail(st, { cat: '드래프트', title: `📣 ${y} 신인 드래프트 결과 — 1순위 ${R0.picks[0] ? `${R0.picks[0][4]}(${R0.picks[0][5]})` : '-'}`, body: `${R0.picks.length}명 지명.${mates.length ? `\n${schName(st)}: ${mates.map(p => `${p[4]} → ${tName(st, p[2])} ${p[0]}R`).join(', ')}` : ''}\n리그 메뉴에서 지명식 전체를 볼 수 있다.`, act: 'l-draft' }, true);
     relDraft(st, R0);   // 축하·동기 소식은 내 지명 소식 다음에
     drStartMail(st, y, R0, seq0, R0.applied);
     if (R0.applied) {   // 빌드 98 (사용자 요청): 내가 참가한 지명식은 끝까지 봐야 지명 소식 → 계약 제안 → 축하 순서로 온다. 그 전에는 소식함에 넣지 않는다
@@ -1713,7 +1713,7 @@ const Life = (() => {
       const sub = (me.sub || [])[0] || (pref === 'multi' ? (ADJ[me.pos] || [])[0] : null);
       if (sub) opts.push(['sub', `${POS_KO[sub]} 병행`]);
       opts.push(['bat', isP(me.pos) ? '구위·구종 집중' : '타격 집중']);
-      mail(st, { cat: '감독', from: mgrTitle(st), title: `⛺ ${y} 스프링캠프 시작 — ${grp}`, body: `캠프 첫날 배정: ${grp}.\n직접 경쟁자: ${riv ? `${riv.name} — 지금은 ${ivGap(cmp.diff)}` : '없음'}\n일정: 1차 캠프(기술 훈련) → ${mdTxt(ymd(y, 2, 19))} 2차 캠프 · 연습경기 ${CAMP.games}번 → ${mdTxt(ymd(y, 3, 9))} 시범경기 ${CAMP.ex}번 → 개막 명단 결정. KBO › 일정의 달력에서 볼 수 있다.${st.camp.test ? `\n계약 때 합의한 대로 ${POS_KO[st.camp.test]}로 먼저 평가한다.` : ''}\n\n캠프에서 무엇에 집중할까?`, need: { kind: 'camp', opts }, due: addDays(d0, 10) }, true);
+      mail(st, { cat: '감독', from: mgrTitle(st), title: `⛺ ${y} 스프링캠프 시작 — ${grp}`, body: `캠프 첫날 배정: ${grp}.\n직접 경쟁자: ${riv ? `${riv.name} — 지금은 ${ivGap(cmp.diff)}` : '없음'}\n일정: 1차 캠프(기술 훈련) → ${mdTxt(ymd(y, 2, 19))} 2차 캠프 · 연습경기 ${CAMP.games}번 → ${mdTxt(ymd(y, 3, 9))} 시범경기 ${CAMP.ex}번 → 개막 명단 결정. 리그 › 일정의 달력에서 볼 수 있다.${st.camp.test ? `\n계약 때 합의한 대로 ${POS_KO[st.camp.test]}로 먼저 평가한다.` : ''}\n\n캠프에서 무엇에 집중할까?`, need: { kind: 'camp', opts }, due: addDays(d0, 10) }, true);
       log(st, `${y} 스프링캠프 (${grp})`);
       return 'stop';
     }
@@ -4312,7 +4312,7 @@ const Life = (() => {
     if (st.plgQuiet) return;
     const y = lg.year, cur = lg.cur, fav = st.fav ? ` (선호 구단 ${tName(st, st.fav)})` : '', m = (ev, title, body, more) => cand(st, 'none', ev, Object.assign({ cat: '리그', from: 'KBO', title, body }, more || {}));
     if (k === 'half') dvHalf(lg, m);
-    if (k === 'open') { const h = lg.hist[lg.hist.length - 1]; m(PLG.open, `⚾ ${y} KBO 리그 개막`, `프로야구 ${y} 시즌이 시작됐다. 10개 구단 ${cur.sched.length}일 일정.${h ? `\n지난해 우승: ${h.championName || plgName(lg, h.champion)}` : ''}\n\nKBO › 리그 → 프로(KBO)에서 순위·기록·구단 라인업을 볼 수 있다.${fav}`); }
+    if (k === 'open') { const h = lg.hist[lg.hist.length - 1]; m(PLG.open, `⚾ ${y} KBO 리그 개막`, `프로야구 ${y} 시즌이 시작됐다. 10개 구단 ${cur.sched.length}일 일정.${h ? `\n지난해 우승: ${h.championName || plgName(lg, h.champion)}` : ''}\n\n리그 메뉴의 프로(KBO)에서 순위·기록·구단 라인업을 볼 수 있다.${fav}`); }
     else if (k === 'half' && lg.G && st.as && st.as.y === y && st.as.s >= 3) m(PLG.half, `⭐ ${y} 올스타 휴식기 · 전반기 1위 ${M.leagueStandings(lg)[0].name}`, `정규시즌 절반이 지났습니다. 올스타전이 열리는 나흘 동안 경기가 없습니다.\n\n■ 전반기 순위\n${plgStand(lg, 10)}`, { act: 'l-asg' });
     else if (k === 'half') { if (!(lg.G && st.as && st.as.y === y && st.as.s >= 3)) { st.as = asMake(st, lg); st.as.s = 3; } m(PLG.half, `⭐ ${y} KBO 올스타 명단 · 전반기 1위 ${M.leagueStandings(lg)[0].name}`, `${asTxt(st.as, 'D')}\n\n${asTxt(st.as, 'N')}\n\n■ 전반기 순위\n${plgStand(lg, 5)}`, { act: 'l-asg' }); }
     else if (k === 'faOpen') m(PLG.fa, `💼 ${y} FA 시장 개장 — ${x.n}명`, `${x.who.map(r => `${r.name}(${POS_KO[r.pos] || r.pos}, ${plgName(lg, r.from)})`).join(', ')}\n\n계약이 나올 때마다 속보로 알려 준다.`, { act: 'l-lfa', dy: String(y) });
@@ -9318,7 +9318,7 @@ const Life = (() => {
   // 경기 끝 (또는 스킵): 남은 경기를 한 번에 계산하고 기록·크레딧·소식을 처리한다
   function liveEnd(L) {
     if (L.end) return; liveStop(L); L.g.v.ctl.ask = false; if (!L.g.v.done) trUndo(L); if (L.pp) { L.pp.wait = false; L.pp.until = null; } L.g.v.pendPA = null;
-    const st = load(), g = L.g;
+    const st = load(), g = L.g, r0 = (st.recent || [])[0], rv0 = st.review;
     boostUndo(L);
     if (L.kind === 'natl') { if (!g.v.done) autoDrive(st, g, L.picks); natAfter(st, L.P, g.v.box); natStage(st); }
     else if (L.kind === 'hs') { if (!g.v.done) autoDrive(st, g, L.picks); hsAfter(st, L.P, g.v.box); }
@@ -9327,8 +9327,9 @@ const Life = (() => {
     st.pend = null; delete st.lvJ; defyEnd(st, L);
     const v = g.v, my = v.mine, box = g.v.box, sc = [box.sc[my], box.sc[1 - my]];
     const one = {}; T.addBox(one, box);
-    L.end = { sc, res: box.win == null ? '무승부' : (my === 0 ? box.a : box.h) === box.win ? '승리' : '패배', line: one.ME ? statLine(one.ME) : '출전 없음', credit: r2(st.credit - L.credit0) };
+    L.end = { sc, res: box.win == null ? '무승부' : (my === 0 ? box.a : box.h) === box.win ? '승리' : '패배', line: one.ME ? statLine(one.ME) : '출전 없음', credit: r2(st.credit - L.credit0), rv: !!st.review && st.review !== rv0 };   // rv: 내가 나온 경기만 복기가 있다
     save();
+    setTimeout(() => { const r = (st.recent || [])[0]; if (UI.live === L && UI.page === 'game' && r && r !== r0) resPop(st, r, L); }, 0);   // 2026-12-29 (사용자 요청): 직접 한 경기도 끝나면 스킵처럼 결과 창을 띄운다 (화면을 다시 그린 다음에)
   }
   function liveBox(L, box, extra) { const MU = window.ModesUI; if (MU && MU.boxSheet) MU.boxSheet(box, L.tn, L.pn, `${L.date ? dTxt(L.date) : ''} · ${L.title || ''}`, extra); }
   // 박스스코어 덧붙임 (37-9): 득점 상황 표 · 내 타석(등판)을 공 하나하나
@@ -9418,9 +9419,9 @@ const Life = (() => {
     };
     setTimeout(tick, 80);
   }
-  function resPop(st, r) {   // 빌드 100 (사용자 요청): 경기를 스킵해도 결과는 꼭 보여 준다
+  function resPop(st, r, L) {   // L: 직접 한 경기 (확인을 누르면 홈으로) · 빌드 100 (사용자 요청): 경기를 스킵해도 결과는 꼭 보여 준다
     const i = (st.recent || []).indexOf(r), me = /🇰🇷/.test(r.lv) ? '한국' : st.phase === 'hs' ? schName(st) : tName(st, st.lg.my);
-    G().$modal.innerHTML = `<div class="overlay" data-act="l-close"><div class="sheet l-sheet l-respop"><div class="tiny muted">${dTxt(r.date)} · ${esc(r.lv)}${r.rn ? ' ' + esc(r.rn) : ''}</div><h3>경기 결과 — ${{ W: '승리', L: '패배', T: '무승부' }[r.res] || ''}</h3><div class="l-rpsc"><span>${esc(me)}</span><b class="num ${r.res === 'W' ? 'w' : ''}">${r.sc[0]}</b><i>:</i><b class="num ${r.res === 'L' ? 'w' : ''}">${r.sc[1]}</b><span>${esc(r.opp)}</span></div><div class="small" style="text-align:center;margin:8px 0 12px">내 기록: <b>${esc(r.line || '출전 없음')}</b></div><div class="row" style="gap:8px">${r.box ? `<button class="btn" style="flex:1" data-act="l-box" data-v="${i}">박스스코어</button>` : ''}<button class="btn go" style="flex:1" data-act="l-close">확인</button></div></div></div>`;
+    G().$modal.innerHTML = `<div class="overlay" data-act="l-close"><div class="sheet l-sheet l-respop"><div class="tiny muted">${dTxt(r.date)} · ${esc(r.lv)}${r.rn ? ' ' + esc(r.rn) : ''}</div><h3>경기 결과 — ${{ W: '승리', L: '패배', T: '무승부' }[r.res] || ''}</h3><div class="l-rpsc"><span>${esc(me)}</span><b class="num ${r.res === 'W' ? 'w' : ''}">${r.sc[0]}</b><i>:</i><b class="num ${r.res === 'L' ? 'w' : ''}">${r.sc[1]}</b><span>${esc(r.opp)}</span></div><div class="small" style="text-align:center;margin:8px 0 12px">내 기록: <b>${esc(r.line || '출전 없음')}</b>${L ? `<br>받은 크레딧: <b>+${L.end.credit}</b>` : ''}</div><div class="row" style="gap:8px">${L ? '<button class="btn" style="flex:1" data-act="l-gbox">박스스코어</button>' + (L.end.rv ? '<button class="btn" style="flex:1" data-act="l-pg" data-v="review">복기</button>' : '') : r.box ? `<button class="btn" style="flex:1" data-act="l-box" data-v="${i}">박스스코어</button>` : ''}<button class="btn go" style="flex:1" data-act="${L ? 'l-gexit' : 'l-close'}">확인</button></div></div></div>`;
   }
   function skipToday() { const st = load(); if (!st || !st.pend) return; if (lvHas(st) && liveStart(true)) { liveEnd(UI.live); UI.live = null; UI.page = null; UI.art = null; UI.tab = 'home'; UI.res = (st.recent || [])[0] || null; UI.msg = "하던 경기를 이어서 끝까지 넘겼다"; rerender(); window.scrollTo(0, 0); if (UI.res && !(st.awPend || []).length) resPop(st, UI.res); return; } st.pend.skip = true; UI.skPop = 1; runProgress('day'); }
 
@@ -9475,7 +9476,7 @@ const Life = (() => {
   // 180차 (사용자 요청): 하단 메뉴 — 홈 / 라인업(전 경기준비) / 일정 / 리그 / 내 선수 / 설정 / 감독실 / 에이전트 / 상점
   // 184차 (사용자 요청): 일정은 KBO 메뉴 안으로(리그 / 일정), 성장·특성은 훈련실 메뉴로
   const kboSeg = () => `<div class="seg l-kseg">${[['league', '🏆 리그'], ['cal', '📅 일정'], ['nat', '🇰🇷 대표팀']].map(([k, t]) => `<button class="${UI.tab === k ? 'on' : ''}" data-act="l-tab" data-v="${k}">${t}</button>`).join('')}</div>`;
-  const TABS9 = [['home', '🏠', '홈'], ['game', '📋', '라인업'], ['league', '🏆', 'KBO'], ['me', '🧢', '내 선수'], ['train', '🏋️', '훈련실'], ['mgr', '🧔', '감독실'], ['agent', '💼', '에이전트'], ['shop', '🛒', '상점'], ['set', '⚙️', '설정']];
+  const TABS9 = [['home', '🏠', '홈'], ['game', '📋', '라인업'], ['league', '🏆', '리그'], ['me', '🧢', '내 선수'], ['train', '🏋️', '훈련실'], ['mgr', '🧔', '감독실'], ['agent', '💼', '에이전트'], ['shop', '🛒', '상점'], ['set', '⚙️', '설정']];
   function bottomTabs(st) {
     const nd = st.mail.filter(isNeed).length, un = st.mail.filter(m => !m.read).length;
     return `<nav class="l-tabs l-tabs9">${TABS9.map(([k, i, n]) => `<button class="${(UI.tab === 'cal' || UI.tab === 'nat' ? 'league' : UI.tab) === k && !UI.art ? 'on' : ''}" data-act="l-tab" data-v="${k}"><span>${i}</span>${n}${k === 'home' && (nd || un) ? `<em class="${nd ? '' : 'soft'}">${(nd || un) > 99 ? '99+' : nd || un}</em>` : k === 'game' && st.pend ? '<em>!</em>' : ''}</button>`).join('')}</nav>`;
@@ -10166,7 +10167,7 @@ const Life = (() => {
     const myBH = `내 타석 <b>${esc(st.me.name)}</b> <span class="muted">(${L.myB})</span>`;
     let ctrl; const oppX = L.ask && (L.ask.kind === 'bat' || L.ask.kind === 'pit') && !L.ask.sign ? (L.oppOpen ? oppPanel(st, L, pp, bp, tn(def), tn(off)) : '<button class="l-link l-opp-l" data-act="l-opp">📋 상대 분석 ›</button>') : '';
     if (L.end) ctrl = `<div class="l-end"><div class="l-end-r ${L.end.res === '승리' ? 'W' : L.end.res === '패배' ? 'L' : ''}">${L.end.res}</div><div class="num l-end-s">${L.end.sc[0]} : ${L.end.sc[1]}</div><div class="small">내 기록: ${esc(L.end.line)}</div><div class="small">받은 크레딧: <b>+${L.end.credit}</b></div>
-        <div class="row" style="margin-top:10px"><button class="btn" style="flex:1" data-act="l-gbox">박스스코어</button><button class="btn" style="flex:1" data-act="l-pg" data-v="review">복기</button><button class="btn go" style="flex:1" data-act="l-gexit">홈으로</button></div></div>`;
+        <div class="row" style="margin-top:10px"><button class="btn" style="flex:1" data-act="l-gbox">박스스코어</button>${L.end.rv ? '<button class="btn" style="flex:1" data-act="l-pg" data-v="review">복기</button>' : ''}<button class="btn go" style="flex:1" data-act="l-gexit">홈으로</button></div></div>`;
     else if (L.ask && L.ask.sign) ctrl = signCtrl(st, L, pp, bp);
     else if (L.ask && L.ask.kind === 'pitch' && L.pp && L.pp.me === 'p') ctrl = ppCardP(st, L, v, bp);   // 투수 공마다 고르기
     else if (L.ask && L.ask.kind === 'pitch') {   // 공마다 고르기 (사용자 요청)

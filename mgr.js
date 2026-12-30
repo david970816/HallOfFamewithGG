@@ -1004,7 +1004,7 @@ const Mgr = (() => {
   function stop(quiet) {   // 진행이 끝났다
     const lg = load(); L.loading(false); if (!R) return; clearTimeout(R.timer); const R0 = R, L0 = R.L, seq = R.seq; R = null; if (!lg) return; save(); if (quiet) return; V.tab = 'home'; V.page = null;
     const m = needs(lg).length || pendG(lg) ? null : lg.G.w.mail.filter(x => x.id > seq && !x.read && x.mg1).sort((a, b) => a.id - b.id)[0]; if (m) { V.page = 'art'; V.art = m.id; m.read = true; }
-    GG().render(); window.scrollTo(0, 0); if (!lg.G.champ) { const n = L.dayDiff(R0.s0.d, lg.G.w.date); if (R0.ps) psPop(lg, L0[0]); else if (!R0.lv && (L0.length >= 2 || (L0.length ? n >= 3 : n >= 7))) sumPop(lg, R0.s0, L0); else if (!R0.lv && L0[0]) resPop(lg, L0[0]); } champ(lg); if (R0.hurt && !V.page && !lg.G.champ) hurtGo(lg);
+    GG().render(); window.scrollTo(0, 0); if (!lg.G.champ) { const n = L.dayDiff(R0.s0.d, lg.G.w.date); if (R0.ps) psPop(lg, L0[0]); else if (L0.length >= 2 || (L0.length ? n >= 3 : n >= 7)) sumPop(lg, R0.s0, L0); else if (L0[0]) resPop(lg, L0[0]); } champ(lg); if (R0.hurt && !V.page && !lg.G.champ) hurtGo(lg);
   }
   function hurtGo(lg) {   // 다친 선수를 빼고 채우기 전에는 경기를 못 한다 → 라인업으로 보낸다
     if ((R && R.g) || (pendG(lg) || {}).on || !gameDate(lg) || gameDate(lg) > lg.G.w.date) return false; const H = M.myHurt(lg); if (!H.length) return false;
@@ -1568,7 +1568,7 @@ const Mgr = (() => {
   // ================================================================
   // 화면 (인생모드와 같은 모양, 메뉴만 감독용)
   // ================================================================
-  const TABS = [['home', '🏠', '홈'], ['lu', '📋', '라인업'], ['kbo', '🏆', 'KBO'], ['team', '👥', '선수단'], ['scout', '🔎', '스카우트'], ['office', '🧢', '감독실'], ['club', '🏢', '구단'], ['rec', '📖', '기록'], ['set', '⚙️', '설정']];
+  const TABS = [['home', '🏠', '홈'], ['lu', '📋', '라인업'], ['kbo', '🏆', '리그'], ['team', '👥', '선수단'], ['scout', '🔎', '스카우트'], ['office', '🧢', '감독실'], ['club', '🏢', '구단'], ['rec', '📖', '기록'], ['set', '⚙️', '설정']];
   const fixTxt = s => L.koTxt(s);
   const fc = (id, col, sz) => `<canvas class="x-av" width="16" height="16" data-av="${(T.hash(String(id)) % 99991) + 1}" data-color="${esc(col)}" style="width:${sz || 30}px;height:${sz || 30}px"></canvas>`;
   const topBar = lg => `<div class="l-top"><button class="l-back" data-act="home">‹ 골글</button><b class="l-brand">리그모드</b><span class="spacer"></span><button class="l-date" data-act="m-cal">${L.mdTxt(lg.G.w.date)} (${L.WD[L.toD(lg.G.w.date).getUTCDay()]}) ▾</button></div>`;

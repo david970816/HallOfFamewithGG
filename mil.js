@@ -52,8 +52,8 @@ window.Mil = (() => {
       H.say(lg, { cat: '구단', from: e.k === 'tj' ? '팀 닥터' : '운영팀', title: t[0], body: `${line(lg, q)}\nOVR ${e.o} → ${o}\n\n${t[1]}\n\n퓨처스 명단에 넣어 두었습니다. [선수단]에서 1군으로 올릴 수 있습니다.` }).mg1 = 1;
     }
     if (ch) H.fix(lg); if (G.out || G.end) return;
-    if (c.phase !== 'done' || !c.mgEnd || +d.slice(0, 4) !== lg.year) return; const D = c.svD || (c.svD = {});
-    if (!D.a && md >= CF.d.open) { D.a = 1; plan(lg); } if (!D.b && D.a && md >= CF.d.res) { D.b = 1; result(lg); } if (!D.c && D.b && md >= CF.d.go) { D.c = 1; enlist(lg); }
+    if (c.phase !== 'done' || !c.mgEnd || +d.slice(0, 4) !== lg.year) return; const D = c.milD || (c.milD = c.svD && typeof c.svD === 'object' ? c.svD : G.sm && G.sm.y === lg.year ? { a: 1 } : {});   // c.svD는 등록 연수 정산(life.js svDaily)이 쓴다. 같이 쓰면 입대 계획을 매일 다시 묻는다 (2026-12-30 제보)
+    if (!D.a && md >= CF.d.open) { D.a = 1; plan(lg); } if (!D.b && D.a && md >= CF.d.res) { if (md < '12-31') { D.b = 1; result(lg); } } else if (!D.c && D.b && md >= CF.d.go) { D.c = 1; enlist(lg); }
   }
   // ---------- 겨울 입대 심사 ----------
   const rec = (lg, p) => { const s = lg.cur.stats[p.id]; if (!s) return 0; const n = isP(p) ? s.p.outs / 150 : s.b.PA / 200; return n >= 1 ? 2 : n >= 0.25 ? 1 : 0; };   // 1군 실적

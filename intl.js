@@ -62,7 +62,7 @@ window.Itl = (() => {
     const G = lg.G; if (G.out || G.end) return; const S = st(lg), d = G.w.date, y = +d.slice(0, 4), k = kOf(y), D = dOf(y); let c = S.cur;
     if (!(c && c.y === y) && d >= L.addDays(D, -21) && d <= D) {
       c = S.cur = { k, y, d: D, sq: squad(lg, k), st: 'sq' }; const my = mineIn(lg, c), un = c.sq.filter(x => x[4]); for (const x of my) H.mood(lg, x[0], 3);
-      const m = H.say(lg, { cat: '리그', from: 'KBO', title: `[뉴스] ${nmOf(k, y)} 야구 국가대표 ${c.sq.length}명 발표`, body: `${L.mdTxt(D)}에 개막한다.${C[k].need ? ` ${k === 'ag' ? '금메달을' : '메달을'} 따면 병역이 남은 ${un.length}명이 특례를 받는다.` : ''}\n\n${sqTxt(lg, c)}${my.length ? `\n\n우리 구단에서는 ${my.map(x => x[1] + (x[4] ? '(미필)' : '')).join(', ')} 선수가 뽑혔다.` : '\n\n우리 구단에서는 뽑힌 선수가 없다.'}\n\n대표로 뽑힌 선수는 ${L.mdTxt(L.addDays(D, -NT.pre))}부터 대회가 끝날 때까지 소속팀 경기에 나오지 못한다. 결과는 [KBO] › [국제대회]에서 볼 수 있다.` }); m.mg1 = my.length ? 1 : undefined;
+      const m = H.say(lg, { cat: '리그', from: 'KBO', title: `[뉴스] ${nmOf(k, y)} 야구 국가대표 ${c.sq.length}명 발표`, body: `${L.mdTxt(D)}에 개막한다.${C[k].need ? ` ${k === 'ag' ? '금메달을' : '메달을'} 따면 병역이 남은 ${un.length}명이 특례를 받는다.` : ''}\n\n${sqTxt(lg, c)}${my.length ? `\n\n우리 구단에서는 ${my.map(x => x[1] + (x[4] ? '(미필)' : '')).join(', ')} 선수가 뽑혔다.` : '\n\n우리 구단에서는 뽑힌 선수가 없다.'}\n\n대표로 뽑힌 선수는 ${L.mdTxt(L.addDays(D, -NT.pre))}부터 대회가 끝날 때까지 소속팀 경기에 나오지 못한다. 결과는 [리그] › [국제대회]에서 볼 수 있다.` }); m.mg1 = my.length ? 1 : undefined;
     }
     if (!c) return; if (c.st === 'sq' && d >= c.d) build(lg, c); away(lg, c, d); if (c.st === 'on' && d >= c.e) finish(lg, c);
   }
