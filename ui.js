@@ -1339,7 +1339,7 @@
     const st = App.st;
     if (!st || st.done || st.pending.length || $modal.innerHTML.trim() || !Sim.canPost(st) || st.me.flags.postSeen) return;   // 68차: 자격이 처음 생겼을 때 한 번만
     const first = true;
-    $modal.innerHTML = `<div class="overlay"><div class="sheet post-alert"><div class="row"><span class="pa-ico">✈️</span><div class="pa-t"><b>${first ? '포스팅 자격을 얻었다!' : '포스팅 신청 가능'}</b><div class="tiny muted">해외(일본·미국) 구단 응찰을 받아볼 수 있다. 능력치·최근 성적이 모자라면 응찰이 없을 수도 있다. 비시즌에 한 번.<br>지금 넘겨도 <b>인생</b> 탭에서 언제든 신청할 수 있다.</div></div></div>
+    $modal.innerHTML = `<div class="overlay"><div class="sheet post-alert"><div class="row"><span class="pa-ico">✈️</span><div class="pa-t"><b>${first ? '포스팅 자격을 얻었다!' : '포스팅 신청 가능'}</b><div class="tiny muted">구단이 허락하면 해외(일본·미국) 구단 응찰을 받아볼 수 있다. 능력치·최근 성적이 모자라면 응찰이 없을 수도 있다. 비시즌에 한 번.<br>지금 넘겨도 <b>인생</b> 탭에서 언제든 신청할 수 있다.</div></div></div>
       <div class="row" style="gap:8px;margin-top:10px"><button class="btn small" data-act="post-hide">이번엔 넘기기</button><button class="btn small primary" data-act="post" style="flex:1">포스팅 신청</button></div></div></div>`;
   }
   function devText(st) {
@@ -1428,11 +1428,13 @@
       : me.svc >= A.faSvc ? '포스팅 신청 가능 · 해외 FA 자격 있음'
       : me.svc >= A.svc ? `포스팅 신청 가능 · 해외 FA까지 1군 ${A.faSvc - me.svc}시즌`
       : `포스팅까지 1군 ${A.svc - me.svc}시즌 · 해외 FA까지 ${A.faSvc - me.svc}시즌`;
-    const more = !c ? [] : [c.bon != null ? ['계약금', c.bon ? Sim.man(c.bon) : '없음'] : null, c.total ? ['총액', `${c.yrs}년 ${Sim.man(c.total)}`] : null, c.total ? ['옵션', c.opts && c.opts.length ? `${c.opts.map(Sim.optTxt).join(' · ')}${c.optGot ? ` · 지금까지 ${Sim.man(c.optGot)} 받음` : ''}` : '없음'] : null, c.total ? ['주전', c.role ? '주전 보장 있음 (계약이 끝날 때까지)' : '보장 없음 (경쟁)'] : null].filter(Boolean);
+    const more = !c ? [] : [c.bon != null ? ['계약금', c.bon ? Sim.man(c.bon) : '없음'] : null, c.total ? ['총액', `${c.yrs}년 ${Sim.man(c.total)}`] : null, c.total ? ['옵션', c.opts && c.opts.length ? `${c.opts.map(Sim.optTxt).join(' · ')}${c.optGot ? ` · 지금까지 ${Sim.man(c.optGot)} 받음` : ''}` : '없음'] : null, c.total ? ['주전', c.role ? '주전 보장 있음 (계약이 끝날 때까지)' : '보장 없음 (경쟁)'] : null, c.post ? ['해외 협조', '구단이 포스팅을 돕는다 (계약이 끝날 때까지)'] : null].filter(Boolean);
     if (me.role1 && !(c && c.role)) more.push(['역할', me.role1 === 1 ? '주전 보장 있음 (올해까지)' : '보장 없음 (경쟁)']);
     const rows = [['계약', kind], ['연봉', Sim.man(me.salary)], ...more, ['기간', c ? `${c.until}년까지 · ${left > 0 ? `남은 ${left}년` : '올해로 만료'}` : '-'], ['FA', fa], ['해외', ab], ['병역', mil]];
     // 62차: 에이전시 (협상력이 높을수록 연봉 협상·FA 몸값에 유리, 수수료는 연봉에서 뗀다)
     { const ag = me.agency || { tier: me.flags && me.flags.bigAgent ? 'big' : 'small', skill: me.flags && me.flags.bigAgent ? 80 : 40 }, A = Sim.AGENCY[ag.tier]; const g = ag.skill >= 82 ? 'S' : ag.skill >= 66 ? 'A' : ag.skill >= 50 ? 'B' : 'C'; rows.splice(2 + more.length, 0, ['에이전시', `${A.name} · 협상력 ${g}급 · 수수료 ${Math.round(A.fee * 100)}%`]); }
+    if (!me.abroad && Sim.cfgOf(st.lg).id === 'KBO') rows.splice(rows.findIndex(r => r[0] === 'FA') + 1, 0, ['FA 등급', `지금 나가면 ${Sim.faGrade(st)}등급`]);
+    if (me.post) rows.push(['포스팅', `${me.post.year}년 · 이적료 ${Sim.man(me.post.fee)} (${Sim.teamName(st, me.post.team)})`]);
     if (me.draft) rows.push(['입단', me.draft.round === '육성' ? `${me.draft.year} 육성선수 (${Sim.teamName(st, me.draft.team)})` : `${me.draft.year} 드래프트 ${me.draft.round}라운드 (${Sim.teamName(st, me.draft.team)})`]);
     return `<div class="panel"><h3>계약 상황</h3><div class="kv-list">${rows.map(([k, v]) => `<div><span>${k}</span><b>${esc(v)}</b></div>`).join('')}</div></div>`;
   }
@@ -1576,7 +1578,7 @@
   // 52차: 포스팅 신청은 '인생' 탭의 은퇴하기 바로 아래
   function postBox(st) {
     if (Sim.canReturnKBO && Sim.canReturnKBO(st)) return `<div class="panel small post-box"><b>KBO 복귀</b><div class="muted tiny" style="margin:4px 0 8px">계약이 남아 있어도 정리하고 한국으로 돌아온다. 원소속 구단이 먼저 제안하고, 거절하면 다른 구단들이 제안한다.</div><button class="btn block" data-act="kboret">KBO 복귀 신청</button></div>`;   // 73차
-    return Sim.canPost(st) ? `<div class="panel small post-box"><b>해외 진출 · 포스팅</b><div class="muted tiny" style="margin:4px 0 8px">신청하면 해외 구단 응찰을 받는다. 능력치·최근 성적이 모자라면 아무 데서도 응찰하지 않을 수 있다. 비시즌에 한 번.</div><button class="btn block" data-act="post">포스팅 신청</button></div>` : '';
+    return Sim.canPost(st) ? `<div class="panel small post-box"><b>해외 진출 · 포스팅</b><div class="muted tiny" style="margin:4px 0 8px">구단이 허락하면 해외 구단 응찰을 받는다. 이적료가 크거나 FA가 가까우면 잘 보내 준다. 능력치·최근 성적이 모자라면 아무 데서도 응찰하지 않을 수 있다. 비시즌에 한 번.</div><button class="btn block" data-act="post">포스팅 신청</button></div>` : '';
   }
   function tabStory(st) {
     return `${st.done ? '' : `<div class="panel small retire-box"><div class="row"><div><b>은퇴하기</b><div class="tiny muted">지금 유니폼을 벗고 바로 은퇴 결산(엔딩)으로 넘어간다.</div></div><span class="spacer"></span><button class="btn small red" data-act="retire-now">은퇴하기</button></div></div>`}
@@ -3172,6 +3174,7 @@
           if (curId === 'intlCall' && nextIsCall()) { showEvent(); return; }   // 61차: 같은 해 다음 대회 소집
           if (curId === 'intlCall' && App.afterIntl) { $modal.innerHTML = ''; const f = App.afterIntl; App.afterIntl = null; f(); return; }
           if (App.view === 'intl' && !App.intlRes) App.view = 'main';   // 빌드 128: 끝난 국제대회 화면에 머무르지 않게
+          if (curId === 'postAsk' && (Sim.pendingItem(App.st) || {}).id === 'posting') { $modal.innerHTML = ''; startLoading(() => { App.view = 'main'; render(); window.scrollTo(0, 0); showEvent(); }, 'post'); return; }   // 빌드 133: 구단이 허락하면 응찰을 기다린다
           if (App.st.pending.length) showEvent(); else { $modal.innerHTML = ''; render(); }
         }, r);
         break;
@@ -3211,7 +3214,7 @@
       case 'tf-pick': { const a = App.tfPick || []; const i = a.indexOf(v); if (i >= 0) a.splice(i, 1); else { a.push(v); if (a.length > 2) a.shift(); } App.tfPick = a; render(); break; }
       case 'tf-apply': if (armed('tf', el, '한 번 더 누르면 확정') && Sim.changeFocus(App.st, App.tfPick)) { App.tfOpen = false; App.tfPick = []; save(); render(); } break;
       case 'kboret': if (armed('kboret', el, '한 번 더 누르면 신청') && Sim.requestKboReturn(App.st)) { $modal.innerHTML = ''; save(); App.view = 'main'; render(); window.scrollTo(0, 0); showEvent(); } break;
-      case 'post': if (armed('post', el, '한 번 더 누르면 신청') && Sim.requestPosting(App.st)) { App.st.me.flags.postSeen = true; App.st.me.flags.postAsk = App.st.year; $modal.innerHTML = ''; save(); startLoading(() => { App.view = 'main'; render(); window.scrollTo(0, 0); showEvent(); }, 'post'); } break;
+      case 'post': if (armed('post', el, '한 번 더 누르면 신청') && Sim.requestPosting(App.st)) { App.st.me.flags.postSeen = true; App.st.me.flags.postAsk = App.st.year; $modal.innerHTML = ''; save(); App.view = 'main'; render(); window.scrollTo(0, 0); showEvent(); } break;
       case 'recopen': App.recOpen = App.recOpen === v ? null : v; render(); break;
     }
   });

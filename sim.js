@@ -2127,11 +2127,36 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
   }
   // 27차: FA 조건 문구 — 계약금이 있으면 총액(계약금+연봉×년)으로
   function faTerms(o) { return o.bon ? `${o.yrs}년 총액 ${man(o.bon + o.sal * o.yrs)} (계약금 ${man(o.bon)}, 연 ${man(o.sal)})` : `${o.yrs}년 연 ${man(o.sal)}`; }
+  // ---------- 빌드 133 (사용자 요청): FA 등급과 포스팅 이적료 ----------
+  const dealTot = o => (o.bon || 0) + o.sal * o.yrs;
+  // FA 등급: 처음은 직전 연봉, 두 번째는 B, 세 번째부터는 C. 35세부터는 C. 등급이 높으면 데려가는 구단이 내주는 것이 많다
+  const FA_G = { A: { min: 50000, pay: 2, mul: 0.95, t: 1 }, B: { min: 15000, pay: 1, mul: 0.98, t: 1 }, C: { min: 0, pay: 1.5, mul: 1.02, t: 0 } };
+  function faCount(st) { const f = st.me.flags; return f.faN != null ? f.faN : (st.story || []).filter(s => /세 FA, .*계약\.$/.test(s.text)).length; }
+  function faGrade(st) { const me = st.me, n = faCount(st); return me.age >= 35 || n >= 2 ? 'C' : n === 1 ? 'B' : me.salary >= FA_G.A.min ? 'A' : me.salary >= FA_G.B.min ? 'B' : 'C'; }
+  // 포스팅 이적료 (만원). 미국: 보장 총액 2,500만 달러까지 20%, 5,000만 달러까지 17.5%, 그 위 15% (1달러 1,400원). 일본: 총액의 20%
+  function postFee(o) { const t = o.sal * o.yrs, U = 3500000; return Math.round((o.cid === 'MLB' ? Math.min(t, U) * 0.2 + clamp(t - U, 0, U) * 0.175 + Math.max(0, t - U * 2) * 0.15 : t * 0.2) / 1000) * 1000; }
+  // 구단의 생각: push 권한다 · ok 허락 · no 반대 · cold 부르는 곳이 없어 말린다
+  function clubView(st, offers) {
+    const me = st.me, est = offers.length ? Math.round(Math.max(...offers.map(postFee)) * R.range(0.85, 1.15) / 1000) * 1000 : 0;
+    if (!est) return { att: 'cold', est };
+    if (me.contract && me.contract.post) return { att: 'push', est, why: 'clause' };   // 빌드 134: 계약서에 넣은 해외 진출 협조
+    const ls = st.lg.lastStand || [], rk = ls.indexOf(me.team), top = rk >= 0 && rk < 3, low = rk >= (ls.length || 10) - 3, near = me.svc >= BAL.abroad.faSvc - 1, k = me.contract;
+    const rich = clamp(est / Math.max(1, marketValue(me)) - 1, -1, 2.5);
+    const s = rich + (top ? -1 : low ? 1 : 0) + (near ? 2 : 0) + (me.trust >= 65 ? 0.7 : me.trust < 40 ? -0.5 : 0) - (k && k.until > st.year ? 1 : 0) + R.range(-1, 1);
+    const att = s >= 2.8 ? 'push' : s >= 0.5 ? 'ok' : 'no';
+    return { att, est, why: att === 'no' ? (rich < 0 ? 'cheap' : top ? 'top' : 'need') : near ? 'near' : rich >= 1.5 ? 'rich' : low ? 'low' : 'dream' };
+  }
+  // 빌드 134 (사용자 요청): KBO 다년계약에 해외 진출 협조를 넣을 수 있는지 — 구단과 사이가 좋고, 계약 기간 안에 포스팅 자격이 될 때
+  function postClauseOK(st) { const me = st.me, k = me.contract, A = BAL.abroad; return !!k && !me.abroad && cfgOf(st.lg).id === 'KBO' && me.trust >= 55 && me.age <= A.maxAge && me.svc + (k.until - st.year) >= A.svc; }
+  const POST_WHY = {
+    top: '"우승을 노리는 팀에서 자네를 뺄 수는 없네."', cheap: '"그 이적료로는 자네 자리를 메울 수가 없네."', need: '"아직은 자네가 필요하네. 대신할 선수가 없어."',
+    near: '"조금만 지나면 이적료 없이 나갈 수 있지 않나. 구단도 지금이 낫네."', rich: '"그 이적료면 팀을 새로 짤 수 있네."', low: '"우리는 어차피 팀을 새로 만드는 중이네."', dream: '"꿈을 막을 생각은 없네."', clause: '"계약할 때 한 약속이지. 끝까지 돕겠네."',
+  };
   // ---------- 빌드 130 (사용자 요청): 계약 세부 조건 — 계약금·연봉 배분, 성적 옵션, 주전 보장을 직접 정한다 ----------
   //   me.contract = { salary 연봉, until, kind, bon 계약금, yrs, y0, total 보장 총액, opts: [{ k 기록, n 기준, amt 해마다 받는 돈 }], role: 1 주전 보장, optGot 지금까지 받은 옵션 }
   const TERMS = { min: 40000, cash: [null, [0.5, 0.97], [0.1, 1.03]], opt: [null, [0.05, 0.12], [0.15, 0.4]], role: 0.08 };
   const OPT_KO = { PA: ['타석', '타석'], HR: ['홈런', '홈런'], H: ['안타', '안타'], IP: ['이닝', '이닝'], K: ['탈삼진', '탈삼진'], G: ['등판', '경기 등판'], SV: ['세이브', '세이브'], HLD: ['홀드', '홀드'] };
-  const optTxt = o => `${o.n}${OPT_KO[o.k][1]} 이상이면 ${man(o.amt)}`;
+  const optTxt = o => o.k === 'GG' ? `골든글러브를 받으면 ${man(o.amt)}` : o.k === 'WIN' ? `팀이 우승하면 ${man(o.amt)}` : `${o.n}${OPT_KO[o.k][1]} 이상이면 ${man(o.amt)}`;
   function optGoals(st) {   // 출전 하나, 성적 하나. 성적은 지난 시즌 기록에 맞춘다
     const me = st.me, h = (st.hist || []).slice().reverse().find(x => x.lvl === '1군' && (me.role === 'P' ? x.pit : x.bat)), s = h ? me.role === 'P' ? h.pit : h.bat : {}, up = (v, lo) => Math.max(lo, Math.round(v * 0.95 / 5) * 5);
     if (me.role !== 'P') return [{ k: 'PA', n: 450 }, (s.HR || 0) >= 15 ? { k: 'HR', n: up(s.HR, 15) } : { k: 'H', n: up(s.H || 0, 100) }];
@@ -2141,7 +2166,10 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
   function optSettle(st, res) {   // 시즌이 끝나면 옵션을 채웠는지 본다
     const me = st.me, k = me.contract; if (!k || !k.opts || !k.opts.length || res.year < (k.y0 || 0)) return;
     const h = (st.hist || []).slice().reverse().find(x => x.year === res.year && x.lvl === '1군') || {}, b = h.bat || {}, p = h.pit || {}, fee = 1 - AGENCY[agencyOf(me).tier].fee;
-    res.optPay = k.opts.map(o => { const v = o.k === 'IP' ? Math.floor((p.outs || 0) / 3) : ['PA', 'HR', 'H'].indexOf(o.k) >= 0 ? b[o.k] || 0 : p[o.k] || 0, ok = v >= o.n; if (ok) { me.earnings += Math.round(o.amt * fee); k.optGot = (k.optGot || 0) + o.amt; } return { t: `${OPT_KO[o.k][0]} ${v} / ${o.n}`, ok, amt: o.amt }; });
+    res.optPay = k.opts.map(o => {
+      // 빌드 133에서 맺은 계약의 수상·우승 옵션은 약속대로 준다 (빌드 134부터 새로 넣지는 않는다)
+      if (!OPT_KO[o.k]) { const ok = (res.awards || []).some(a => o.k === 'GG' ? /골든글러브/.test(a) : /시리즈 우승$/.test(a)); if (ok) { me.earnings += Math.round(o.amt * fee); k.optGot = (k.optGot || 0) + o.amt; } return { t: o.k === 'GG' ? '골든글러브 수상' : '팀 우승', ok, amt: o.amt }; }
+      const v = o.k === 'IP' ? Math.floor((p.outs || 0) / 3) : ['PA', 'HR', 'H'].indexOf(o.k) >= 0 ? b[o.k] || 0 : p[o.k] || 0, ok = v >= o.n; if (ok) { me.earnings += Math.round(o.amt * fee); k.optGot = (k.optGot || 0) + o.amt; } return { t: `${OPT_KO[o.k][0]} ${v} / ${o.n}`, ok, amt: o.amt }; });
   }
   // 그 구단에서 맡게 될 자리: 같은 포지션 선수와 견준다
   function roleGuess(st, id) {
@@ -2150,7 +2178,7 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
     const W = me.pos === 'SP' ? ['선발 유력', '선발 경쟁', '불펜·2군에서 시작'] : me.pos === 'RP' ? ['필승조 유력', '필승조 경쟁', '추격조에서 시작'] : ['주전 유력', '주전 경쟁', '후보에서 시작']; return mo >= at + 1 ? W[0] : mo >= at - 4 ? W[1] : W[2];
   }
   const rg = (st, id) => { const w = roleGuess(st, id); return w ? ` · ${w}` : ''; };
-  function termsLine(k) { return `${k.yrs}년 · 연봉 ${man(k.salary)}${k.bon ? ` · 계약금 ${man(k.bon)}` : ''} · 보장 총액 ${man(k.total)}${k.opts && k.opts.length ? ` · 옵션 해마다 최대 ${man(k.opts.reduce((a, o) => a + o.amt, 0))}` : ''}${k.role ? ' · 주전 보장' : ''}`; }
+  function termsLine(k) { return `${k.yrs}년 · 연봉 ${man(k.salary)}${k.bon ? ` · 계약금 ${man(k.bon)}` : ''} · 보장 총액 ${man(k.total)}${k.opts && k.opts.length ? ` · 옵션 해마다 최대 ${man(k.opts.reduce((a, o) => a + o.amt, 0))}` : ''}${k.role ? ' · 주전 보장' : ''}${k.post ? ' · 해외 진출 협조' : ''}`; }
   function termsAsk(st, bon) {   // 계약을 맺은 바로 뒤에 부른다. 짧거나 작은 계약은 묻지 않는다
     const me = st.me, k = me.contract; if (!k || st.done) return; const yrs = k.until - st.year + 1; k.bon = bon || 0; k.y0 = st.year; k.yrs = yrs; k.total = k.bon + k.salary * yrs;
     if (yrs < 2 || k.total < TERMS.min) return; queue(st, 'terms', { step: 0 }); st.pending.unshift(st.pending.pop());
@@ -2451,6 +2479,11 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
       }
     }
     res.salary = me.salary;
+    // 빌드 133 (사용자 요청): 이적료가 크면 구단이 먼저 포스팅을 권한다
+    if (!leaving && team && !OPT.botPost && canPost(st) && (me.contract && me.contract.post ? true : (me.flags.postClub || 0) <= st.year - 2 && R.chance(0.35))) {
+      const offers = overseasOffers(st, 'posting'), cv = clubView(st, offers);
+      if (cv.att === 'push') { me.flags.postClub = st.year; queue(st, 'postAsk', { club: true, offers, cv }); }
+    }
   }
 
   // ---------- 12차: 군 복무 시즌 (상무 = 퓨처스리그에서 뛰며 성장 / 현역 = 성장 없음) ----------
@@ -2725,14 +2758,14 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
   function canPost(st) {
     const me = st.me, A = BAL.abroad;
     return me.stage === 'pro' && !me.abroad && cfgOf(st.lg).id === 'KBO' && me.svc >= A.svc && me.milDone && me.age <= A.maxAge
-      && me.flags.postYear !== st.year && !st.pending.some(p => p.id === 'posting' || p.id === 'fa' || p.id === 'enlist' || p.id === 'released' || p.id === 'retireOffer');
+      && me.flags.postYear !== st.year && !st.pending.some(p => p.id === 'posting' || p.id === 'postAsk' || p.id === 'fa' || p.id === 'enlist' || p.id === 'released' || p.id === 'retireOffer');
   }
   function requestPosting(st) {
     bind(st);
     if (!canPost(st)) return false;
     st.me.flags.postYear = st.year;
-    queue(st, 'posting');
-    st.pending.unshift(st.pending.pop());   // 신청한 포스팅 결과를 먼저 보여준다
+    queue(st, 'postAsk');   // 빌드 133: 먼저 구단의 허락을 받는다
+    st.pending.unshift(st.pending.pop());
     return true;
   }
   // 73차: 해외에서 뛰다가 원할 때 KBO 복귀 신청 (계약이 남아 있어도 정리하고 돌아온다). 비시즌에 한 번
@@ -3213,17 +3246,40 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
     {
       // 13차: 포스팅 — 선수가 원할 때 신청. 응찰 구단은 능력치·성적에 따라 (없을 수도 있다)
       id: 'posting', forced: true, cat: '커리어', who: '에이전트',
-      prep: (st, me, c) => { c.offers = overseasOffers(st, 'posting'); },
+      prep: (st, me, c) => { if (!c.offers) c.offers = overseasOffers(st, 'posting'); c.offers.forEach(o => { o.fee = postFee(o); }); },
       text: (st, me, c) => c.offers.length
         ? `포스팅 마감. ${['MLB', 'NPB'].filter(id => c.offers.some(o => o.cid === id)).map(id => `${LCFG[id].short} ${c.offers.filter(o => o.cid === id).length}곳`).join(', ')}이 응찰했다.`
         : '포스팅 마감. …응찰한 구단이 한 곳도 없었다. 아직은 해외에서 보기에 부족하다는 뜻이다.',
-      ch: (st, me, c) => c.offers.map(o => `${LCFG[o.cid].short}: ${teamName(st, o.team)}${lastRankTxt(st, o.team)} ${o.yrs}년 연 ${man(o.sal)}${rg(st, o.team)}`).concat([c.offers.length ? '포스팅 철회 (잔류)' : '구단에 남는다']),
+      ch: (st, me, c) => c.offers.map(o => `${LCFG[o.cid].short}: ${teamName(st, o.team)}${lastRankTxt(st, o.team)} ${o.yrs}년 연 ${man(o.sal)} · 구단이 받는 이적료 ${man(o.fee)}${rg(st, o.team)}`).concat([c.offers.length ? '포스팅 철회 (잔류)' : '구단에 남는다']),
       safe: (st, me, c) => c.offers.length,
       res: (st, me, i, c) => {
         const o = c.offers[i];
-        if (o) { goAbroad(st, o.cid, o.team, o.sal, o.yrs); me.pop += 10; termsAsk(st, 0); return o.cid === 'MLB' ? '공항 출국장에 카메라가 줄을 섰다. 꿈의 무대로.' : '새 리그, 새 언어. 그래도 야구는 야구다.'; }
+        if (o) {
+          const from = me.team, fee = o.fee == null ? postFee(o) : o.fee; goAbroad(st, o.cid, o.team, o.sal, o.yrs); me.pop += 10; me.post = { year: st.year, team: from, fee };
+          story(st, `${tj(st, from, '은', '는')} 포스팅 이적료로 ${josa(man(fee), '을', '를')} 받았다.`); termsAsk(st, 0);
+          return `${o.cid === 'MLB' ? '공항 출국장에 카메라가 줄을 섰다. 꿈의 무대로.' : '새 리그, 새 언어. 그래도 야구는 야구다.'} 구단은 이적료 ${josa(man(fee), '을', '를')} 받았다.`;
+        }
         if (!c.offers.length) { me.trust -= 3; return '"내년에 다시 보여주면 돼." 단장이 어깨를 두드렸다.'; }
         return '"아직은 여기서 할 일이 남았다."';
+      },
+    },
+    // 빌드 133 (사용자 요청): 포스팅은 구단이 허락해야 나갈 수 있다. 예상 이적료와 팀 사정에 따라 권하거나 허락하거나 반대한다
+    {
+      id: 'postAsk', forced: true, repeat: true, cat: '커리어', who: '단장',
+      prep: (st, me, c) => { if (!c.offers) c.offers = overseasOffers(st, 'posting'); if (!c.cv) c.cv = clubView(st, c.offers); c.lev = salaryLeverage(st, me.salary); },
+      text: (st, me, c) => {
+        const v = c.cv, e = v.est ? `예상 이적료는 ${man(v.est)} 안팎이다.` : '';
+        if (c.club) return `단장이 먼저 불렀다. "포스팅에 나가 볼 생각 없나?" ${e} ${POST_WHY[v.why]}`;
+        if (v.att === 'cold') return '포스팅을 요청했다. 단장이 고개를 저었다. "알아봤는데 관심을 보이는 구단이 없네."';
+        return `포스팅을 요청했다. ${e} ${{ push: '구단이 반기며 돕겠다고 한다.', ok: '구단이 허락했다.', no: '구단이 반대했다.' }[v.att]} ${POST_WHY[v.why]}`;
+      },
+      ch: (st, me, c) => { const a = c.cv.att; return a === 'cold' ? ['그래도 나가 본다', '올해는 접는다'] : a === 'no' ? [`보내 달라고 설득한다 (에이전트 판단: ${c.lev.w10})`, '남는다'] : ['포스팅에 나간다', '남는다']; },
+      safe: 1,
+      res: (st, me, i, c) => {
+        if (i) return c.club ? '"아직은 여기서 할 일이 남았습니다."' : '"올해는 여기서 더 뛰겠습니다."';
+        const a = c.cv.att; if (a === 'no' && !R.chance(c.lev.p10)) { me.trust -= 4; return '"올해는 안 되네." 이야기는 거기서 끝났다. 구단과 조금 서먹해졌다.'; }
+        me.flags.postYear = st.year; me.flags.postSeen = true; queue(st, 'posting', { offers: c.offers }); st.pending.unshift(st.pending.pop());
+        return a === 'cold' ? '구단은 말렸지만 공시를 냈다. 이제 기다릴 뿐이다.' : a === 'no' ? '긴 대화 끝에 단장이 고개를 끄덕였다. "알겠네. 가서 잘하게."' : '구단이 포스팅을 공시했다.';
       },
     },
     {
@@ -3296,14 +3352,16 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
     {
       id: 'fa', forced: true, cat: '커리어', who: '에이전트',
       prep: (st, me, c) => {
+        const G = !me.abroad && cfgOf(st.lg).id === 'KBO' ? c.grade = faGrade(st) : null, gm = G ? FA_G[G].mul : 1;
         // 62차: 에이전트 협상력 → 64차: 제안마다 에이전시 능력에 따라 확률적으로(agentRoll). 계약 기간은 성적·능력치·나이로(offerYrs)
         const ww = weightedWAR(me), v = marketValue(me) * (cfgOf(st.lg).salMul || 1), maxY = faMaxYrs(me);
         // 52차: 제안 구단 수 확대 (0~1 → 1~2, 1~3 → 2~4, 3~5 → 4~6)
-        const n = ww < WS(1) ? R.int(1, 2) : ww < WS(3) ? R.int(2, 4) : R.int(4, 6);
+        const n = ww < WS(1) ? R.int(G === 'A' || G === 'B' ? 0 : 1, 2) : ww < WS(3) ? Math.max(1, R.int(2, 4) - (G === 'A' ? 1 : 0)) : R.int(4, 6);   // 빌드 133: 보상이 크면 어정쩡한 선수는 찾는 구단이 준다
         const others = st.lg.teams.filter(t => t.id !== me.team).map(t => t.id);
         const offers = [];
-        for (let i = 0; i < n && others.length; i++) { const id = others.splice(R.int(0, others.length - 1), 1)[0]; offers.push({ team: id, sal: Math.round(v * R.range(1.1, 1.3) * agentRoll(me) / 100) * 100, yrs: offerYrs(me, maxY) }); }
-        offers.sort((a, b) => b.sal - a.sal);
+        for (let i = 0; i < n && others.length; i++) { const id = others.splice(R.int(0, others.length - 1), 1)[0]; offers.push({ team: id, sal: Math.round(v * gm * R.range(1.1, 1.3) * agentRoll(me) / 100) * 100, yrs: offerYrs(me, maxY) }); }
+        for (const o of offers) if (o.sal >= 10000) o.bon = Math.round(o.sal * o.yrs * R.range(BAL.faBonus[0], BAL.faBonus[1]) / 1000) * 1000;
+        offers.sort((a, b) => dealTot(b) - dealTot(a));   // 빌드 133: '최고 금액'은 총액 순
         c.best = offers[0] || null;
         c.off2 = offers[1] || null; c.off3 = offers[2] || null;   // 52차: 상위 3곳까지 선택지로
         // 65차: 원소속팀도 다른 구단과 같은 수준으로 정상 FA 제안 (금액 v×1.0~1.25, 기간은 최고 제안보다 1년 이상 짧지 않게)
@@ -3317,9 +3375,9 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
         c.kbo = !!me.abroad;   // 64차: KBO 복귀는 따로 협상 (원소속팀 우선 → 다른 구단)
         c.n = offers.length;
         // 27차: FA 계약금 (연봉 1억 이상 제안에만, 총 연봉의 30~45%)
-        for (const o of [c.best, c.off2, c.off3, c.stay, c.home]) if (o && o.sal >= 10000) o.bon = Math.round(o.sal * o.yrs * R.range(BAL.faBonus[0], BAL.faBonus[1]) / 1000) * 1000;
+        for (const o of [c.stay]) if (o.sal >= 10000) o.bon = Math.round(o.sal * o.yrs * R.range(BAL.faBonus[0], BAL.faBonus[1]) / 1000) * 1000;
       },
-      text: (st, me, c) => `${me.abroad ? '계약 만료.' : 'FA 자격 취득!'} 제안한 구단 ${c.n}곳. ${c.best ? `최고액은 ${teamName(st, c.best.team)}${lastRankTxt(st, c.best.team)}의 ${faTerms(c.best)}.` : '시장 반응이 차갑다.'}`,
+      text: (st, me, c) => `${me.abroad ? '계약 만료.' : `FA 자격 취득! ${c.grade}등급이라 데려가는 구단은 보상금 ${man(me.salary * FA_G[c.grade].pay)}${FA_G[c.grade].t ? '과 보상선수 1명' : ''}을 내준다.`} 제안한 구단 ${c.n}곳. ${c.best ? `최고액은 ${teamName(st, c.best.team)}${lastRankTxt(st, c.best.team)}의 ${faTerms(c.best)}.` : '시장 반응이 차갑다.'}`,
       ch: (st, me, c) => {
         const a = [], tn = id => teamName(st, id) + lastRankTxt(st, id);
         if (c.best) a.push(`최고 금액: ${tn(c.best.team)} ${faTerms(c.best)}${rg(st, c.best.team)}`);
@@ -3338,6 +3396,8 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
       res: (st, me, i, c) => {
         let k = c.opts[i];
         if (/^ab\d/.test(k)) { const o = c.ab[+k.slice(2)]; goAbroad(st, o.cid, o.team, o.sal, o.yrs); me.pop += 10; termsAsk(st, 0); return '해외 FA 계약. 새 무대가 기다린다.'; }
+        if (k === 'wait') { queue(st, 'fa'); st.pending.unshift(st.pending.pop()); return '구단들의 제안을 다시 받아 보기로 했다.'; }   // 빌드 133 저장에 남은 선택지
+        const from = me.team, oldSal = me.salary;
         let o = c[k], negoTxt = '';
         if (k === 'nego') {
           const p = c.lev ? c.lev.p10 : 0.5, u = R();
@@ -3345,7 +3405,7 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
           else if (u < p + (1 - p) * 0.4) { o = c.best; negoTxt = '더 받아내진 못했지만 처음 조건은 지켰다. '; k = 'best'; }
           else { o = c.stay; k = 'stay'; me.pop -= 2; negoTxt = `${tj(st, c.best.team, '이', '가')} 협상에서 발을 뺐다. 결국 원소속 구단에 남는다. `; }
         }
-        if (o.bon) { me.earnings += Math.round(o.bon * (1 - AGENCY[agencyOf(me).tier].fee)); me.pop += 2; }
+        if (o && o.bon) { me.earnings += Math.round(o.bon * (1 - AGENCY[agencyOf(me).tier].fee)); me.pop += 2; }
         if (negoTxt) story(st, `${me.age}세 FA, 에이전트에게 협상을 맡겼다.`);
         if (k === 'kbo') { startKboReturn(st, 'fa'); return '"이제 한국으로 돌아가겠습니다."'; }
         if (k !== 'stay') { moveTeam(st, o.team); me.flags.adjust = true; }
@@ -3353,8 +3413,10 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
         if (k === 'stay') me.flags.oneClub = (me.flags.oneClub || 0) + 1;
         me.salary = o.sal; me.contract = { salary: o.sal, until: st.year + o.yrs - 1, kind: 'FA' };
         me.faAt = me.svc + Math.max(4, o.yrs);   // KBO 규약 164조: FA 행사 후 4 정규시즌(1군 등록 시즌)을 뛰어야 재취득. 그 전엔 보류권 → 원소속팀과 연봉 협상
-        story(st, `${me.age}세 FA, ${tj(st, o.team, '과', '와')} ${faTerms(o)} 계약.`); termsAsk(st, o.bon);
-        return negoTxt + (k === 'best' ? '새 유니폼, 새 홈구장. 기자회견 플래시가 쏟아졌다.' : k === 'home' ? '어릴 적 응원하던 팀의 유니폼을 입었다.' : '"우리 팀에서 끝까지 함께하자." 팬들이 환호했다.');
+        const G = c.grade ? FA_G[c.grade] : null, comp = G && k !== 'stay' ? ` ${tj(st, from, '은', '는')} 보상금 ${man(oldSal * G.pay)}${G.t ? '과 보상선수 1명' : ''}을 받는다.` : '';
+        if (G) me.flags.faN = faCount(st) + 1;
+        story(st, `${me.age}세 FA, ${tj(st, o.team, '과', '와')} ${faTerms(o)} 계약.${comp}`); termsAsk(st, o.bon);
+        return negoTxt + (x => x + comp)(k === 'best' ? '새 유니폼, 새 홈구장. 기자회견 플래시가 쏟아졌다.' : k === 'home' ? '어릴 적 응원하던 팀의 유니폼을 입었다.' : '"우리 팀에서 끝까지 함께하자." 팬들이 환호했다.');
       },
     },
     // 64차: KBO 복귀 1단계 — 원소속팀 우선 협상
@@ -3400,7 +3462,7 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
         if (!c.ext && i === 1) i = 2;
         if (i === 0) { if (me.contract.total) me.contract.total += (c.up - me.contract.salary) * c.left; me.contract.salary = c.up; me.salary = c.up; me.trust += 3; story(st, `${me.age}세, 구단과 연봉 재협상. 남은 ${c.left}년 연 ${man(c.up)}.`); return '구단이 먼저 손을 내밀었다. 사인은 금방 끝났다.'; }
         if (i === 1) {
-          me.contract = { salary: c.ext.sal, until: st.year + c.ext.yrs - 1, kind: '다년' }; me.salary = c.ext.sal;
+          me.contract = Object.assign({ salary: c.ext.sal, until: st.year + c.ext.yrs - 1, kind: '다년' }, me.contract && me.contract.post ? { post: 1 } : {}); me.salary = c.ext.sal;
           me.trust += 5; me.flags.oneClub = (me.flags.oneClub || 0) + 1; termsAsk(st, 0);
           story(st, `${me.age}세, 계약 기간 중 ${c.ext.yrs}년 새 계약. 연 ${man(c.ext.sal)}.`); return '"여기서 오래 함께하자." 단장이 악수를 청했다.';
         }
@@ -3425,21 +3487,26 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
     // 빌드 130 (사용자 요청): 계약 세부 조건을 하나씩 정한다 (돈 받는 방법 → 옵션 → 주전 보장)
     {
       id: 'terms', forced: true, repeat: true, cat: '계약', who: '에이전트',
-      prep: (st, me, c) => { c.role = !!((me.lastSeason && me.lastSeason.starter) || disp(myOVR(me)) >= 70); },
-      text: (st, me, c) => { const k = me.contract; if (!k) return '계약이 끝났다.'; return `세부 조건 ${c.step + 1}/${c.role ? 3 : 2}. ${['돈을 어떻게 나눠 받을까? 계약금은 지금 바로 들어온다.', '옵션을 넣을까? 보장액을 줄이는 대신 성적을 내면 더 받는다.', '주전 자리를 계약서에 넣을까? 부진해도 계속 기회를 받는다.'][c.step]} 지금 조건: ${termsLine(k)}.`; },
+      prep: (st, me, c) => { c.role = !!((me.lastSeason && me.lastSeason.starter) || disp(myOVR(me)) >= 70); c.post = postClauseOK(st) && !me.contract.post; },
+      text: (st, me, c) => { const k = me.contract, tot = 2 + (c.role ? 1 : 0) + (c.post ? 1 : 0); if (!k) return '계약이 끝났다.'; return `세부 조건 ${c.step === 3 ? tot : c.step + 1}/${tot}. ${['돈을 어떻게 나눠 받을까? 계약금은 지금 바로 들어온다.', '옵션을 넣을까? 보장액을 줄이는 대신 성적을 내면 더 받는다.', '주전 자리를 계약서에 넣을까? 부진해도 계속 기회를 받는다.', '구단과 사이가 좋아서 해외 진출 이야기를 꺼내 볼 수 있다. 넣으면 해외에서 관심을 보일 때 구단이 막지 않고 포스팅을 돕는다.'][c.step]} 지금 조건: ${termsLine(k)}.`; },
       ch: (st, me, c) => {
         const k = me.contract; if (!k) return ['넘어간다'];
         if (c.step === 0) return ['구단이 제시한 대로', '계약금을 많이 받는다', '연봉을 많이 받는다'].map((t, i) => { const [b, s] = termsCash(st, i); return `${t} (계약금 ${b ? man(b) : '없음'} · 연봉 ${man(s)} · 총액 ${man(b + s * k.yrs)})`; });
         if (c.step === 1) return ['옵션 없이 보장만 받는다'].concat([1, 2].map(i => { const o = termsOpt(st, i); return `${i === 1 ? '옵션을 조금 넣는다' : '성적에 크게 건다'} (연봉 ${man(o.salary)} · ${o.opts.map(optTxt).join(', ')})`; }));
+        if (c.step === 3) return ['넣지 않는다', `해외 진출 협조를 넣는다 (연봉 ${man(Math.max(BAL.minSal, Math.round(k.salary * 0.97 / 100) * 100))})`];
         return ['넣지 않고 경쟁한다', `주전 보장을 넣는다 (연봉 ${man(Math.max(BAL.minSal, Math.round(k.salary * (1 - TERMS.role) / 100) * 100))})`];
       },
       safe: 0,
       res: (st, me, i, c) => {
         const k = me.contract; if (!k) return ''; let t = '';
+        if (c.k === 'ex') { queue(st, 'terms', { step: 2 }); st.pending.unshift(st.pending.pop()); return '기간은 정한 대로 가기로 했다.'; }   // 빌드 133 저장에 남은 단계
+        if (c.k === 'opt' && i > 2) i = 0;
         if (c.step === 0) { const [b, s] = termsCash(st, i); if (i) termsSet(me, s, b); t = ['구단안대로 받기로 했다.', '계약금이 통장에 두둑하게 들어왔다.', '해마다 받는 연봉이 늘었다.'][i]; }
         else if (c.step === 1) { const o = termsOpt(st, i); if (o) { termsSet(me, o.salary); k.opts = o.opts; } t = ['성적과 상관없이 정한 돈을 받는다.', '성적을 내면 조금 더 받는다.', '자신 있다. 성적으로 증명하면 된다.'][i]; }
+        else if (c.step === 3 && c.k !== 'role') { if (i) { termsSet(me, Math.max(BAL.minSal, Math.round(k.salary * 0.97 / 100) * 100)); k.post = 1; } t = i ? '"기회가 오면 우리가 앞장서서 돕겠네." 단장이 약속했다.' : '해외 이야기는 접어 두기로 했다.'; }
         else { if (i) { termsSet(me, Math.max(BAL.minSal, Math.round(k.salary * (1 - TERMS.role) / 100) * 100)); k.role = 1; } t = i ? '계약서에 주전 보장이 들어갔다.' : '자리는 실력으로 따내기로 했다.'; }
-        if (c.step < (c.role ? 2 : 1)) { queue(st, 'terms', { step: c.step + 1 }); st.pending.unshift(st.pending.pop()); return t; }
+        const nx = c.step === 0 ? 1 : c.step === 1 && c.role ? 2 : c.step < 3 && c.post ? 3 : 0;
+        if (nx) { queue(st, 'terms', { step: nx }); st.pending.unshift(st.pending.pop()); return t; }
         story(st, `계약 조건 확정: ${termsLine(k)}.`); return `${t} 계약서에 사인했다.`;
       },
     },
@@ -3799,7 +3866,7 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
     BAL, LABEL, POSNAME, BAT, PIT, ALL, GROUP,
     newGame, makeCandidates, playSeason, pendingItem, choose, voluntaryRetire, careerScore, effR, intlOpp: INTL_OPP,
     view, debug, interest, draftRange, man, teamName, velo, ovrAt, valAt, expWAR, scoreParts, mainKeys, oppKeys, LCFG, cfgOf, leagueList, myLeagueId, findTeam,
-    AVG, OBP, SLG, OPS, wOBA, lgWOBA, wRCp, wRCsum, LGW0, ERA, IP, ipTxt, rate3, posName, hofGoals, salaryLeverage, optTxt, AGENCY, fmtBatShort, fmtPitShort,
+    AVG, OBP, SLG, OPS, wOBA, lgWOBA, wRCp, wRCsum, LGW0, ERA, IP, ipTxt, rate3, posName, hofGoals, salaryLeverage, optTxt, faGrade, AGENCY, fmtBatShort, fmtPitShort,
     PROF, OPT, disp, dispD, campReady, campKeys, campLeft, campChance, doCamp, canPost, requestPosting, canReturnKBO, requestKboReturn, changeFocus, shopState, shopBuy, _internal: { batRates, pitRates, batExp, pitExp, ERA_SCALE, FORM0, batWAR, pitWAR, defLine },
   };
 })();
