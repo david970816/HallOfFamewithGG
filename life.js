@@ -262,7 +262,7 @@ const Life = (() => {
   //   2027년 이후는 실제 연도 프로필이 없는 가상 시즌 → 10-8 기본 대진. 대회 이름·순서는 10-2 템플릿
   //   학교·선수 능력은 시드로 다시 만들 수 있어 저장하지 않는다 (저장은 경기 결과·기록·휴식일만)
   // ================================================================
-  const HS_NAMES = ['덕수고', '경남고', '광주일고', '휘문고', '부산고', '대구고', '충암고', '장충고', '배재고', '서울고', '천안북일고', '유신고', '인천고', '강릉고', '세광고', '마산용마고', '경북고', '선린인터넷고', '야탑고', '대전고', '청주고', '군산상고', '포항제철고', '상원고'];
+  const HS_NAMES = ['덕수고', '경남고', '광주일고', '휘문고', '부산고', '대구고', '충암고', '장충고', '배재고', '서울고', '천안북일고', '유신고', '인천고', '강릉고', '세광고', '마산용마고', '경북고', '선린인터넷고', '야탑고', '대전고', '청주고', '군산상고', '포항제철고', '상원고', '신일고', '성남고', '개성고', '공주고', '광주진흥고'];
   const HW = {
     reg: ['A권역', 'B권역'],
     cohort: ['SP', 'SP', 'RP', 'RP', 'C', 'IF', 'IF', 'IF', 'OF', 'OF'],   // 학년당 10명: 투수 40% · 포수 10% · 내야 30% · 외야 20% [기본값 10-1]
@@ -291,7 +291,7 @@ const Life = (() => {
     const list = [{ id: 'HS', name: mine, lv: st.school }].concat(others.slice(0, 15).map((x, i) => ({ id: 'S' + i, name: x.n, lv: x.lv })));
     const myReg = R() < 0.5 ? 0 : 1, c = [0, 0]; list[0].reg = myReg; c[myReg] = 1;
     for (const s of list.slice(1)) { const r = c[0] >= 8 ? 1 : c[1] >= 8 ? 0 : (R() < 0.5 ? 0 : 1); s.reg = r; c[r]++; }
-    for (const s of list) s.base = Math.round((B.school[s.lv][1] + gauss(R)) * 10) / 10;
+    for (const s of list) s.base = Math.round((B.school[s.lv][1] + (HK.T[hkTypeOf(s.name, s.lv)].base || 0) + gauss(R)) * 10) / 10;
     st.hw = { sch: list, champ: {}, rest: {} };
     return st.hw;
   }
@@ -661,13 +661,13 @@ const Life = (() => {
       my.order[j] = { p: T.slotPlayer(m, my.order[j].slot), slot: my.order[j].slot };
     }
     if (start && slot === 'SP') my.sp = mine.find(p => p.id === 'ME');
-    if (start && slot === 'RP') { const m = mine.find(p => p.id === 'ME'); my.pen.SU = [m].concat(my.pen.SU.filter(p => p.id !== 'ME')); }
+    if (start && slot === 'RP') { const m = mine.find(p => p.id === 'ME'); if (st.grant && st.grant.cl && !st.trial) { my.pen.SU = [my.pen.CL].concat(my.pen.SU).filter(p => p && p.id !== 'ME'); my.pen.CL = m; } else my.pen.SU = [m].concat(my.pen.SU.filter(p => p.id !== 'ME')); if (my.pen.CL && my.pen.CL.id === 'ME' && !(st.grant && st.grant.cl && !st.trial)) my.pen.CL = null; }
     const benchMe = !start && !u.out && !isP(me.pos) && !rest;   // 벤치 대기: 대타·대수비로 나갈 수 있다
     if (benchMe) my.bench.unshift(hsCopy(lifeP(st)));
     my.name = schName(st); op.name = hwName(st, oid);
     const names = { ME: me.name }; for (const p of mine.concat(opp)) names[p.id] = p.name;
     const bi = my.order.findIndex(o => o.p.id === 'ME');
-    const role = u.out ? '대회 명단 제외' : !start ? (benchMe ? '벤치 대기 (대타·대수비)' : rest ? '오늘 명단 제외' : '벤치 대기') : bi >= 0 ? `${bi + 1}번 ${POS_KO[my.order[bi].slot] || my.order[bi].slot} 선발` : my.sp && my.sp.id === 'ME' ? '선발 등판' : slot === 'RP' ? '불펜 대기 (승부처 등판)' : '불펜 대기';
+    const role = u.out ? '대회 명단 제외' : !start ? (benchMe ? '벤치 대기 (대타·대수비)' : rest ? '오늘 명단 제외' : '벤치 대기') : bi >= 0 ? `${bi + 1}번 ${POS_KO[my.order[bi].slot] || my.order[bi].slot} 선발` : my.sp && my.sp.id === 'ME' ? '선발 등판' : slot === 'RP' ? st.grant && st.grant.cl && !st.trial ? '마무리 대기' : '불펜 대기 (승부처 등판)' : '불펜 대기';
     return { g, H, start, slot: bi >= 0 ? my.order[bi].slot : slot, why: u.why, role, away: mi ? op : my, home: mi ? my : op, mi, oppName: op.name, names, id: g.k, seed: T.hash(st.seed + '|' + g.k), rules: HW.rules[g.rule] };
   }
   // 고교 경기 끝: 월드 기록 → 내 기록·크레딧·소식 (10-6 경기 유형: 공식전 / 연습경기)
@@ -719,7 +719,7 @@ const Life = (() => {
     const fin = Object.values(H.tours).filter(T0 => T0.res.HS && !/예선/.test(T0.n)).map(T0 => `${T0.n} ${T0.res.HS}`);
     mail(st, { cat: '고교', from: '야구부 감독', title: `${gradeTxt(st)} 시즌 정리`, body: `팀 ${H.wl[0]}승 ${H.wl[1]}패.${fin.length ? `\n대회: ${fin.join(' · ')}` : ''}\n내 성적: ${statLine(H.stat) || '출전 없음'}${H.aw.length ? `\n수상: ${H.aw.join(', ')}` : ''}\n현재 OVR ${ovrD(me)}.${H.grade < (H.col ? 4 : 3) ? `\n겨울 동계 훈련으로 크레딧 ${H.col ? B.colWinter : B.winter}을 받았다.` : ''}` }, true);
     st.credit = r2(st.credit + (H.col ? B.colWinter : B.winter)); autoInvest(st, true);   // 동계 훈련 [기본값]
-    natGrow(st, 'winter');   // 2026-12-23 (사용자 요청): 학생 때도 겨울마다 잠재력에 따라 저절로 큰다
+    pitchWinter(st, 'hs', H.year + 1); natGrow(st, 'winter');   // 2026-12-23 (사용자 요청): 학생 때도 겨울마다 잠재력에 따라 저절로 큰다
     if (H.grade < (H.col ? 4 : 3)) {
       ageUp(st);
       st.hs = H.col ? newColYear(st, H.grade + 1) : newHsYear(st, H.grade + 1); st.date = hwNextDate(st); st.wk = weekKey(st.date);
@@ -1729,7 +1729,7 @@ const Life = (() => {
       }
       if (x && x.k === 'pg' && natOut(st)) { x.s = '대표팀'; return true; }   // 대표팀에 가 있으면 소속팀 연습경기에 안 나간다
       if (x && x.k === 'pg') { const R = rng(st, `camp|${y}|${x.i}`), v = gauss(R) * 4 + (c.focus === 'bat' ? 1.5 : 0); (c.pg || (c.pg = [])).push(r1(v)); x.s = v >= 3 ? '좋음' : v <= -3 ? '부진' : '보통'; return true; }
-      if (x && x.k === 'end') { natGrow(st, 'camp'); return true; }
+      if (x && x.k === 'end') { pitchWinter(st, 'camp', y); natGrow(st, 'camp'); return true; }
       if (x && x.k === 'ex') { exPlay(st, x, c); return true; }
       const res = c.pg || [], exs = c.exS, exF = exs && (exs.b.PA >= 10 || exs.p.outs >= 9) ? clamp((seasonForm(exs, isP(me.pos)) - 50) / 12, -2.5, 2.5) : 0;
       const avg = (res.length ? res.reduce((a, q) => a + q, 0) / res.length : 0) + owCamp(st) + (c.midV || 0) + exF;   // 33-4 겨울 훈련 · 180차 시범경기 성적
@@ -4262,7 +4262,7 @@ const Life = (() => {
     if (out && pSet(me).length < SPG.pitches) { out.inSet = true; pitchMail(st, out, `${out.name}: 실전 구성에 넣었다`, `결론: 선발로 가려면 실전 구종이 ${SPG.pitches}개 필요해서 ${out.name}을(를) 실전 구성에 넣었다.\n바꾸려면: 훈련실 → 내 구종.`); return; }
     if (pSet(me).length + me.pitches.filter(p => p.stage !== 'READY').length >= SPG.pitches || me.pitches.length >= B_PITCH.own) return;
     const has = n => me.pitches.some(p => p.name === n), pick = ['체인지업', '슬라이더', '커브', '커터', '스플리터'].find(n => !has(n));
-    if (pick && pitchLearn(st, pick)) pitchMail(st, me.pitches[me.pitches.length - 1], `세 번째 구종 연습 시작: ${pick}`, `결론: 선발 로테이션 조건은 실전 구종 ${SPG.pitches}개 · 체력 ${dispV(SPG.sta)}이다. 지금 실전 구종 ${pSet(me).length}개라 ${pick} 연습을 시작해 둔다.\n바꾸려면: 훈련실 → 내 구종. 주간 계획의 '구종 연습' 날에 익힌다.`);
+    if (pick && pitchLearn(st, pick)) pitchMail(st, me.pitches[me.pitches.length - 1], `겨울에 익힐 구종: ${pick}`, `결론: 선발 로테이션 조건은 실전 구종 ${SPG.pitches}개 · 체력 ${dispV(SPG.sta)}이다. 지금 실전 구종 ${pSet(me).length}개라 ${pick}을(를) 다음 겨울 훈련에서 익히기로 했다.\n바꾸려면: 훈련실 → 내 구종. 시즌 중에는 주간 계획의 '구종 연습'으로 준비해 둔다.`);
   }
   function ageUp(st) { st.me.age++; }
 
@@ -4454,7 +4454,7 @@ const Life = (() => {
     bat: { n: '타격 훈련', nP: '불펜 투구', ic: '🏏', icP: '🎯', d: '준비도 +10 · 피로 +10 (다음 경기 기용 평가 뒤 0)', fat: 10 },
     light: { n: '가벼운 훈련', ic: '🚶', d: '숙련 +2 · 피로 +3 · 제한 기용 중에도 가능', fat: 3 },
     rest: { n: '휴식', ic: '🛌', d: '피로 −20', fat: -20 },
-    pitch: { n: '구종 연습', ic: '🌀', d: '익히는 구종 연습 +1회 · 피로 +6 (투수)', fat: 6 },
+    pitch: { n: '구종 연습', ic: '🌀', d: '겨울에 익힐 구종 준비 +1% (한 해 최대 +10%) · 불펜 점검 · 피로 +6 (투수)', fat: 6 },
     toku: { n: '특타 (추가 타격)', nP: '추가 불펜 투구', ic: '🔥', d: '준비도 +18 · 피로 +18 — 한 번에 많이 친다', dP: '준비도 +18 · 피로 +18 — 한 번에 많이 던진다', fat: 18 },
     swing: { n: '스윙 훈련', nP: '섀도 피칭', ic: '🌬️', d: '준비도 +5 · 자세 완성도 +2 · 피로 +5 (티배팅·토스 배팅)', dP: '준비도 +5 · 자세 완성도 +2 · 피로 +5', fat: 5 },
     pose: { n: '스윙 자세 훈련', nP: '투구 자세 훈련', ic: '🪞', d: '자세 완성도 +5 · 피로 +6 · 자세를 바꾸는 중이면 적응이 하루 빨라진다', dP: '자세 완성도 +5 · 피로 +6 · 자세를 바꾸는 중이면 적응이 하루 빨라진다', fat: 6 },
@@ -4659,19 +4659,139 @@ const Life = (() => {
     call: { n: '1군 콜업을 검토해 주세요' },
     rest: { n: '사흘 쉬고 싶어요 (경기 제외)' },
     drill: { n: '일주일 동안 훈련만 하고 싶어요 (경기 제외)' },
+    half: { n: '격일이라도 선발로 내보내 주세요' },
+    order: { n: '타순을 바꿔 주세요' },
+    close: { n: '마무리를 맡겨 주세요' },
+    fut: { n: '퓨처스에서 매일 뛰고 싶어요' },
+    why: { n: '제가 무엇을 더 보완해야 하나요?' },
+    want: { n: '던지고 싶은 자리가 있어요 (선발 · 불펜 · 마무리)' },
   };
+  const ORD = { top: { n: '1 · 2번 (상위 타순)', i: [0, 1], k: ['eye', 'con', 'spd'] }, mid: { n: '3 · 4 · 5번 (중심 타선)', i: [2, 3, 4], k: ['pow', 'con'] }, low: { n: '6번 아래 (부담 없는 타순)', i: [5, 6, 7, 8], k: ['con'] } };
+  const WANT = { SP: '선발', RP: '불펜', CL: '마무리' };
+  const reqNm = (st, k, o) => k === 'want' && WANT[o] ? `${WANT[o]}${o === 'SP' ? '로' : o === 'RP' ? '에서' : '로'} 던지고 싶어요` : k === 'start' && isP(st.me.pos) ? st.me.pos === 'RP' ? '필승조에서 던지게 해 주세요' : REQ.start.pit : k === 'rest' ? `${o || 3}일 쉬고 싶어요` : k === 'drill' ? `${o || 7}일 동안 훈련만 하고 싶어요` : k === 'order' && ORD[o] ? `${ORD[o].n}에서 치고 싶어요` : `${REQ[k].n}${o && POS_KO[o] ? ` (${POS_KO[o]})` : ''}`;
+  const reqName = (st, q) => q.n || reqNm(st, q.kind, q.pos);
+  const spNo = st => st.phase === 'pro' && st.me.pos === 'SP' && !spReady(st.me) ? spWhy(st.me).split('조건: ')[1] : '';   // 선발 로테이션 조건(구종·체력)에서 모자란 것
+  const onNow = st => { const s = slotOf(st.me.pos); if (spNo(st)) return false; return st.useK && st.useK.pos === s ? st.useK.on : compare(st, s).diff >= 0; };
+  // 타순 요청: 그 타순에서 가장 약한 타자와 필요한 능력치를 비교한다
+  const ordV = (p, k) => k.reduce((a, x) => a + (p.r[x] || 0), 0) / k.length;
+  function ordRiv(st, lu, o) { const O = ORD[o], L = O.i.filter(i => lu.bat[i] && lu.bat[i].id !== 'ME' && st.lg.players[lu.bat[i].id]); if (!L.length) return null; const i = o === 'low' ? L[0] : L.sort((a, b) => ordV(st.lg.players[lu.bat[a].id], O.k) - ordV(st.lg.players[lu.bat[b].id], O.k))[0]; return { i, p: st.lg.players[lu.bat[i].id] }; }
+  function ordPut(st, lu) { const w = st.ordW; if (!w) return; if (w.until < st.date) { delete st.ordW; return; } const i = lu.bat.findIndex(x => x.id === 'ME'); if (i < 0 || ORD[w.k].i.indexOf(i) >= 0 || promOpen(st, 'top')) return; const r = ordRiv(st, lu, w.k); if (r) { const t = lu.bat[r.i]; lu.bat[r.i] = lu.bat[i]; lu.bat[i] = t; } }
+  // 마무리 요청: 지금 마무리와의 차이 (clOn과 같은 식)
+  function clGap(st) { const lu = st.lg && st.lg.lineup; if (!lu || lu.CL === 'ME') return null; const id = lu.CL || st.clRiv || (myTeam(st).roster.map(i => st.lg.players[i]).filter(p => p && p.id !== 'ME' && p.pos === 'RP').sort((a, b) => (M.isCloser(b) ? 100 : 0) + M.dispOvr(b.r, 'RP') - (M.isCloser(a) ? 100 : 0) - M.dispOvr(a.r, 'RP'))[0] || {}).id, p = id && st.lg.players[id]; if (!p) return { d: 0, n: '' }; const sc = scoreParts(p.r, 'RP', 100, seasonForm((st.lg.cur.stats || {})[p.id], true), 0, 0).total; return { d: r1(myScore(st, 'RP').total - rlAdj(st, 'RP') - sc), n: p.name }; }
+  // 던지고 싶은 자리: 지금 맡은 자리와, 그 제안을 어느 규칙으로 답할지
+  const closing = st => st.phase === 'pro' ? !!(st.lg && st.lg.lineup && st.lg.lineup.CL === 'ME') : !!(st.grant && st.grant.cl);
+  const wantNow = st => { const me = st.me; if (st.phase !== 'pro' && st.grant && isP(st.grant.pos)) return st.grant.cl ? 'CL' : st.grant.pos; if (closing(st)) return 'CL'; return me.pos === 'RP' && onNow(st) ? 'RP' : me.pos === 'SP' && onNow(st) ? 'SP' : ''; };
+  function wantK(st, p) { const me = st.me; if (wantNow(st) === p) return 'same'; if (st.phase !== 'pro' && (me.pu || (me.pos === 'RP' && p !== 'SP'))) return 'hs'; if (p === 'SP') return me.pos === 'SP' ? 'start' : 'role'; if (me.pos === 'SP') return 'role'; return p === 'RP' ? closing(st) ? 'uncl' : 'start' : st.lvl === 'kbo' ? 'close' : 'fut2'; }
+  const HSCL = 4;   // 고교 · 대학 마무리: 필승조 마지막 자리보다 이만큼 앞서야 한다
+  function wantSay(st, p) {
+    const me = st.me, k = wantK(st, p), say = d => d >= 0 ? '받아들일 것 같다' : d >= -5 ? '시험 2경기를 줄 것 같다' : d >= -10 ? '7일 보류할 것 같다' : '거절할 것 같다'; if (st.trial) return '시험 기용이 먼저 끝나야 한다';
+    if (k === 'same') return '지금 맡은 자리다'; if (k === 'uncl') return '받아들일 것 같다'; if (k === 'fut2') return '1군 불펜에 먼저 올라가야 한다';
+    if (k === 'hs') { const d = compare(st, p === 'SP' ? 'SP' : 'RP').diff; return p === 'CL' ? d >= HSCL ? '받아들일 것 같다' : d >= 0 ? '필승조부터 맡길 것 같다' : say(d) : say(d); }
+    if (k === 'role') { const to = p === 'SP' ? 'SP' : 'RP', rp = rprofOf(me, to); return rp < RPROF.need ? `보직 숙련 ${rp} / ${RPROF.need}. 보직 훈련이 먼저다` : compare(st, to).diff >= -5 ? `${WANT[to]} 시험 2경기를 줄 것 같다` : '거절할 것 같다'; }
+    if (k === 'close') { const g = clGap(st); return g && onNow(st) && g.d >= -3 ? '받아들일 것 같다' : `거절할 것 같다${g && g.n ? `. 지금은 ${g.n}` : ''}`; }
+    return spNo(st) ? `모자란 것: ${spNo(st)}` : say(compare(st, slotOf(me.pos)).diff);
+  }
+  function wantAns(st, q, say, no, re) {
+    const p = q.pos, k = wantK(st, p), w = WANT[p];
+    if (st.trial) return no(7, `${w} 제안: 시험이 먼저`, `결론: 지금 하는 시험 기용부터 마쳐라.\n이유: ${POS_KO[st.trial.pos]} 시험이 ${st.trial.done.length}/${st.trial.n}경기 진행됐다.`);
+    if (k === 'same') { q.st = 'ok'; if (st.phase === 'pro' && !st.grant && p !== 'CL') st.grant = { pos: p, part: false, date: st.date }; say(`${w} 제안: 그대로 맡긴다`, `결론: ${jo(w, '은', '는')} 지금도 네 자리다. 계속 맡긴다.\n이유: 잘하고 있다. 바꿀 까닭이 없다.`); return true; }
+    if (k === 'uncl') { q.st = 'ok'; st.clOn = false; st.clNo = true; log(st, '감독 면담: 마무리에서 필승조로'); say('자리 제안 수락: 불펜', '결론: 다음 경기부터 9회 대신 7 · 8회를 맡긴다.\n이유: 마무리의 부담을 내려놓고 싶다는 말은 이해했다. 필승조에서도 네 공이 필요하다.\n마무리로 돌아오고 싶으면 다시 말해라.'); return true; }
+    if (k === 'fut2') return no(14, '마무리 제안: 아직', '결론: 1군 불펜에서 자리를 잡는 것이 먼저다.\n이유: 지금은 퓨처스에 있다. 마무리는 1군에서 믿음을 얻은 투수에게 맡긴다.\n보여 줄 것: 콜업부터 요청해라.');
+    if (k === 'hs') {
+      const slot = p === 'SP' ? 'SP' : 'RP', c = compare(st, slot), d = c.diff, why = `이유: ${ivVs(c)}.`, set = cl => { q.st = 'ok'; st.grant = { pos: slot, part: false, date: st.date }; if (cl) st.grant.cl = 1; };
+      if (d >= 0) { const cl = p === 'CL' && d >= HSCL; set(cl); log(st, `감독 면담: ${cl ? '마무리' : slot === 'SP' ? '선발' : '필승조'} 기용`); say(p === 'CL' && !cl ? '마무리 제안: 필승조부터' : `자리 제안 수락: ${w}`, `결론: ${cl ? '앞선 경기의 마지막 이닝을 맡긴다' : p === 'CL' ? '마무리는 아직 이르다. 대신 필승조로 승부처에 내보낸다' : slot === 'SP' ? '선발 차례에 넣는다' : '필승조로 승부처에 내보낸다'}.\n${why}\n기간: 이번 학년 동안. 다른 자리가 맞으면 다시 말해라.`); return true; }
+      if (d >= -5) { q.st = 'trial'; st.trial = { kind: 'want', pos: slot, n: 2, done: [], prep: 0, prep0: 0, due: addDays(st.date, 21), s: T.emptyStat() }; say(`자리 제안: ${WANT[slot]} 시험 2경기`, `결론: ${slot === 'SP' ? '선발로' : '불펜으로'} 두 번 써 보고 정하겠다.\n${why}${p === 'CL' ? '\n마무리는 불펜에서 믿음을 얻은 다음에 다시 이야기하자.' : ''}\n평가: 이닝 · 실점 · 사사구.\n다음 확인: 두 번째 등판 뒤.`); return true; }
+      return no(d >= -10 ? 7 : 14, `${w} 제안: 거절`, `결론: 지금 자리에서 더 던져라.\n${why} 가장 부족한 것: ${whyLow(c) || '종합'}.\n보여 줄 것: ${FIX[whyLow(c)] || '성적으로 보여 줘라'}.`);
+    }
+    q.kind = k; q.pos = null; if (p === 'CL' && k === 'role') q.note = '마무리는 불펜에서 믿음을 얻은 다음에 다시 이야기하자.';
+    try { reqAnswer(st, q, re); } finally { q.kind = 'want'; q.pos = p; delete q.note; } return true;
+  }
+  // 자세한 요청의 답. 처리했으면 true
+  function reqMore(st, q, say, re) {
+    const me = st.me, main = slotOf(me.pos), c = compare(st, main), no = (n, t, b) => { q.st = 'no'; q.until = addDays(st.date, n); say(t, `${b}\n다음 확인: ${mdTxt(q.until)} 이후 다시 요청할 수 있다.`); return true; };
+    if (q.kind === 'want') return wantAns(st, q, say, no, re);
+    if (q.kind === 'start' && spNo(st)) return no(7, '선발 로테이션: 아직', `결론: 지금은 롱릴리프로 던지면서 준비해라.\n이유: 선발로 길게 던지려면 조건이 모자란다. ${spNo(st)}.\n보여 줄 것: 훈련실에서 구종을 익히고 체력을 올려라.`);
+    if (q.kind === 'why') {
+      const L = coreK(me).slice(0, 4), S9 = L.slice().sort((a, b) => me.r[b] - me.r[a]), w = whyLow(c); q.st = 'ok';
+      say('면담: 네가 보완할 것', `결론: ${c.riv ? `${POS_KO[main]} 자리에서 ${ivVs(c)}.` : `${POS_KO[main]} 자리는 지금 네 것이다.`}\n좋은 점: ${KO[S9[0]]} ${dispV(me.r[S9[0]])}. 이건 믿고 쓴다.\n먼저 올릴 능력치: ${KO[S9[S9.length - 1]]} ${dispV(me.r[S9[S9.length - 1]])}. ${POS_KO[main]}에게 중요한 능력치 중 가장 낮다.\n경쟁에서 부족한 것: ${w ? `${w} — ${FIX[w]}` : '크게 밀리는 것은 없다. 지금 폼을 지켜라'}.\n몸 상태: 피로 ${Math.round(st.tr ? st.tr.fat || 0 : 0)}${st.tr && st.tr.fat >= 60 ? '. 훈련보다 휴식이 먼저다' : '. 지금은 괜찮다'}.`); return true;
+    }
+    if (q.kind === 'half') {
+      if (c.diff >= 0) { q.st = 'ok'; st.grant = { pos: main, part: false, date: st.date }; say('요청 수락: 격일이 아니라 주전', `결론: 격일로 쓸 이유가 없다. ${POS_KO[main]} 선발로 계속 내보낸다.\n이유: ${ivVs(c)}.`); return true; }
+      if (c.diff >= -8) { q.st = 'ok'; st.grant = { pos: main, part: true, date: st.date, till: addDays(st.date, 28) }; log(st, `감독 면담: ${POS_KO[main]} 격일 선발`); say(`요청 수락: ${POS_KO[main]} 격일 선발`, `결론: 하루 걸러 한 번씩 선발로 내보낸다.\n이유: ${ivVs(c)}. 매일 맡기기는 어렵지만 실전 감각은 필요하다.\n기간: ${mdTxt(st.grant.till)}까지. 그때 다시 비교해서 정한다.`); return true; }
+      return no(14, '격일 선발: 거절', `결론: 지금은 격일 선발도 어렵다.\n이유: ${ivVs(c)}. 가장 부족한 것: ${whyLow(c) || '종합'}.\n보여 줄 것: ${FIX[whyLow(c)] || '대타로 나가서 결과를 내라'}.`);
+    }
+    if (q.kind === 'order') {
+      const lu = st.lg && st.lg.lineup, O = ORD[q.pos]; if (!lu || !O || !onNow(st)) return no(7, '타순 변경: 아직', '결론: 타순보다 선발 자리가 먼저다.\n이유: 아직 매일 선발로 나가는 선수가 아니다.\n보여 줄 것: 경쟁자를 넘어서 주전부터 맡아라.');
+      const r = ordRiv(st, lu, q.pos), d = r ? ordV(me, O.k) - ordV(r.p, O.k) : 0;
+      if (q.pos === 'low' || d >= -1) { q.st = 'ok'; st.ordW = { k: q.pos, until: addDays(st.date, 28) }; log(st, `감독 면담: 타순 ${O.n}`); say(`요청 수락: ${O.n}`, `결론: 선발로 나가는 날 ${O.n}에 넣는다.\n이유: ${q.pos === 'low' ? '부담을 덜고 네 타격에 집중하는 것도 방법이다' : `${O.k.map(k => KO[k]).join('·')}${r ? ` 능력이 ${r.p.name}에게 밀리지 않는다` : ' 능력이 충분하다'}`}.\n기간: ${mdTxt(st.ordW.until)}까지. 그 뒤에는 다시 내가 정한다.`); return true; }
+      const k = O.k.slice().sort((a, b) => (me.r[a] - r.p.r[a]) - (me.r[b] - r.p.r[b]))[0]; return no(14, '타순 변경: 거절', `결론: 지금 타순을 유지한다.\n이유: 그 자리에는 ${O.k.map(x => KO[x]).join('·')} 능력이 필요하다. ${r.p.name} 선수가 더 낫다.\n보여 줄 것: ${KO[k]}부터 올려라 (훈련실 → 능력치 투자).`);
+    }
+    if (q.kind === 'close') {
+      const g = clGap(st); if (!g) { q.st = 'ok'; say('마무리 요청', '결론: 마무리는 이미 너다. 9회를 부탁한다.'); return true; }
+      if (!onNow(st)) return no(14, '마무리: 아직', `결론: 필승조에서 먼저 믿음을 줘라.\n이유: 필승조 경쟁에서 ${ivVs(c)}.\n보여 줄 것: ${FIX[whyLow(c)] || '실점 없이 막아라'}.`);
+      if (g.d >= -3) { q.st = 'ok'; st.clOn = true; delete st.clNo; log(st, '감독 면담: 마무리 보직'); say('요청 수락: 마무리', `결론: 다음 경기부터 9회를 맡긴다.\n이유: ${g.n ? `${g.n}에게 ${ivGap(g.d)}` : '지금 정해진 마무리가 없다'}.\n기간: 정하지 않는다. 폼이 떨어져 크게 밀리면 다시 바꾼다.`); return true; }
+      return no(14, '마무리: 거절', `결론: 마무리는 그대로 ${g.n} 선수다.\n이유: ${g.n}에게 ${ivGap(g.d)}.\n보여 줄 것: 7 · 8회를 막아 홀드를 쌓고, 구위와 구속을 더 올려라.`);
+    }
+    if (q.kind === 'fut') {
+      if (st.lvl !== 'kbo') { q.st = 'ok'; say('퓨처스 요청', '결론: 이미 퓨처스에 있다.'); return true; }
+      if (rlMain(st) || c.diff >= 8) return no(14, '퓨처스행: 거절', `결론: 지금 너를 내려보낼 수 없다.\n이유: ${rlMain(st) ? '계약에 주전 보장이 있다' : `${POS_KO[main]} 자리에 네가 꼭 필요하다`}.\n대안: 지쳤다면 휴식을 요청해라.`);
+      q.st = 'ok'; st.futW = addDays(st.date, 14); st.lvl = 'fut'; if (st.lg) st.lg.farm = ['ME']; log(st, '감독 면담: 퓨처스에서 2주'); say('요청 수락: 퓨처스 2주', `결론: ${mdTxt(st.futW)}까지 퓨처스에서 매일 뛰어라.\n이유: 벤치에 앉아 있는 것보다 실전이 낫다.\n다음 확인: 2주가 지난 월요일에 1군 자리를 다시 본다. 그 전에 돌아오고 싶으면 콜업을 요청해라.`); return true;
+    }
+    return false;
+  }
+  // 요청마다 보여 줄 설명: [묶음, 요청, 뜻, 감독이 보는 것, 받아들이면, 고를 것]
+  function reqInfo(st) {
+    const me = st.me, pit = isP(me.pos), pro = st.phase === 'pro', kbo = pro && st.lvl === 'kbo', c = compare(st, slotOf(me.pos)), L = [], say = d => d >= 0 ? '받아들일 것 같다' : d >= -5 ? '시험 2경기를 줄 것 같다' : d >= -10 ? '7일 보류할 것 같다' : '거절하고 과제를 줄 것 같다', add = (g, k, d, see, yes, now, o) => L.push({ g, k, n: reqNm(st, k), d, see, yes, now, o });
+    const F = Math.round(st.tr ? st.tr.fat || 0 : 0), A = '출전과 자리', B9 = '몸과 훈련', C9 = '상담', on = onNow(st);
+    if (pit) add(A, 'want', '선발 · 불펜 · 마무리 가운데 던지고 싶은 자리를 제안한다. 받아들일지는 감독이 정한다.', `그 자리의 경쟁자, 보직 숙련, 최근 폼, 피로${pro ? `. 선발은 실전 구종 ${SPG.pitches}개와 체력 ${dispV(SPG.sta)}도 본다` : ''}`, '바로 그 자리를 맡거나, 시험 2경기를 던진 뒤 정한다', WANT[wantNow(st)] ? `지금 ${jo(WANT[wantNow(st)], '을', '를')} 맡고 있다` : '정해진 자리가 없다', [['SP', '선발'], ['RP', '불펜 · 필승조'], ['CL', '마무리']].map(([p, t]) => [p, t, wantSay(st, p)]));
+    else add(A, 'start', pit ? me.pos === 'RP' ? '앞서는 경기의 7 · 8회를 맡는 필승조로 던지고 싶다고 말한다.' : pro ? '다섯 명이 도는 선발 로테이션에 자리를 달라고 말한다.' : '선발로 마운드에 오를 기회를 더 달라고 말한다.' : `${POS_KO[me.pos]} 자리에 매일 선발로 나가고 싶다고 말한다.`, c.riv ? `${jo(c.riv.name, '과', '와')}의 비교 — ${ivGap(c.diff)}${pro && me.pos === 'SP' ? `. 실전 구종 ${SPG.pitches}개와 체력 ${dispV(SPG.sta)}도 필요하다` : ''}` : '경쟁자가 없다', pit ? '다음 차례부터 그 보직으로 쓴다' : '다음 경기부터 선발로 나간다', on ? `이미 ${pit ? '그 보직을 맡고' : '주전으로 나가고'} 있다. 자리를 확실히 해 두는 요청이다` : spNo(st) ? `거절할 것 같다. 모자란 것: ${spNo(st)}` : say(c.diff));
+    if (!pit) {
+      if (!pro || kbo) add(A, 'half', '매일은 어렵더라도 하루 걸러 한 번은 선발로 나가고 싶다고 말한다. 벤치에 오래 있을 때 좋다.', '경쟁자와 크게 차이 나지 않는지', '4주 동안 격일로 선발', on ? '이미 주전이라 필요 없다' : c.diff >= -8 ? '받아들일 것 같다' : '거절할 것 같다');
+      if (kbo) add(A, 'order', '선발로 나가는 날 어느 타순에서 칠지 말한다.', '상위 타순은 선구안·컨택·주력, 중심 타선은 파워·컨택', '4주 동안 그 타순', on ? '그 타순의 타자와 비교해서 정한다' : '주전이 아니라서 거절할 것 같다', Object.keys(ORD).map(k => [k, ORD[k].n]));
+      add(A, 'pos', '다른 수비 위치에서도 뛸 수 있는지 시험을 받는다. 통과하면 보조 포지션이 되어 나갈 자리가 늘어난다.', '그 자리의 숙련과 경쟁자', '포지션 훈련 2회 뒤 시험 2경기', '', FIELD.filter(p => p !== me.pos).map(p => [p, `${POS_KO[p]} · 숙련 ${profOf(me, p)}`, say(compare(st, p).diff)]));
+      add(A, 'main', '보조 포지션을 주 포지션으로 바꾼다. 지금 자리는 보조로 남는다.', '숙련 70 이상, 그 자리의 시험 통과', '바로 주 포지션이 바뀐다', (me.sub || []).length ? '' : '보조 포지션이 아직 없다. 다른 포지션 시험을 먼저 통과해야 한다', (me.sub || []).map(p => [p, `${POS_KO[p]} · 숙련 ${profOf(me, p)}`, profOf(me, p) >= 70 ? '바꿀 수 있다' : '숙련이 모자란다']));
+    } else if (0) {
+      if (kbo && me.pos === 'RP') { const g = clGap(st); add(A, 'close', '9회 앞선 상황을 책임지는 마무리를 맡고 싶다고 말한다.', g ? `지금 마무리 ${g.n || '없음'}${g.n ? ` — ${ivGap(g.d)}` : ''}` : '이미 마무리다', '다음 경기부터 9회 세이브 상황에 나간다', !g ? '이미 마무리를 맡고 있다' : on && g.d >= -3 ? '받아들일 것 같다' : '거절할 것 같다'); }
+      if (!me.pu) { const to = me.pos === 'SP' ? 'RP' : 'SP', rp = rprofOf(me, to); add(A, 'role', `${POS_KO[me.pos]}에서 ${POS_KO[to]}로 바꾸고 싶다고 말한다.`, `${POS_KO[to]} 보직 숙련 ${rp} / ${RPROF.need}, 그 자리의 경쟁자`, `${POS_KO[to]}로 시험 2경기를 던진 뒤 정한다`, rp < RPROF.need ? '숙련이 모자라 거절할 것 같다. 보직 훈련이 먼저다' : compare(st, to).diff >= -5 ? '시험 2경기를 줄 것 같다' : '거절할 것 같다'); }
+    }
+    if (pro && !kbo) add(A, 'call', '퓨처스를 떠나 1군에서 뛰고 싶다고 말한다.', c.riv ? `1군 ${jo(c.riv.name, '과', '와')}의 비교 — ${ivGap(c.diff)}` : '1군 같은 자리의 경쟁자', '바로 1군에 올라간다', say(c.diff));
+    if (kbo) add(A, 'fut', '1군 벤치보다 퓨처스에서 매일 뛰며 감각을 찾고 싶다고 말한다.', '1군에서 꼭 필요한 선수인지', '2주 동안 퓨처스에서 뛰고 다시 1군 자리를 본다', rlMain(st) || c.diff >= 8 ? '거절할 것 같다' : '받아들일 것 같다');
+    add(B9, 'rest', '경기에서 빠지고 몸을 쉰다. 피로가 높으면 경기력이 떨어지고 다치기 쉽다.', `지금 피로 ${F}`, '그동안 라인업에서 빠진다. 감독실에서 언제든 끝낼 수 있다', F >= 60 ? '바로 받아들인다. 지금 쉬는 것이 좋다' : '바로 받아들인다. 아직 많이 지치지는 않았다', [['1', '하루'], ['3', '사흘'], ['5', '닷새'], ['7', '일주일']]);
+    add(B9, 'drill', '경기에 나가지 않고 주간 훈련 계획에만 집중한다. 숙련이나 준비도를 빨리 올리고 싶을 때 좋다.', '따로 보지 않는다', '그동안 라인업에서 빠진다. 피로가 쌓이니 쉬는 날도 넣어야 한다', F >= 60 ? '받아들이지만 피로가 높아서 권하지 않는다' : '바로 받아들인다', [['3', '사흘'], ['7', '일주일'], ['14', '2주']]);
+    add(C9, 'why', '감독이 나를 어떻게 보는지 솔직하게 묻는다. 자리는 바뀌지 않는다.', '능력치, 경쟁자와의 차이, 몸 상태', '좋은 점과 먼저 올릴 능력치, 부족한 점을 알려 준다', '언제나 답해 준다');
+    return L;
+  }
+  function reqList(st) {
+    const L = reqInfo(st), row = (a, b) => b ? `<div><span>${a}</span><b>${esc(b)}</b></div>` : '';
+    const box = x => { const Q = (st.reqs || []).filter(q => q.kind === x.k && (q.st === 'wait' || ((q.st === 'hold' || q.st === 'no') && q.until > st.date))), tx = q => q.st === 'wait' ? `${mdTxt(q.due)}쯤 답이 온다` : q.st === 'hold' ? `보류 중 — ${mdTxt(q.until)} 재검토` : `${mdTxt(q.until)} 이후 다시 요청할 수 있다`, of = p => Q.find(q => (q.pos || 'go') === p), b = (p, t, s) => { const q = of(p); return `<button class="btn small${x.o ? '' : ' go'}" data-act="l-req" data-v="${x.k}" data-p="${p}"${q ? ' disabled' : ''}>${t}${q || s ? `<i class="tiny">${q ? tx(q) : s}</i>` : ''}</button>`; };
+      return `<div class="l-reqd"><p>${esc(x.d)}</p>${row('감독이 보는 것', x.see)}${row('받아들이면', x.yes)}${row('지금 예상', x.now)}<div class="l-reqo">${x.o ? x.o.map(o => b(o[0], o[1], o[2])).join('') : b('go', '이렇게 요청하기')}</div></div>`; };
+    return ['출전과 자리', '몸과 훈련', '상담'].map(g => `<div class="l-reqg">${g}</div><div class="l-qs">${L.filter(x => x.g === g).map(x => `<button class="l-q${UI.reqK === x.k ? ' on' : ''}" data-act="l-req" data-v="${x.k}" aria-expanded="${UI.reqK === x.k}">${x.k === 'rest' ? '쉬고 싶어요 (경기 제외)' : x.k === 'drill' ? '훈련에만 집중하고 싶어요 (경기 제외)' : x.n}${(st.reqs || []).some(q => q.kind === x.k && q.st === 'wait') ? ' <span class="l-chip">답 기다리는 중</span>' : ''}</button>${UI.reqK === x.k ? box(x) : ''}`).join('')}</div>`).join('');
+  }
+  // 프로필: 팀에서 지금 맡은 자리 [자리, 설명]
+  function myRole(st) {
+    const me = st.me, pit = isP(me.pos), pro = st.phase === 'pro', P = p => POS_KO[p] || M.POS_KO[p] || p; if (st.phase === 'retired' || isFree(st) || inSvc(st)) return null;
+    if (st.inj) return [me.pu ? '투수' : P(me.pos), '부상으로 빠져 있다']; if (st.trial) return [P(st.trial.pos), `${pro && st.lvl !== 'kbo' ? '퓨처스 · ' : ''}시험 기용 ${st.trial.done.length}/${st.trial.n}`];
+    if (pro && st.lvl !== 'kbo') return [P(me.pos), '퓨처스에서 뛴다']; const on = onNow(st), g = st.grant, lu = pro && st.lg && st.lg.lineup;
+    if (!pit) { const i = lu ? lu.bat.findIndex(x => x.id === 'ME') : -1; if (g && g.part) return [P(g.pos), '격일 선발']; if (i >= 0) return [P(lu.bat[i].slot), `주전 · ${i + 1}번 타자`]; return on || g ? [P(g ? g.pos : me.pos), '주전'] : [P(me.pos), '후보 · 대타와 대수비']; }
+    if (!pro && g && isP(g.pos)) return g.cl ? ['마무리투수', '마지막 이닝을 책임진다'] : g.pos === 'SP' ? ['선발투수', '선발 로테이션'] : ['구원투수', '필승조'];
+    if (!pro) return me.pu ? ['투수', on ? '주축 · 선발과 구원을 오간다' : '후보 · 구원으로 나간다'] : me.pos === 'SP' ? ['선발투수', on ? '선발 로테이션' : '선발 대기'] : ['구원투수', on ? '필승조' : '추격조'];
+    if (lu && lu.sp.slice(0, 5).indexOf('ME') >= 0) return ['선발투수', '선발 로테이션']; const r = lu ? M.bpRole(st.lg, st.lg.my, 'ME') : ''; if ((lu && lu.CL === 'ME') || r === '마무리') return ['마무리투수', '9회를 책임진다'];
+    return r ? ['구원투수', r + (me.pos === 'SP' ? ' · 선발 대기' : '')] : me.pos === 'SP' ? ['선발투수', on ? '선발 로테이션' : '선발 대기'] : ['구원투수', on ? '필승조' : '불펜 대기'];
+  }
+  const roleTag = st => { const r = myRole(st); return r ? `<div class="l-myrole"><span>${st.phase === 'pro' ? '팀에서' : '야구부에서'}</span><b>${esc(r[0])}</b><i>${esc(r[1])}</i></div>` : ''; };
   function request(st, kind, pos) {
     const me = st.me, key = kind + '|' + (pos || '');
     st.reqs = st.reqs || [];
     const prev = st.reqs.find(q => q.key === key && (q.st === 'wait' || (q.st === 'hold' && q.until > st.date) || (q.st === 'no' && q.until > st.date)));
     if (prev) return { again: true, q: prev };   // 같은 조건이면 이전 결과를 돌려준다
     const q = { id: (st.reqSeq = (st.reqSeq || 0) + 1), key, kind, pos: pos || null, date: st.date, due: addDays(st.date, 1 + (T.hash(st.seed + '|rq|' + st.reqSeq) % 2)), st: 'wait' };
-    st.reqs.unshift(q); if (st.reqs.length > 30) st.reqs.length = 30;
-    log(st, `감독 면담 요청: ${REQ[kind].n}${pos ? ` (${POS_KO[pos]})` : ''}`);
+    q.n = reqNm(st, kind, pos); st.reqs.unshift(q); if (st.reqs.length > 30) st.reqs.length = 30;
+    log(st, `감독 면담 요청: ${q.n}`);
     return { q };
   }
   // 날마다: 답할 날이 된 요청 처리 · 보류 재검토
   function reqDaily(st) {
+    if (st.grant && st.grant.till && st.grant.till <= st.date) { const g = st.grant, c = compare(st, g.pos), ok = c.diff >= 0; st.grant = ok ? { pos: g.pos, part: false, date: st.date } : null; mail(st, { cat: '감독', from: mgrTitle(st), title: `격일 선발 ${ok ? '→ 주전' : '종료'}`, body: `결론: ${ok ? `이제 매일 ${POS_KO[g.pos]} 선발로 내보낸다` : '약속한 4주가 끝났다. 다시 경쟁해서 자리를 정한다'}.\n이유: ${ivVs(c)}.` }, true); }
     for (const q of st.reqs || []) {
       if (q.st === 'wait' && q.due <= st.date) reqAnswer(st, q);
       else if (q.st === 'hold' && q.until <= st.date && !q.re) { q.re = true; q.st = 'wait'; reqAnswer(st, q, true); }
@@ -4679,9 +4799,10 @@ const Life = (() => {
   }
   function reqAnswer(st, q, re) {
     const me = st.me, from = mgrTitle(st), nextGame = nextGameDate(st);
-    const say = (title, body) => { mail(st, { cat: '감독', from, title, body, req: q.id }, true); q.ans = body; };
-    if (q.kind === 'drill') { st.restUntil = addDays(st.date, 7); st.restK = 'drill'; q.st = 'ok'; say('훈련 집중 요청: 수락', `결론: ${mdTxt(st.restUntil)}까지 경기에서 빼 줄 테니 훈련만 해라.\n이유: 몸을 만들 시간이 필요하다는 말은 이해했다.\n그동안은 라인업에 넣지 않는다. 훈련은 주간 계획대로 하고, 피로가 쌓이니 쉬는 날도 넣어라.\n일찍 돌아오고 싶으면 감독실에서 말해라.`); return; }
-    if (q.kind === 'rest') { st.restUntil = addDays(st.date, 3); st.restK = null; q.st = 'ok'; say('휴식 요청: 수락', `결론: 사흘 쉬어라. 그동안은 라인업에 넣지 않는다.\n이유: 피로 ${st.tr ? st.tr.fat : 0}. 무리하면 경기력이 떨어진다.\n다음 확인: ${mdTxt(st.restUntil)} 몸 상태를 보고 다시 넣는다.`); return; }
+    const say = (title, body) => { if (q.note) body += `\n${q.note}`; mail(st, { cat: '감독', from, title, body, req: q.id }, true); q.ans = body; };
+    if (reqMore(st, q, say, re)) return;
+    if (q.kind === 'drill') { st.restUntil = addDays(st.date, +q.pos || 7); st.restK = 'drill'; q.st = 'ok'; say('훈련 집중 요청: 수락', `결론: ${mdTxt(st.restUntil)}까지 경기에서 빼 줄 테니 훈련만 해라.\n이유: 몸을 만들 시간이 필요하다는 말은 이해했다.\n그동안은 라인업에 넣지 않는다. 훈련은 주간 계획대로 하고, 피로가 쌓이니 쉬는 날도 넣어라.\n일찍 돌아오고 싶으면 감독실에서 말해라.`); return; }
+    if (q.kind === 'rest') { st.restUntil = addDays(st.date, +q.pos || 3); st.restK = null; q.st = 'ok'; say('휴식 요청: 수락', `결론: ${+q.pos || 3}일 쉬어라. 그동안은 라인업에 넣지 않는다.\n이유: 피로 ${st.tr ? st.tr.fat : 0}. 무리하면 경기력이 떨어진다.\n다음 확인: ${mdTxt(st.restUntil)} 몸 상태를 보고 다시 넣는다.`); return; }
     if (q.kind === 'main') {
       const p = profOf(me, q.pos), kept = (me.sub || []).indexOf(q.pos) >= 0;
       if (p >= 70 && kept) { const old = me.pos; me.pos = q.pos; me.sub = me.sub.filter(x => x !== q.pos).concat([old]); q.st = 'ok'; say(`주 포지션 변경: ${POS_KO[q.pos]}`, `결론: 오늘부터 주 포지션은 ${POS_KO[q.pos]}, ${POS_KO[old]}는 보조다.\n이유: 숙련 ${p}, 시험에서도 자리를 지켰다.\n다음 확인: 월요일 명단 검토.`); log(st, `주 포지션 변경 ${POS_KO[old]} → ${POS_KO[q.pos]}`); return; }
@@ -4701,14 +4822,14 @@ const Life = (() => {
     if (q.kind === 'call' && st.phase === 'pro' && st.lvl === 'kbo') { q.st = 'ok'; say('콜업 요청', '결론: 이미 1군이다.'); return; }
     if (d >= 0) {
       q.st = 'ok'; st.grant = { pos: slot, part: false, date: st.date };
-      if (q.kind === 'call' || st.lvl === 'fut') { st.lvl = st.phase === 'pro' ? 'kbo' : st.lvl; if (st.lg) { st.lg.farm = []; } }
-      say(`${REQ[q.kind].n.replace(/(주세요|싶어요.*)$/, '')} → 수락`, `결론: ${POS_KO[slot]} ${isP(slot) ? (slot === 'SP' ? '선발 로테이션' : '필승조') : '선발'}로 쓴다.\n이유: ${why}\n예정: ${nextGame ? mdTxt(nextGame) + ' 경기부터' : '다음 경기부터'}. 시험·부상·이적이 있으면 다시 본다.`);
+      if (q.kind === 'call' || st.lvl === 'fut') { delete st.futW; st.lvl = st.phase === 'pro' ? 'kbo' : st.lvl; if (st.lg) { st.lg.farm = []; } }
+      say(`요청 수락: ${POS_KO[slot]}`, `결론: ${slot === 'SP' ? '선발 로테이션에 넣는다' : slot === 'RP' ? '필승조로 쓴다' : `${POS_KO[slot]} 선발로 쓴다`}.\n이유: ${why}\n예정: ${nextGame ? mdTxt(nextGame) + ' 경기부터' : '다음 경기부터'}. 시험·부상·이적이 있으면 다시 본다.`);
       log(st, `감독 면담: ${POS_KO[slot]} 기용 확정`);
     } else if (d >= -5) {
       q.st = 'trial';
       const prep = q.kind === 'pos' ? 2 : 0;
       st.trial = { kind: q.kind, pos: slot, n: 2, done: [], prep, prep0: prep ? ((st.tr && st.tr.prep[slot]) || 0) : 0, due: addDays(st.date, 21), s: T.emptyStat() };
-      if (q.kind === 'call' && st.lg) { st.lvl = 'kbo'; st.lg.farm = []; }
+      if (q.kind === 'call' && st.lg) { delete st.futW; st.lvl = 'kbo'; st.lg.farm = []; }
       say(`조건부 수락: ${POS_KO[slot]} 시험 2경기`, `결론: ${POS_KO[slot]}로 두 경기 시험한다.${prep ? `\n먼저: 이번 주 ${POS_KO[slot]} 포지션 훈련 2회 (훈련실).` : ''}\n이유: ${why}\n평가: ${isP(slot) ? '이닝·실점·사사구' : '출루와 수비'}. 두 경기 뒤 경쟁자와 다시 비교해 유지 / 부분 기용 / 복귀를 정한다.\n다음 확인: 두 번째 시험 경기 뒤.`);
       log(st, `감독 면담: ${POS_KO[slot]} 시험 기용 2경기`);
     } else if (d >= -10) {
@@ -4795,6 +4916,7 @@ const Life = (() => {
     }
     // 자신감 (2026-12-23 사용자 요청): 바닥이면 퓨처스에서 감을 찾고, 돌아오면 다시 부른다. 팀에서 꼭 필요한 선수는 믿고 기다린다
     let cf = ''; { const v = M.moOf(lg, 'ME'), reg = lg.cur.phase === 'reg' && lg.cur.day > 10; if (!reg) delete st.cfd; else if (st.cfd) { if (v >= 50 || dayDiff(st.cfd, st.date) >= 28) { delete st.cfd; st.cfb = st.date; if (up) cf = 'up'; } else if (up) up = false; } else if (!force && up && was === 'kbo' && v <= 22 && c1.diff < 8 && !rlMain(st) && !st.trial && !st.grant && !promOpen(st, 'start') && !promOpen(st, 'top') && (!st.cfb || dayDiff(st.cfb, st.date) >= 35)) { st.cfd = st.date; up = false; cf = 'down'; } }
+    if (st.futW) { if (st.date >= st.futW) delete st.futW; else up = false; }   // 내가 원해서 퓨처스에서 뛰는 2주
     st.lvl = up ? 'kbo' : 'fut'; if (up && !st.firstReg) { st.firstReg = st.date; log(st, '첫 1군 등록'); nwPop(st, { ic: '⬆️', k: 'CALL UP', t: '첫 1군 등록!', m: `${tName(st, lg.my)} 1군 엔트리에 이름을 올렸다` }); }
     lg.farm = up ? [] : ['ME'];
     lg.lineup = M.autoLineup(M.myPool(lg));
@@ -4859,7 +4981,7 @@ const Life = (() => {
     // 빌드 101 (사용자 요청): 휴식·차출이면 명단에서 아예 뺀다. 예전에는 투수가 로테이션·불펜에, 타자가 벤치에 남아서 쉬는 날에도 나갔다
     if (st.lvl === 'kbo') { const why = natOut(st) ? '대표팀 차출 (소속팀은 대체 선수)' : sitWhy(st), u = why ? { start: false, slot: slotOf(st.me.pos), why } : todayUse(st, { idx: lg.cur.day }); st.use = u;
       if (why || u.rest) { lg.sit = 'ME'; lu = M.autoLineup(M.myPool(lg)); putMe(st); lg.lineup = lu; lg.lineups[lg.my] = lu; return; }   // sit: 빈 칸·불펜·후보를 채울 때도 나를 빼고 고른다
-      applyUse(st, lu, u); if (u.start) promTop(st, lu); putMe(st);
+      applyUse(st, lu, u); if (u.start) { promTop(st, lu); if (!isP(st.me.pos)) ordPut(st, lu); } putMe(st);
       { const inB = new Set(lu.bat.map(x => x.id)), hurt = id => M.isHurt(lg, id, lg.cur.day), bn = M.autoBench(M.myPool(lg).filter(p => p.id !== 'ME' && !hurt(p.id)), lu, 8).filter(id => id && !inB.has(id)); lu.BN = (!isP(st.me.pos) && !inB.has('ME') ? ['ME'] : []).concat(bn).slice(0, 8); } }   // 빌드 101: 내가 선발인 날 우리 팀 후보가 비어서 대타·대수비가 아예 없던 것
     spTurn(st, lu);
     if (st.balOn) { const k = (st.lvl || '') + ':' + (st.use ? String(st.use.why).slice(0, 14) : '-') + ':' + (lu.sp.indexOf('ME') >= 0 ? 'rot' : (lu.LR || []).indexOf('ME') >= 0 ? 'LR' : 'x'); st.balWhy = st.balWhy || {}; st.balWhy[k] = (st.balWhy[k] || 0) + 1; }
@@ -4893,18 +5015,19 @@ const Life = (() => {
       } else if (i >= 0) { let r = riv(); if (!r || lu.bat.some(x => x.id === r)) r = (lu.BN || []).find(id => id !== 'ME' && !lu.bat.some(x => x.id === id)) || myTeam(st).roster.map(id => st.lg.players[id]).filter(p => p && p.id !== 'ME' && !isP(p.pos) && !M.isHurt(st.lg, p.id, st.lg.cur.day) && !M.inFarm(st.lg, p.id) && !lu.bat.some(x => x.id === p.id)).sort((a, b) => M.dispOvr(b.r, b.pos) - M.dispOvr(a.r, a.pos) || (a.id < b.id ? -1 : 1)).map(p => p.id)[0] || r;   // 경쟁자가 이미 다른 자리에 있으면 후보 타자가 대신 (지명타자·피로 휴식 날에도 실제로 빠진다, M9)
         if (r && !lu.bat.some(x => x.id === r)) { lu.bat[i] = { id: r, slot: lu.bat[i].slot }; lu.BN = [ 'ME' ].concat((lu.BN || []).filter(id => id !== r && id !== 'ME')); } }
     } else if (u.slot === 'SP') {
-      const i = lu.sp.indexOf('ME');
+      const i = lu.sp.indexOf('ME'); if (u.start && lu.CL === 'ME') { st.clOn = false; lu.CL = st.clRiv && st.clRiv !== 'ME' && myTeam(st).roster.indexOf(st.clRiv) >= 0 ? st.clRiv : null; if (lu.CL) lu.SU = (lu.SU || []).filter(id => id !== lu.CL); }
       if (u.start && i < 0) lu.sp[4] = 'ME';
       else if (!u.start && i >= 0 && (u.gate || !(st.grant || st.trial))) { const r = riv(), pl = id => st.lg.players[id], alt = r && lu.sp.indexOf(r) < 0 ? r : (lu.LR || []).find(id => id !== 'ME' && pl(id) && pl(id).pos === 'SP'); if (alt) { lu.sp[i] = alt; lu.LR = ['ME'].concat((lu.LR || []).filter(id => id !== 'ME' && id !== alt)); } }   // 밀린 선발은 롱릴리프 (14-3 선발 대기) · 경쟁자가 이미 로테이션이면 로테이션 밖 선발로 채운다 (M8 수정)
     } else if (u.slot === 'RP' && u.start) {
       lu.MR = (lu.MR || []).filter(id => id !== 'ME'); lu.LR = (lu.LR || []).filter(id => id !== 'ME');
       if (clOn(st, lu)) { const old = lu.CL !== 'ME' ? lu.CL : null; lu.CL = 'ME'; lu.SU = (old ? [old] : []).concat((lu.SU || []).filter(id => id !== 'ME' && id !== old)).slice(0, Math.max(1, (lu.SU || []).length)); }
-      else { lu.SU = ['ME'].concat((lu.SU || []).filter(id => id !== 'ME')).slice(0, Math.max(1, (lu.SU || []).length)); if (lu.CL === 'ME') lu.CL = null; }
+      else { lu.SU = ['ME'].concat((lu.SU || []).filter(id => id !== 'ME')).slice(0, Math.max(1, (lu.SU || []).length)); if (lu.CL === 'ME') lu.CL = st.clRiv && st.clRiv !== 'ME' && myTeam(st).roster.indexOf(st.clRiv) >= 0 ? st.clRiv : null; if (lu.CL) lu.SU = lu.SU.filter(id => id !== lu.CL); }
     }
   }
   // 14-3 필승조 → 마무리 (M8): 기용점수가 팀 마무리보다 3점 넘게 높으면 마무리를 맡는다. 한 번 맡으면 3점 넘게 밀릴 때까지 유지 [기본값]
   //   (예전에는 내 구원투수를 늘 필승조에만 넣어 마무리·세이브왕 경로가 없었다)
   function clOn(st, lu) {
+    if (st.clNo) return st.clOn = false;
     const lg = st.lg, id = lu.CL && lu.CL !== 'ME' ? lu.CL : (st.clRiv || null), p = id && lg.players[id]; if (!p) return !!st.clOn;
     const mine = myScore(st, 'RP').total - rlAdj(st, 'RP'), sc = scoreParts(p.r, 'RP', 100, seasonForm((lg.cur.stats || {})[p.id], true), 0, 0).total;
     st.clRiv = p.id; st.clOn = st.clOn ? mine >= sc - 3 : mine > sc + 3; return st.clOn;
@@ -5109,7 +5232,7 @@ const Life = (() => {
     bdYear(st);   // 34-2 인기도·광고
     for (const t of lg.teams) for (const id of t.roster) if (lg.players[id] && lg.players[id].age == null) lg.players[id].age = 22;
     lg.season++; lg.year++;
-    T.startLeagueSeason(lg); st.grant = null; st.trial = null; st.mon = null; natPlan(st, lg.year); mgNewSeason(st);
+    T.startLeagueSeason(lg); st.grant = null; st.trial = null; st.mon = null; delete st.clNo; natPlan(st, lg.year); mgNewSeason(st);
     mail(st, offBrief(st, roster0, gone), true);
     lg.cur.news = [];
     for (const g of gone) if (g.ovr >= 72) Fans.ev(st, 'ret', { t: g.t, n: g.name, a: kAge(g.age), o: g.ovr });
@@ -5120,7 +5243,7 @@ const Life = (() => {
     if (st.fa && st.fa.done) st.fa = null;
     st.date = ymd(lg.year, 1, 5); st.wk = weekKey(st.date); frTell(st, lg, x => mail(st, x, true));
     mail(st, { cat: '구단', from: `${tName(st, lg.my)} 단장`, title: `${lg.year} 시즌 준비`, body: `프로 ${st.proYear}년 차, ${kAge(me.age)}세 시즌이다. OVR ${ovrD(me)}.` }, true);
-    paySalary(st); bdPay(st); evSeason(st); glStart(st); fcSeason(st); owApply(st); aitWinter(st);
+    paySalary(st); bdPay(st); evSeason(st); glStart(st); fcSeason(st); if (!inSvc(st)) pitchWinter(st, 'win', lg.year, st.ow && st.ow.y === lg.year - 1 ? PW.ow[st.ow.pick] : 0); owApply(st); aitWinter(st);
     return 'stop';
   }
   // 노화 (38-13 + 인생모드 v1): 노화형 · 배율 · 능력치별 하락 지연 · 급락/유지 시즌 · 30·34세 다시 뽑기
@@ -5407,7 +5530,10 @@ const Life = (() => {
   // ================================================================
   // M1 나머지 — 구종(6-5·7-7·38-15) · 경기 계획(S21·8-4) · 복기(S22·8-5) · 자동 처리 · 월간/비시즌 메일 · 요약 팝업(4-3)
   // ================================================================
-  const PITCH = { 포심: 'F', 투심: 'F', 싱커: 'F', 커터: 'F', 슬라이더: 'B', 스위퍼: 'B', 커브: 'B', 체인지업: 'B', 스플리터: 'B' };
+  const PITCH = { 포심: 'F', 투심: 'F', 싱커: 'F', 커터: 'F', 슬라이더: 'B', 스위퍼: 'B', 커브: 'B', 너클커브: 'B', 체인지업: 'B', 써클체인지업: 'B', 스플리터: 'B', 포크볼: 'B', 너클볼: 'B' };
+  // 구종 설명과 희귀도 (0 일반 · 1 고급 · 2 희귀 · 3 히든). 희귀할수록 익히는 데 오래 걸리고, 히든은 변화구 능력이 80은 돼야 고를 수 있다
+  const PINFO = { 포심: [0, '가장 빠른 공'], 투심: [1, '팔 쪽으로 휜다'], 싱커: [1, '팔 쪽으로 가라앉는다'], 커터: [1, '끝에서 살짝 꺾인다'], 슬라이더: [0, '옆으로 미끄러진다'], 스위퍼: [2, '옆으로 아주 크게 휜다'], 커브: [0, '솟았다가 뚝 떨어진다'], 너클커브: [2, '커브보다 빠르고 늦게 뚝 떨어진다'], 체인지업: [0, '직구처럼 오다 느려진다'], 써클체인지업: [2, '느리게 오다 팔 쪽으로 휘며 가라앉는다'], 너클볼: [3, '회전 없이 흔들린다. 어디로 갈지 던진 투수도 모른다'], 포크볼: [2, '스플리터보다 느리고, 홈 앞에서 더 크게 뚝 떨어진다'], 스플리터: [1, '홈 앞에서 떨어진다'] };
+  const pDesc = n => (PINFO[n] || [0, ''])[1], pRar = n => (PINFO[n] || [0])[0], pHid = n => pRar(n) === 3 ? 80 : 0, rarTag = n => `<span class="prar r${pRar(n)}">${['일반', '고급', '희귀', '히든'][pRar(n)]}</span>`;
   const PSTAGE = { LEARNING: '연습 중', BULLPEN: '불펜 점검', GAME_TEST: '실전 시험', READY: '실전 가능' };
   const B_PITCH = { own: 6, set: 5, sessions: 3, bpN: 20, bpPass: 10, test: 5, newGap: 4, buyMul: 0.5, over: 8 };   // [기본값] 단계 조건은 7-7
   //   구종 속성은 연결 능력치와의 차이로 저장한다 (능력치가 오르면 구종도 같이 오른다). 크레딧으로 사면 차이가 +1 [기본값]
@@ -5437,13 +5563,32 @@ const Life = (() => {
     return m;
   }
   function pitchMail(st, p, title, body) { mail(st, { cat: '감독', from: `${st.phase === 'hs' ? schName(st) + ' 투수코치' : tName(st, st.lg.my) + ' 투수코치'}`, title, body }, true); }
-  // 훈련 하루: 'pitch' = 구종 연습, 'bat'(불펜 투구) = 불펜 점검
+  // 겨울 구종 훈련. need 희귀도(일반 · 고급 · 희귀 · 히든)마다 한겨울에 익히는 능력(보이는 능력치), slope 1 모자랄 때 줄어드는 진도, camp 겨울을 건너뛰고 스프링캠프부터 시작했을 때의 몫, prep 시즌 중 연습으로 미리 쌓는 최대
+  const PW = { need: [58, 66, 75, 84], slope: 3.5, min: 12, win: 0.65, camp: 0.35, prep: 10, luck: 8, ow: { pitch: 15, abroad: 8 } };
+  const pwAb = (me, n) => { const m = PITCH[n] === 'F' ? (me.r.vel + me.r.stf) / 2 : me.r.brk; return Math.round(dispV(m) * 0.7 + dispV(me.r.ctl) * 0.3); };
+  const pwNeed = n => PW.need[pRar(n)] || PW.need[0];
+  const pwYear = (me, n) => clamp(100 - PW.slope * (pwNeed(n) - pwAb(me, n)), PW.min, 110);   // 한겨울에 느는 진도 (%)
+  const pwOf = p => p.w == null ? Math.min(75, (p.sessions || 0) * 25) : p.w;   // 예전 저장의 연습 횟수는 한 번에 25%로 친다
+  const pwTxt = (me, n, w) => { const k = Math.max(1, Math.ceil((100 - (w || 0)) / pwYear(me, n) - 0.001)); return k <= 1 ? '올겨울이면 될 것 같다' : k >= 5 ? '겨울 다섯 번 넘게 걸린다' : `겨울 ${k}번쯤 걸린다`; };
+  // k: 'hs' 고교 · 대학 동계 훈련(한 번에), 'win' 1월 개인 훈련, 'camp' 스프링캠프. 한 겨울에 한 구종만 는다
+  function pitchWinter(st, k, y, bonus) {
+    const me = st.me; if (!isP(me.pos)) return; if (!me.pitches) initPitches(st); trInit(st);
+    if (k === 'hs' && !me.pitches.some(p => p.stage === 'LEARNING') && me.pitches.length < SPG.pitches) { const n = ['체인지업', '슬라이더', '커브'].find(x => !me.pitches.some(p => p.name === x)); if (n) pitchLearn(st, n); }
+    const L = me.pitches.filter(p => p.stage === 'LEARNING'), p = L.find(x => x.name === st.tr.pitchT) || L[0]; if (!p || (me.pw && me.pw.y === y && me.pw.n !== p.name)) return;
+    const R = rng(st, `pw|${y}|${k}|${p.name}`), w0 = pwOf(p), add = pwYear(me, p.name) * (k === 'hs' ? 1 : PW[k]) + R() * PW.luck * (k === 'camp' ? 0.5 : 1) + (k === 'camp' && me.pw && me.pw.y === y ? 0 : p.pr || 0) + (bonus || 0);
+    p.w = Math.min(100, Math.round(w0 + add)); p.pr = 0; me.pw = { y, n: p.name };
+    const wh = k === 'hs' ? '동계 훈련' : k === 'win' ? '겨울 훈련' : '스프링캠프', head = `진도: ${Math.round(w0)}% → ${p.w}%`;
+    if (p.w >= 100) { p.stage = 'BULLPEN'; p.sessions = B_PITCH.sessions; pitchMail(st, p, `🌀 ${p.name}: ${wh}에서 익혔다`, `결론: ${jo(p.name, '을', '를')} 손에 익혔다. ${head}.\n다음 단계: 불펜 투구 날 20구 중 스트라이크 10개, 그다음 실전 5구.\n다음 새 구종은 다음 겨울에 익힐 수 있다.`); log(st, `${wh}: ${p.name} 익힘`); return; }
+    const ab = pwAb(me, p.name), nd = pwNeed(p.name), F = PITCH[p.name] === 'F';
+    pitchMail(st, p, `🌀 ${p.name}: ${wh} 진도 ${p.w}%`, `결론: ${k === 'win' ? '아직 손에 익지 않았다. 스프링캠프에서 이어서 익힌다' : '이번 겨울에는 다 익히지 못했다. 다음 겨울에 이어서 익힌다'}.\n${head}.\n이유: ${ab < nd ? `이 구종에 필요한 능력이 ${ab}이다. ${nd}쯤 되어야 한겨울에 익힌다` : '능력은 충분하다. 시간이 조금 더 필요하다'}.\n보여 줄 것: ${F ? '구속 · 구위' : '변화구'}와 제구를 올리고, 시즌 중에 '구종 연습'으로 겨울을 준비해라.`);
+  }
+  // 훈련 하루: 'pitch' = 구종 연습(겨울 준비), 'bat'(불펜 투구) = 불펜 점검
   function pitchTrain(st, plan, d) {
     const me = st.me; if (!isP(me.pos) || !me.pitches) return;
     const L = me.pitches.filter(x => x.stage === 'LEARNING' || x.stage === 'BULLPEN');
-    const p = L.find(x => x.name === st.tr.pitchT) || L[0]; if (!p) return;
+    const p = L.find(x => x.stage === 'BULLPEN') || L.find(x => x.name === st.tr.pitchT) || L[0]; if (!p) return;
     if (plan === 'pitch' && p.stage === 'LEARNING') {
-      p.sessions++;
+      p.pr = Math.min(PW.prep, (p.pr || 0) + 1); return;
       if (p.sessions >= B_PITCH.sessions) { p.stage = 'BULLPEN'; pitchMail(st, p, `${p.name}: 불펜 점검 단계`, `결론: ${p.name} 연습 ${p.sessions}회를 채웠다. 이제 불펜에서 던져 본다.\n조건: 불펜 투구 날 20구 중 스트라이크 10개 이상.\n다음 확인: 다음 불펜 투구 날.`); }
     } else if ((plan === 'bat' || plan === 'pitch') && p.stage === 'BULLPEN') {
       const R = rng(st, 'bp|' + p.name + '|' + d), pr = clamp(0.32 + pVal(me, p, 'control') / 220, 0.3, 0.85);
@@ -5461,9 +5606,9 @@ const Life = (() => {
     if (p.test >= B_PITCH.test) { p.stage = 'READY'; p.inSet = false; pitchMail(st, p, `${p.name}: 실전 가능`, `결론: ${p.name}을(를) 실전에서 쓸 수 있다.\n할 일: 훈련실 → 내 구종에서 실전 구성에 넣자 (최대 ${B_PITCH.set}개). 넣지 않으면 경기에서 쓰지 않는다.\n성능은 크레딧으로 키운다.`); log(st, `구종 습득: ${p.name}`); }
   }
   function pitchLearn(st, name) {
-    const me = st.me; if (!PITCH[name] || me.pitches.some(p => p.name === name) || me.pitches.length >= B_PITCH.own) return false;
+    const me = st.me; if (pHid(name) > dispV(me.r.brk)) return false; if (!PITCH[name] || me.pitches.some(p => p.name === name || p.stage === 'LEARNING') || me.pitches.length >= B_PITCH.own) return false;
     me.pitches.push({ name, stage: 'LEARNING', inSet: false, sessions: 0, bp: [], test: 0, attrs: pitchBase(me, name, B_PITCH.newGap), off: true, year: st.date.slice(0, 4) });
-    st.tr.pitchT = name; log(st, `새 구종 연습 시작: ${name}`); return true;
+    st.tr.pitchT = name; log(st, `겨울에 익힐 구종: ${name}`); return true;
   }
   const pAttrCost = (me, p, a) => p.attrs[a] >= B_PITCH.over || pVal(me, p, a) >= 99 ? null : r2(stepCost(pVal(me, p, a)) * B_PITCH.buyMul);
   function pitchBuy(st, name, a) {
@@ -7273,7 +7418,7 @@ const Life = (() => {
       joint: ['동료 합동 훈련', '관계, 배터리 호흡, 기술 교류', '일정 소모'],
       club: ['구단 훈련', '코치 평가와 보직 준비', '훈련 자유도 감소'],
       weight: ['웨이트 집중', '신체 관리와 피로 내성 준비', '과훈련 위험'],
-      pitch: ['구종 개발', '신규 구종의 실전 등록 준비', '기존 구종 훈련 시간 감소'],
+      pitch: ['구종 개발', '겨울에 익힐 구종의 진도가 더 는다', '기존 구종 훈련 시간 감소'],
       rest: ['휴식 및 재활', '부상 관리와 컨디션 회복', '실전 준비 기회 감소'],
     },
     camp: { abroad: 1, joint: 0.5, club: 1.5, weight: 0.5, pitch: 0, rest: -1.5 },   // 스프링캠프 연습경기 평균에 더하는 값 (캠프 평가 ±4 안)
@@ -7321,11 +7466,11 @@ const Life = (() => {
     for (const m of st.mail) if (m.need && m.need.kind === 'ow' && !m.done) { m.done = 'expired'; m.body += '\n\n— 기한 지남 — 구단 훈련으로 갔다 —'; }
     const k = O.pick || 'club', me = st.me, t = trInit(st), y = st.lg.year, R = rng(st, 'ow|' + y), out = [];
     O.camp = OW.camp[k] || 0;
-    if (k === 'abroad') { const C = contractOf(st), sal = salOf(st, y - 1) || st.salary || B.money.minSal, cost = Math.max(OW.cost[1], Math.round(sal * OW.cost[0] / 100) * 100); const now = Math.min(Math.max(0, st.money || 0), cost); st.money = (st.money || 0) - now; mLed(st, '개인 해외 훈련', -now); if (cost > now) { st.payDue = (st.payDue || 0) + cost - now; out.push(`모자란 ${wonTxt(cost - now)}은 월급에서 뗀다`); } st.credit = r2((st.credit || 0) + OW.credit); out.push(`비용 ${wonTxt(cost)}`, `새 기술 테스트: 성장 크레딧 +${OW.credit}`); const p = isP(me.pos) && (me.pitches || []).find(x => x.stage === 'LEARNING'); if (p) { p.sessions += 1; out.push(`${p.name} 연습 +1회`); } }
+    if (k === 'abroad') { const C = contractOf(st), sal = salOf(st, y - 1) || st.salary || B.money.minSal, cost = Math.max(OW.cost[1], Math.round(sal * OW.cost[0] / 100) * 100); const now = Math.min(Math.max(0, st.money || 0), cost); st.money = (st.money || 0) - now; mLed(st, '개인 해외 훈련', -now); if (cost > now) { st.payDue = (st.payDue || 0) + cost - now; out.push(`모자란 ${wonTxt(cost - now)}은 월급에서 뗀다`); } st.credit = r2((st.credit || 0) + OW.credit); out.push(`비용 ${wonTxt(cost)}`, `새 기술 테스트: 성장 크레딧 +${OW.credit}`); if (isP(me.pos) && me.pw && me.pw.y === y) out.push(`새 구종 진도 +${PW.ow.abroad}%`); }
     else if (k === 'joint') { const v = O.inv; if (v) { relAdd(st, v.id, v.name, '동료', `${y - 1} 겨울 합동 훈련`); out.push(`${jo(v.name, '과', '와')} 합동 훈련 — 관계 기록`); } psyAdd(st, 'fit', 4, 'ow' + y, '겨울 합동 훈련'); out.push('적응 +4'); }
     else if (k === 'club') { trustAdd(st, 'ow' + y, OW.trust); out.push(`코치 평가: 감독 신뢰 +${OW.trust}`); }
     else if (k === 'weight') { if (R() < OW.overP) { t.fat = clamp((t.fat || 0) + 15, 0, 100); O.camp = -1; out.push('과훈련: 피로 +15, 캠프 평가 불리'); } else { t.fat = Math.max(0, (t.fat || 0) - 10); out.push('피로 −10'); } }
-    else if (k === 'pitch') { const p = (me.pitches || []).find(x => x.stage === 'LEARNING'); if (p) { p.sessions += OW.pitchS; out.push(`${p.name} 연습 +${OW.pitchS}회`); } else out.push('익히는 중인 새 구종이 없다 — 훈련실에서 새 구종을 고르면 다음 겨울에 이어진다'); }
+    else if (k === 'pitch') { if (me.pw && me.pw.y === y) out.push(`새 구종 진도 +${PW.ow.pitch}%`); else out.push('겨울에 익힐 구종을 고르지 않았다. 훈련실 › 내 구종에서 미리 골라 두자'); }
     else if (k === 'rest') { t.fat = 0; if (st.inj) { st.inj.back = addDays(st.inj.back, -OW.injCut); if (st.inj.back <= st.date) st.inj.back = addDays(st.date, 1); out.push(`재활: 복귀 ${OW.injCut}일 앞당김`); } out.push('피로 0'); }
     out.push(`스프링캠프 평가 ${O.camp >= 0 ? '+' : ''}${O.camp}`);
     O.his.push([O.y, k]); if (O.his.length > 30) O.his.shift();
@@ -7491,12 +7636,13 @@ const Life = (() => {
     T: {
       elite: { n: '전국 최강 명문고', fac: 'A', scout: 1.3, youth: -2, pit: 0, bat: 0, f: '강한 선수단, 전국대회 우승 가능성', w: '치열한 주전 경쟁' },
       region: { n: '지역 강호', fac: 'B', scout: 1, youth: 1, pit: 0, bat: 0, f: '안정적인 전력과 육성 환경', w: '포지션별 경쟁 차이' },
+      mid: { n: '중위권 학교', fac: 'B', scout: 0.9, youth: 2, pit: 0, bat: 0, base: -3.5, f: '전력도 경쟁도 중간, 2학년이면 주전을 노릴 만한 곳', w: '전국대회 8강부터는 쉽지 않다' },
       pitch: { n: '투수 명문', fac: 'B', scout: 1, youth: 0, pit: 2, bat: -1, tr: 'P', f: '뛰어난 투수코치와 훈련 환경', w: '투수 유망주 집중' },
       bat: { n: '타자 명문', fac: 'B', scout: 1, youth: 0, pit: -1, bat: 2, tr: 'B', f: '타격 훈련 및 공격적인 감독', w: '공격 중심 경쟁' },
       new: { n: '신생 야구부', fac: 'C', scout: 0.8, youth: 3, pit: 0, bat: 0, f: '유연한 보직과 빠른 출장 기회', w: '부족한 선수층' },
       weak: { n: '약체 고등학교', fac: 'C', scout: 0.7, youth: 2, pit: 0, bat: 0, f: '신입생도 중심선수 가능', w: '전국대회 조기 탈락 가능성' },
     },
-    by: ['elite', 'elite', 'bat', 'region', 'pitch', 'region', 'region', 'pitch', 'region', 'bat', 'region', 'pitch', 'region', 'bat', 'region', 'region', 'weak', 'new', 'weak', 'weak', 'new', 'weak', 'weak', 'new'],   // HS_NAMES 순서
+    by: ['elite', 'elite', 'bat', 'region', 'pitch', 'region', 'region', 'pitch', 'region', 'bat', 'region', 'pitch', 'region', 'bat', 'region', 'region', 'weak', 'new', 'weak', 'weak', 'new', 'weak', 'weak', 'new', 'mid', 'mid', 'mid', 'mid', 'mid'],   // HS_NAMES 순서
     tier: { strong: 'elite', mid: 'region', weak: 'weak' },
     fac: { A: 0.95, B: 1, C: 1.05 }, trMul: 0.9, trK: { P: ['vel', 'ctl', 'stf', 'brk', 'sta'], B: ['con', 'pow', 'eye'] }, scPos: 1.15,
   };
@@ -8248,7 +8394,7 @@ const Life = (() => {
   // ================================================================
   const PV = {   // 구종: 직구 대비 구속 비율 · 가로(+ = 투수 팔 쪽으로 휜다) · 세로(+ = 덜 떨어진다) [기본값 M9 — 비율은 31-6 제안 범위의 가운데]
     포심: [1, 0.2, 1], 투심: [0.97, 0.8, 0.2], 싱커: [0.955, 0.7, -0.5], 커터: [0.935, -0.45, 0.3],
-    슬라이더: [0.875, -1, -0.4], 스위퍼: [0.85, -1.5, -0.2], 커브: [0.785, -0.5, -1.5], 체인지업: [0.855, 0.6, -0.9], 스플리터: [0.88, 0.15, -1.2],
+    슬라이더: [0.875, -1, -0.4], 스위퍼: [0.85, -1.5, -0.2], 커브: [0.785, -0.5, -1.5], 체인지업: [0.855, 0.6, -0.9], 스플리터: [0.88, 0.15, -1.2], 너클커브: [0.81, -0.3, -1.4], 써클체인지업: [0.84, 1.05, -0.9], 포크볼: [0.84, 0.05, -1.6], 너클볼: [0.75, 0, -0.6],
   };
   const PV_AI = ['슬라이더', '커브', '체인지업', '스플리터', '커터', '투심', '스위퍼', '싱커'];   // AI 투수 두 번째 구종부터 (구종 데이터가 없어서 이름만 고른다, 38-15)
   const PV_CELLS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14];   // 31-7: 3×3(5 = 한가운데) + 바깥 넷(11 좌상 · 12 우상 · 13 좌하 · 14 우하), 포수 시점
@@ -9430,7 +9576,7 @@ const Life = (() => {
   // ================================================================
   const UI = { tab: 'home', mode: "auto", page: null, art: null, room: null, rt: 0, mf: 'all', unread: false, calM: null, sel: null, live: null, busy: false, msg: '', res: null, c: null, ptab: 'season', gsub: 'inv' };
   const rerender = () => G().render();
-  const teamColor = st => isFree(st) ? '#3d4a5c' : st.lg ? G().TEAMCOLOR(st.lg.my) || '#3d4a5c' : '#2f5d3a';
+  const teamColor = st => isFree(st) ? '#3d4a5c' : st.lg ? G().TEAMCOLOR(st.lg.my) || '#3d4a5c' : (window.DotSchool && !(st.hw && st.hw.col) && DotSchool(schName(st))) || '#2f5d3a';
   // 180차 (사용자 요청): 화면 글 다듬기 — 영어 기록 이름은 한국어로 (OPS·OPS+·wRC+·WAR만 그대로), 기획서 절 번호·개발 표시는 화면에서 뺀다
   const KO_ST = [['K-BB%', '삼진−볼넷 비율'], ['K/BB', '삼진/볼넷'], ['BB/K', '볼넷/삼진'], ['HR/9', '9이닝당 홈런'], ['BB/9', '9이닝당 볼넷'], ['K/9', '9이닝당 삼진'], ['ERA+', '조정 평균자책'], ['ERA', '평균자책'], ['WHIP', '이닝당 출루'], ['FIP', '수비무관 자책'], ['BABIP', '인플레이 타율'], ['ISO', '순장타율'], ['wOBA', '가중출루율'], ['AVG', '타율'], ['OBP', '출루율'], ['SLG', '장타율']];
   const KO_RX = new RegExp('(^|[>\\s(·])(' + KO_ST.map(x => x[0].replace(/[+/%]/g, '\\$&')).join('|') + ')(?=[\\s<)·:,]|$)', 'g'), KO_MAP = Object.fromEntries(KO_ST);
@@ -9543,7 +9689,7 @@ const Life = (() => {
     const sv = inSvc(st) ? st.svc : null, today = sv ? `🎖 ${sv.kind === 'sangmu' ? '상무' : '현역'} 복무 중 · ${svcRank(st)}` : st.pend ? st.pend.role : '오늘 경기 없음';
     return `<div class="l-prof" style="--team:${esc(teamColor(st))}">
       <div class="l-prof-top" data-act="l-card" style="cursor:pointer" title="야구카드 보기"><canvas class="l-av" width="16" height="16" data-av="${me.avatar}" data-color="${esc(teamColor(st))}"></canvas>
-        <div class="l-prof-n"><b>${esc(me.name)}</b> <span>#${me.num}</span><div>${esc(sub)}</div><div>${posKo(me)} · ${kAge(me.age)}세 · ${me.bats === 'L' ? '좌타' : '우타'}${isP(me.pos) ? `·${me.throws === 'L' ? '좌투' : '우투'}` : ''}</div></div>
+        <div class="l-prof-n"><b>${esc(me.name)}</b> <span>#${me.num}</span><div>${esc(sub)}</div><div>${posKo(me)} · ${kAge(me.age)}세 · ${me.bats === 'L' ? '좌타' : '우타'}${isP(me.pos) ? `·${me.throws === 'L' ? '좌투' : '우투'}` : ''}</div>${roleTag(st)}</div>
         <div class="l-prof-o"><span>OVR</span><b class="num">${ovrD(me)}</b><i class="l-fat">피로도 ${Math.round(st.tr ? st.tr.fat || 0 : 0)}</i></div></div>${lite ? '</div>' : `
       <div class="l-chips"><span class="l-chip">${esc(today)}</span>${st.svc ? `<span class="l-chip">${sv ? `${dTxt(sv.until)} 전역 · D-${Math.max(0, dayDiff(st.date, sv.until))}` : `${mdTxt(st.svc.from)} 입대 예정`}</span>` : ''}${st.trial ? `<span class="l-chip">${trialChip(st)}</span>` : ''}<span class="l-chip ghost" data-act="l-tab" data-v="me">시즌 기록 ›</span><span class="l-chip ghost" data-act="l-card">야구카드 ›</span></div>
       ${st.phase === 'pro' ? profCt(st) : ''}${statCells(st)}</div>`}`;
@@ -9886,7 +10032,7 @@ const Life = (() => {
     const v = tabs.some(x => x[0] === UI.tmv) ? UI.tmv : tabs[0][0];
     return `<div class="l-wrap"><div class="l-top"><button class="l-back" data-act="l-team-x">‹ 뒤로</button><b class="l-brand">${esc(T0 ? T0.name : '')}</b><span class="spacer"></span></div>${UI.msg ? `<div class="panel x-msg small">${esc(UI.msg)}</div>` : ''}${(UI.msg = '', '')}
       ${T0 ? `<div class="panel"><div class="small muted">${esc(T0.sub)}</div><div class="seg l-lseg" style="margin-top:8px">${tabs.map(([kk, t]) => `<button class="${v === kk ? 'on' : ''}" data-act="l-tmv" data-v="${kk}">${t}</button>`).join('')}</div></div>
-      ${v === 'i' ? clubInfo(st, lg, id) : v === 'r' ? `<div class="panel"><h3>선수단 <span class="tiny muted">이번 시즌 성적</span></h3>${hs ? '' : `<div class="seg l-lseg">${[['1', `1군 (${clubN(st, lg, id)[0]})`], ['2', `퓨처스 (${clubN(st, lg, id)[1]})`]].map(([q, n]) => `<button class="${(UI.clR || '1') === q ? 'on' : ''}" data-act="l-clr" data-v="${q}">${n}</button>`).join('')}</div>`}<div class="l-lutxt">${!hs && UI.clR === '2' ? clubFut(st, lg, id) : clubRoster(st, k, id, T0)}</div></div>` : `<div class="panel lu-panel">${luField(T0)}<details style="margin-top:8px"><summary class="small">타순·투수 순서를 글로 보기</summary>${luText(T0)}</details></div>`}` : '<div class="panel muted">이 구단의 정보를 볼 수 없다</div>'}</div>`;
+      ${v === 'i' ? clubInfo(st, lg, id) : v === 'r' ? `<div class="panel"><h3>선수단 <span class="tiny muted">이번 시즌 성적</span></h3>${hs ? '' : `<div class="seg l-lseg">${[['1', `1군 (${clubN(st, lg, id)[0]})`], ['2', `퓨처스 (${clubN(st, lg, id)[1]})`]].map(([q, n]) => `<button class="${(UI.clR || '1') === q ? 'on' : ''}" data-act="l-clr" data-v="${q}">${n}</button>`).join('')}</div>`}<div class="l-lutxt">${!hs && UI.clR === '2' ? clubFut(st, lg, id, UI.clG) : clubRoster(st, k, id, T0, UI.clG)}</div></div>` : `<div class="panel lu-panel">${luField(T0)}<details style="margin-top:8px"><summary class="small">타순·투수 순서를 글로 보기</summary>${luText(T0)}</details></div>`}` : '<div class="panel muted">이 구단의 정보를 볼 수 없다</div>'}</div>`;
   }
   // 오늘의 라인업 (경기 대기 중 홈 카드 아래): 양 팀 타순 · 선발
   function todayLu(st) {
@@ -10006,19 +10152,19 @@ const Life = (() => {
     const sw9 = sitWhy(st), sb9 = sw9 ? `<div class="panel"><b>😴 경기에서 빠져 있다</b><div class="small">${esc(sw9)} · ${mdTxt(st.sit && st.sit.until >= st.date ? st.sit.until : st.restUntil)}까지</div>${st.sit && st.sit.until >= st.date ? '' : '<button class="btn small go" style="margin-top:8px" data-act="l-restx">이제 경기에 나갈게요</button>'}</div>` : '';
     const posPick = UI.reqK === 'pos' || UI.reqK === 'main' ? `<div class="l-pospick">${(UI.reqK === 'main' ? (me.sub || []) : FIELD.filter(p => p !== me.pos)).map(p => `<button class="btn small" data-act="l-req" data-v="${UI.reqK}" data-p="${p}">${POS_KO[p]} <span class="tiny">숙련 ${profOf(me, p)}</span></button>`).join('') || '<span class="small muted">보조 포지션이 아직 없다. 먼저 다른 포지션 시험을 통과해야 한다.</span>'}</div>` : '';
     return `${sb9}${mgPanel(st)}<div class="panel"><div class="tiny muted">${esc(mgrTitle(st))} · 성향: ${mgLine(st, m) ? esc(mgLine(st, m)) : m.youth > 1 ? '젊은 선수에게 기회를 준다' : m.youth < -1 ? '경험 많은 선수를 믿는다' : '실력만 본다'} </div>${signPanel(st)}${promPanel(st)}${lkPanel(st)}
-      <h3 style="margin:8px 0">지금 내 자리</h3>${cmpTable(c)}<div class="tiny muted" style="margin-top:4px">감독은 기본 능력·숙련·최근 폼·준비도·피로를 함께 본다. 점수는 공개되지 않는다. ${c.diff < 0 ? `가장 부족한 것: <b>${whyLow(c) || '종합'}</b> — ${FIX[whyLow(c)] || ''}` : ''}</div></div>
-      <div class="panel"><h3>감독에게 요청</h3><div class="tiny muted" style="margin-bottom:6px">답은 1~2일 뒤 소식함으로 온다. 앞서면 수락 · 근소하게 밀리면 시험 2경기 · 밀리면 7일 보류 · 크게 밀리면 보완 과제</div>
-      <div class="l-qs">${kinds.map(([k, t]) => `<button class="l-q${UI.reqK === k ? ' on' : ''}" data-act="l-req" data-v="${k}">${t}${(st.reqs || []).some(q => q.kind === k && q.st === 'wait') ? ' <span class="l-chip">답 기다리는 중</span>' : ''}</button>`).join('')}</div>${posPick}</div>`;
+      <h3 style="margin:8px 0">지금 내 자리</h3>${cmpTable(c)}<div class="tiny muted" style="margin-top:4px">${c.diff < 0 ? `가장 부족한 것: <b>${whyLow(c) || '종합'}</b> — ${FIX[whyLow(c)] || ''}` : ''}</div></div>
+      <div class="panel"><h3>감독에게 요청</h3>
+      ${reqList(st)}</div>`;
   }
   function mgrNow(st) {
     const t = st.trial, g = st.grant, waits = (st.reqs || []).filter(q => q.st === 'wait' || q.st === 'hold');
     return `<div class="panel">${t ? `<div class="l-plan"><b>시험 기용: ${POS_KO[t.pos]} ${t.done.length}/${t.n}경기</b>${t.prep ? `<div class="small">먼저 할 것: ${POS_KO[t.pos]} 포지션 훈련 ${Math.min(t.prep, ((st.tr && st.tr.prep[t.pos]) || 0) - (t.prep0 || 0))}/${t.prep}회</div>` : ''}<div class="tiny muted">실제로 그 자리로 나가야 센다. 끝나면 경쟁자와 다시 비교해 유지 / 부분 기용 / 복귀. 기한 ${mdTxt(t.due)}</div>${t.done.length ? `<div class="small">지금까지: ${statLine(t.s)}</div>` : ''}</div>` : '<div class="small muted">진행 중인 시험이 없다.</div>'}
       ${g ? `<div class="l-plan" style="margin-top:8px"><b>감독이 준 역할: ${POS_KO[g.pos]} ${g.part ? '부분 기용(격일)' : '주전'}</b><div class="tiny muted">${mdTxt(g.date)}부터. 다음 시험·부상·이적 때 다시 본다.</div></div>` : ''}
-      ${waits.length ? `<h3 style="margin-top:12px">답 기다리는 요청</h3>${waits.map(q => `<div class="small l-hrow">${REQ[q.kind].n}${q.pos ? ` (${POS_KO[q.pos]})` : ''} · ${q.st === 'hold' ? `보류 — ${mdTxt(q.until)} 재검토` : `${mdTxt(q.due)}쯤 답`}</div>`).join('')}` : ''}</div>`;
+      ${waits.length ? `<h3 style="margin-top:12px">답 기다리는 요청</h3>${waits.map(q => `<div class="small l-hrow">${esc(reqName(st, q))} · ${q.st === 'hold' ? `보류 — ${mdTxt(q.until)} 재검토` : `${mdTxt(q.due)}쯤 답`}</div>`).join('')}` : ''}</div>`;
   }
   function mgrPast(st) {
     const L = (st.reqs || []).filter(q => q.ans);
-    return `<div class="panel">${L.length ? L.map(q => `<div class="l-hrow small"><b>${mdTxt(q.date)} · ${REQ[q.kind].n}${q.pos ? ` (${POS_KO[q.pos]})` : ''}</b><div>${esc(q.ans).replace(/\n/g, '<br>')}</div></div>`).join('') : '<div class="small muted">지난 면담이 없다.</div>'}</div>
+    return `<div class="panel">${L.length ? L.map(q => `<div class="l-hrow small"><b>${mdTxt(q.date)} · ${esc(reqName(st, q))}</b><div>${esc(q.ans).replace(/\n/g, '<br>')}</div></div>`).join('') : '<div class="small muted">지난 면담이 없다.</div>'}</div>
       <div class="panel">${st.mail.filter(m => m.cat === '감독').slice(0, 10).map(feedRow).join('') || ''}</div>`;
   }
   // 훈련실: 오늘 훈련 · 요일별 주간 계획 · 포지션 숙련도
@@ -10266,18 +10412,19 @@ const Life = (() => {
     const L = me.pitches, nSet = pSet(me).length, md = pitchMods(me);
     const row = p => {
       const f = PITCH[p.name] === 'F', at = [['velo', '구속'], ['control', '제구'], ['movement', f ? '구위' : '움직임']];
-      const stage = p.stage === 'LEARNING' ? `연습 ${p.sessions}/${B_PITCH.sessions}` : p.stage === 'BULLPEN' ? `불펜 점검 (최근 ${(p.bp || []).slice(-3).join('·') || '-'}/20)` : p.stage === 'GAME_TEST' ? `실전 시험 ${p.test || 0}/${B_PITCH.test}구` : PSTAGE.READY;
-      return `<div class="l-pitch"><div class="row"><b>${p.name}</b><span class="l-chip">${f ? '직구 계열' : '변화구'}</span><span class="l-chip ${p.stage === 'READY' ? '' : 'red'}">${stage}</span><span class="spacer"></span>${p.stage === 'READY' ? `<button class="btn small ${p.inSet ? 'go' : ''}" data-act="l-pset" data-v="${p.name}">${p.inSet ? '실전 구성 ✓' : '실전에 넣기'}</button>` : `<button class="btn small ${st.tr.pitchT === p.name ? 'go' : ''}" data-act="l-ptarget" data-v="${p.name}">${st.tr.pitchT === p.name ? '연습 중 ✓' : '이걸 연습'}</button>`}</div>
+      const stage = p.stage === 'LEARNING' ? `겨울 훈련 ${Math.round(pwOf(p))}%${p.pr ? ` · 준비 +${p.pr}%` : ''}` : p.stage === 'BULLPEN' ? `불펜 점검 (최근 ${(p.bp || []).slice(-3).join('·') || '-'}/20)` : p.stage === 'GAME_TEST' ? `실전 시험 ${p.test || 0}/${B_PITCH.test}구` : PSTAGE.READY;
+      return `<div class="l-pitch"><div class="row"><b>${p.name}</b>${rarTag(p.name)}<span class="l-chip">${f ? '직구 계열' : '변화구'}</span><span class="l-chip ${p.stage === 'READY' ? '' : 'red'}">${stage}</span><span class="spacer"></span>${p.stage === 'READY' ? `<button class="btn small ${p.inSet ? 'go' : ''}" data-act="l-pset" data-v="${p.name}">${p.inSet ? '실전 구성 ✓' : '실전에 넣기'}</button>` : `<button class="btn small ${st.tr.pitchT === p.name ? 'go' : ''}" data-act="l-ptarget" data-v="${p.name}">${st.tr.pitchT === p.name ? p.stage === 'LEARNING' ? '올겨울 목표 ✓' : '점검 중 ✓' : p.stage === 'LEARNING' ? '올겨울 목표로' : '점검하기'}</button>`}</div>${p.stage === 'LEARNING' ? `<div class="l-pw"><i style="width:${Math.round(pwOf(p))}%"></i></div><div class="row tiny"><span>${pwTxt(me, p.name, pwOf(p) + (p.pr || 0))} · 필요한 능력 ${pwNeed(p.name)}, 지금 ${pwAb(me, p.name)}</span><span class="spacer"></span><button class="btn small" data-act="l-pdrop" data-v="${p.name}">${UI.pdrop === p.name ? '정말 그만두기' : '그만두기'}</button></div>` : ''}
         <div class="row small" style="gap:10px;margin-top:4px">${at.map(([a, t]) => { const c = pAttrCost(me, p, a); return `<span>${t} <b class="num">${dispV(pVal(me, p, a))}</b><span class="tiny muted">(${p.attrs[a] >= 0 ? '+' : ''}${p.attrs[a]})</span> <button class="btn small" data-act="l-pbuy" data-v="${p.name}" data-k="${a}" ${c == null || c > st.credit ? 'disabled' : ''}>＋${c == null ? '' : ` ${c}`}</button></span>`; }).join('')}</div><div class="tiny muted">${p.year}년부터 · 구종별 성적: 기록 수집 전</div></div>`;
     };
-    const can = Object.keys(PITCH).filter(n => !L.some(p => p.name === n));
+    const can = Object.keys(PITCH).filter(n => !L.some(p => p.name === n)).sort((a, b) => pRar(a) - pRar(b)), lock = n => pHid(n) > dispV(me.r.brk);
     return `<div class="panel"><h3>내 구종 <span class="tiny muted">보유 ${L.length}/${B_PITCH.own} · 실전 ${nSet}/${B_PITCH.set} · 크레딧 ${r2(st.credit)}</span></h3>${L.map(row).join('')}
-      <div class="tiny muted" style="margin-top:6px">경기 보정: 구속 ${md.vel >= 0 ? '+' : ''}${md.vel} · 구위 ${md.stf >= 0 ? '+' : ''}${md.stf} · 변화구 ${md.brk >= 0 ? '+' : ''}${md.brk} · 제구 ${md.ctl >= 0 ? '+' : ''}${md.ctl} — 구종 성능과 능력치 차이 ×0.2(제구 ×0.1) + 구종 수 보정, 각 ±4 안</div></div>
-      <div class="panel"><h3>새 구종 익히기</h3><div class="tiny muted">연습 3회 → 불펜 20구 중 스트라이크 10개 → 실전 5구 → 실전 가능. 훈련실의 '구종 연습'·'불펜 투구'로 진행한다.</div>${L.length < B_PITCH.own ? `<div class="l-pospick">${can.map(n => `<button class="btn small" data-act="l-plearn" data-v="${n}">${n}</button>`).join('')}</div>` : '<div class="small muted">보유 최대 6개</div>'}</div>`;
+      <div class="tiny muted" style="margin-top:6px">경기 보정: 구속 ${md.vel >= 0 ? '+' : ''}${md.vel} · 구위 ${md.stf >= 0 ? '+' : ''}${md.stf} · 변화구 ${md.brk >= 0 ? '+' : ''}${md.brk} · 제구 ${md.ctl >= 0 ? '+' : ''}${md.ctl} — 구종 성능과 능력치 차이 ×0.2(제구 ×0.1) + 구종 수 보정, 각 ±4 안. 직접 뛰는 경기에서는 구속·제구·움직임이 그 구종에 그대로 나타난다</div></div>
+      <div class="panel"><h3>새 구종 익히기</h3>${L.some(p => p.stage === 'LEARNING') ? '<div class="small" style="margin-top:8px">올겨울에 익힐 구종을 이미 골랐다.</div>' : L.length < B_PITCH.own ? `<div class="l-reqo">${can.map(n => `<button class="btn small" data-act="l-plearn" data-v="${n}" ${lock(n) ? 'disabled' : ''}><span>${n} ${rarTag(n)}</span><i class="tiny">${pDesc(n)}</i>${lock(n) ? '' : `<i class="tiny"><b>${pwTxt(me, n, 0)}</b></i>`}${pHid(n) ? `<i class="tiny"><b>변화구 ${pHid(n)}부터 · 지금 ${dispV(me.r.brk)}</b></i>` : ''}</button>`).join('')}</div>` : '<div class="small muted">보유 최대 6개</div>'}</div>`;
   }
   // ---------- 만들기 (S02 선수 · S03 배분 · S04 학교) ----------
   const REGIONS = ['서울', '경기', '인천', '강원', '충청', '대전', '전라', '광주', '경상', '대구', '부산', '울산', '제주'];
-  const SCH_TIER = i => i < 6 ? 'strong' : i < 16 ? 'mid' : 'weak';
+  const HS_RG = {}; ['덕수고 휘문고 충암고 장충고 배재고 서울고 선린인터넷고 신일고 성남고', '유신고 인천고 강릉고 야탑고', '천안북일고 세광고 대전고 청주고 공주고', '광주일고 군산상고 광주진흥고', '대구고 경북고 포항제철고 상원고', '경남고 부산고 마산용마고 개성고'].forEach((s, g) => s.split(' ').forEach(n => { HS_RG[n] = g; }));   // 만들기 화면의 지역 (js/birth.js GR)
+  const SCH_TIER = i => i < 6 ? 'strong' : i < 16 || i > 23 ? 'mid' : 'weak';
   const CR0 = 43;   // 2026-12-23 (사용자 요청): 시작 능력치는 커리어모드와 같게 모두 43(화면 56)
   function cInit() { const R = Math.random; UI.c = { step: 1, name: '', num: 1 + Math.floor(R() * 99), pos: 'SS', bats: 'R', throws: 'R', h: 172 + Math.floor(R() * 16), w: 68 + Math.floor(R() * 20), region: REGIONS[Math.floor(R() * REGIONS.length)], dir: '밸런스', bg: 'none', school: null, r: {}, avatar: 1 + Math.floor(R() * 999), seed: (Date.now() ^ Math.floor(R() * 1e9)) >>> 0 }; for (const k of BAT.concat(PIT)) UI.c.r[k] = CR0; }
   // 학교별 미리보기: 같은 시드로 실제 입학 때와 같은 팀을 만들어 내 포지션 경쟁자를 센다
@@ -10293,6 +10440,9 @@ const Life = (() => {
     const youth = clamp(Math.round(rng(fake, 'mgr|hs|' + name)() * 8 - 4) + T0.youth, -4, 6), sc = T0.scout * ((T0.tr === 'P' && isP(c.pos)) || (T0.tr === 'B' && !isP(c.pos)) ? HK.scPos : 1) * ({ strong: 1.15, mid: 1, weak: 0.85 }[tier] || 1) * (c.bg && MB.T[c.bg] ? MB.T[c.bg].sc : 1);
     return { n: same.length, rank, best: same.length ? Math.max(...same.map(p => M.dispOvr(p.r, slot))) : 0, first, t, nat, of: sch.length, role: rank === 1 ? '주전 후보' : rank === 2 ? '주전 경쟁' : '백업', youth: hkYouthTxt(youth), fac: T0.fac, sc: hkScoutTxt(sc) };
   }
+  const MKA = { BAT, PIT, KO, DIRS, REGIONS, CR0, DIFF, PACE, isP, disp: v => dispV(v), POS: POS.filter(([k]) => k !== 'RP').map(([k, t]) => k === 'SP' ? ['P', '투수'] : [k, t]), bg: Object.entries(MB.T).map(([k, t]) => [k, t.n, hkScoutTxt(t.sc)]),
+    ovr: c => M.dispOvr(c.r, isP(c.pos) ? 'SP' : c.pos), c: () => { if (!UI.c) cInit(); return UI.c; },
+    schools: c => HS_NAMES.map((n, i) => { const tier = SCH_TIER(i), p = schPreview(c, n, tier), T0 = HK.T[p.t]; return { n, tier, g: HS_RG[n], type: T0.n, f: T0.f, w: T0.w, nat: p.nat, of: p.of, cnt: p.n, role: p.role, youth: p.youth, fac: p.fac, sc: p.sc }; }) };
   function viewCreate() {
     if (!UI.c) cInit(); const c = UI.c, keys = isP(c.pos) ? PIT : BAT, sum = keys.reduce((a, k) => a + c.r[k], 0), left = CR0 * 6 - sum;
     const steps = ['선수 정보', '능력치 배분', '학교 선택'];
@@ -10650,17 +10800,25 @@ const Life = (() => {
       <div class="panel small"><h3>📚 시즌별 성적</h3><table class="lg l-mini"><tr><th>시즌</th><th>순위</th><th>성적</th><th>결과</th></tr>${S1 ? `<tr><td>${lg.year}</td><td>${S1.rank}위</td><td>${S1.w}승 ${S1.l}패${S1.t ? ` ${S1.t}무` : ''}</td><td>진행 중</td></tr>` : ''}${H.join('')}</table></div>`;
   }
   function clubN(st, lg, id) { const t = lg.teams.find(x => x.id === id), me = st.phase === 'pro' && id === lg.my, up = st.lvl === 'kbo' ? 1 : 0; return [t.roster.filter(x => x !== 'ME' && lg.players[x]).length + (me ? up : 0), (t.fr || []).length + (me ? 1 - up : 0)]; }
-  function clubFut(st, lg, id) {   // 182차: 퓨처스 선수단
-    const t = lg.teams.find(x => x.id === id), row = (pid, p, s, me) => { const ov = me ? ovrD(st.me) : M.dispOvr(p.r, p.pos), pit = isP(p.pos); return { ov, g: pit ? 0 : p.pos === 'C' ? 1 : /LF|CF|RF|OF/.test(p.pos) ? 3 : 2, h: `<div class="l-lurow${me ? ' me' : ''}"><span class="l-lul">${esc(POS_KO[p.pos] || p.pos)}</span><b>${me ? esc(st.me.name) : pn(pid, p.name)}</b> <span class="tiny muted">${kAge(p.age)}세 · OVR ${ov}${p.rookie === lg.year ? ' · 신인' : ''}${p.il ? ` · 🤕 ${mdTxt(p.il)} 복귀 예정` : ''}${me && st.svc && st.date >= st.svc.from ? ' · 군 복무 중' : ''}</span><div class="tiny muted">${p.il ? '재활 중' : luLine(s, pit) || '올해 기록 없음'}</div></div>` }; };
-    const L = (t.fr || []).filter(x => lg.players[x]).map(x => row(x, lg.players[x], frStat(lg, id, x))); if (st.phase === 'pro' && id === lg.my && st.lvl !== 'kbo') L.push(row('ME', st.me, lg.cur.fut && lg.cur.fut.stats.ME, true));
-    return `<div class="tiny muted" style="margin:6px 0">퓨처스 기록은 능력치로 추정한 값 · 매주 월요일 1군과 오간다</div>` + ['투수', '포수', '내야수·지명타자', '외야수'].map((n, g) => { const X = L.filter(x => x.g === g).sort((a, b) => b.ov - a.ov); return X.length ? `<h4>${n} (${X.length})</h4>${X.map(x => x.h).join('')}` : ''; }).join('') + (lg.G && window.Mil ? Mil.clubRows(lg, id) : '');
+  // 선수단을 타자 · 선발 · 불펜으로 나눠 본다 (2026-12-29 사용자 요청): kd = b · s · r, act = 단추가 부르는 이름
+  const rosK = p => !isP(p.pos) ? 'b' : p.pos === 'SP' || p.pos === 'P' ? 's' : 'r';
+  function rosTab(L, kd, act, by) {
+    kd = kd === 's' || kd === 'r' ? kd : 'b'; const n = k => L.filter(x => x.kd === k).length;
+    const grp = (t, X) => X.length ? `${t ? `<h4>${t} (${X.length})</h4>` : ''}${X.sort(by).map(x => x.h).join('')}` : '';
+    const on = L.filter(x => x.kd === kd);
+    return `<div class="seg l-lseg">${[['b', '타자'], ['s', '선발'], ['r', '불펜']].map(([k, t]) => `<button class="${k === kd ? 'on' : ''}" data-act="${act}" data-v="${k}">${t} (${n(k)})</button>`).join('')}</div>${!on.length ? '<div class="small muted">선수가 없다.</div>' : kd === 'b' ? ['', '포수', '내야수·지명타자', '외야수'].map((t, g) => g ? grp(t, on.filter(x => x.g === g)) : '').join('') : grp('', on)}`;
   }
-  function clubRoster(st, k, id, T0) {
-    const lg = proLg(st), row = (pid, p, s, me) => { const ov = me ? ovrD(st.me) : M.dispOvr(p.r, p.pos), pit = isP(p.pos); return { w: s ? (pit ? s.p.outs : s.b.PA) : 0, ov, g: pit ? 0 : p.pos === 'C' ? 1 : /LF|CF|RF|OF/.test(p.pos) ? 3 : 2, h: `<div class="l-lurow${me ? ' me' : ''}"><span class="l-lul">${esc(POS_KO[p.pos] || p.pos)}</span><b>${me ? esc(st.me.name) : pn(pid, p.name)}</b> <span class="tiny muted">${p.age ? `${k === 'hs' ? p.grade ? p.grade + '학년' : '' : kAge(p.age) + '세'} · ` : ''}OVR ${ov}</span><div class="tiny muted">${luLine(s, pit) || '올해 기록 없음'}</div></div>` }; };
+  function clubFut(st, lg, id, kd, act) {   // 182차: 퓨처스 선수단
+    const t = lg.teams.find(x => x.id === id), row = (pid, p, s, me) => { const ov = me ? ovrD(st.me) : M.dispOvr(p.r, p.pos), pit = isP(p.pos); return { ov, kd: rosK(p), g: pit ? 0 : p.pos === 'C' ? 1 : /LF|CF|RF|OF/.test(p.pos) ? 3 : 2, h: `<div class="l-lurow${me ? ' me' : ''}"><span class="l-lul">${esc(POS_KO[p.pos] || p.pos)}</span><b>${me ? esc(st.me.name) : pn(pid, p.name)}</b> <span class="tiny muted">${kAge(p.age)}세 · OVR ${ov}${p.rookie === lg.year ? ' · 신인' : ''}${p.il ? ` · 🤕 ${mdTxt(p.il)} 복귀 예정` : ''}${me && st.svc && st.date >= st.svc.from ? ' · 군 복무 중' : ''}</span><div class="tiny muted">${p.il ? '재활 중' : luLine(s, pit) || '올해 기록 없음'}</div></div>` }; };
+    const L = (t.fr || []).filter(x => lg.players[x]).map(x => row(x, lg.players[x], frStat(lg, id, x))); if (st.phase === 'pro' && id === lg.my && st.lvl !== 'kbo') L.push(row('ME', st.me, lg.cur.fut && lg.cur.fut.stats.ME, true));
+    return rosTab(L, kd, act || 'l-clg', (a, b) => b.ov - a.ov) + (lg.G && window.Mil ? Mil.clubRows(lg, id) : '');
+  }
+  function clubRoster(st, k, id, T0, kd, act) {
+    const lg = proLg(st), row = (pid, p, s, me) => { const ov = me ? ovrD(st.me) : M.dispOvr(p.r, p.pos), pit = isP(p.pos); return { kd: rosK(p), w: s ? (pit ? s.p.outs : s.b.PA) : 0, ov, g: pit ? 0 : p.pos === 'C' ? 1 : /LF|CF|RF|OF/.test(p.pos) ? 3 : 2, h: `<div class="l-lurow${me ? ' me' : ''}"><span class="l-lul">${esc(POS_KO[p.pos] || p.pos)}</span><b>${me ? esc(st.me.name) : pn(pid, p.name)}</b> <span class="tiny muted">${p.age ? `${k === 'hs' ? p.grade ? p.grade + '학년' : '' : kAge(p.age) + '세'} · ` : ''}OVR ${ov}</span><div class="tiny muted">${luLine(s, pit) || '올해 기록 없음'}</div></div>` }; };
     let L = [];
     if (k === 'hs') { const H = st.hs; L = hwRoster(st, id, H.year).map(p => row(p.id, p, H.ps[p.id] ? cGet(H.ps[p.id]) : null)); if (id === 'HS') L.push(row('ME', Object.assign({}, st.me, { grade: st.hs.grade }), H.stat, true)); }
     else { const S0 = lg.cur.stats || {}, t = lg.teams.find(x => x.id === id); L = t.roster.filter(x => x !== 'ME' && lg.players[x]).map(x => row(x, lg.players[x], S0[x])); if (st.phase === 'pro' && id === lg.my) L.push(row('ME', st.me, st.lvl === 'kbo' ? S0.ME : lg.cur.fut && lg.cur.fut.stats.ME, true)); }
-    return ['투수', '포수', '내야수·지명타자', '외야수'].map((n, g) => { const X = L.filter(x => x.g === g).sort((a, b) => b.w - a.w || b.ov - a.ov); return X.length ? `<h4>${n} (${X.length})</h4>${X.map(x => x.h).join('')}` : ''; }).join('');
+    return rosTab(L, kd, act || 'l-clg', (a, b) => b.w - a.w || b.ov - a.ov);
   }
 
   // ---------- 클릭 ----------
@@ -10721,8 +10879,9 @@ const Life = (() => {
         if (!P.game || P.game.date !== date) P.game = { date }; const all = pSet(st.me).map(p => p.name), u = P.game.use || all.slice();
         const i = u.indexOf(v); if (i >= 0) { if (u.length > 1) u.splice(i, 1); } else u.push(v); P.game.use = u; putMe(st); save(); rerender(); break; }
       case 'l-pset': { const p = st.me.pitches.find(x => x.name === v); if (p) { if (p.inSet) { if (pSet(st.me).length > 1) p.inSet = false; else UI.msg = '실전 구종은 하나 이상 필요하다'; } else if (pSet(st.me).length < B_PITCH.set) p.inSet = true; else UI.msg = `실전 구성은 최대 ${B_PITCH.set}개`; } putMe(st); save(); rerender(); break; }
+      case 'l-pdrop': if (UI.pdrop !== v) { UI.pdrop = v; UI.msg = '그만두면 지금까지의 진도가 사라진다. 한 번 더 누르면 그만둔다'; } else { UI.pdrop = null; st.me.pitches = st.me.pitches.filter(p => p.name !== v || p.stage !== 'LEARNING'); if (st.tr.pitchT === v) st.tr.pitchT = null; UI.msg = `새 구종 ${v}: 그만뒀다`; save(); } rerender(); break;
       case 'l-ptarget': st.tr.pitchT = v; save(); rerender(); break;
-      case 'l-plearn': if (!pitchLearn(st, v)) UI.msg = '더 익힐 수 없다 (보유 최대 6개)'; else UI.msg = `${v} 연습을 시작했다. 주간 계획에 '구종 연습'을 넣자.`; save(); rerender(); break;
+      case 'l-plearn': if (!pitchLearn(st, v)) UI.msg = '지금은 고를 수 없다 (한 번에 하나, 보유 최대 6개)'; else UI.msg = `올겨울에 익힐 구종으로 ${jo(v, '을', '를')} 골랐다. 시즌 중 '구종 연습'으로 준비해 두면 진도가 더 는다.`; save(); rerender(); break;
       case 'l-pbuy': if (!pitchBuy(st, v, el.dataset.k)) UI.msg = '크레딧이 모자라거나 한계'; save(); rerender(); break;
       case 'l-pboost': { const L = UI.live; if (L && L.ask && L.ask.kind === 'pit') { boostApply(L, v); liveChoose('__plan'); const k = L.picks[L.picks.length - 1]; if (k) k.tac = v + ' 우선'; } rerender(); break; }
       case 'l-rv-inv': UI.page = null; UI.tab = 'train'; UI.ttab = 'grow'; UI.gsub = 'inv'; top(); break;
@@ -10779,6 +10938,7 @@ const Life = (() => {
       case 'l-trq': case 'l-agt': case 'l-pri': agentClick(st, act, v); save(); rerender(); break;
       case 'l-awc': case 'l-awc-all': case 'l-awc-x': case 'l-awc-go': case 'l-awc-nx': awcClick(st, act, v); rerender(); top(); break;
       case 'l-clr': UI.clR = v; rerender(); break;
+      case 'l-clg': UI.clG = v; rerender(); break;
       case 'l-asg': UI.page = 'asg'; rerender(); top(); break;
       case 'l-asg-x': UI.page = null; rerender(); top(); break;
       case 'l-ass': UI.asS = v; rerender(); break;
@@ -10789,8 +10949,8 @@ const Life = (() => {
       case 'l-pull': { const L = UI.live; if (!L || !L.ask || L.ask.kind !== 'pull') break; lvRec(L, { k: 'pl', v: v === 'no' ? 'no' : 'ok' }); pullDo(L, v); liveGo(); rerender(); break; }
       case 'l-card': myCard(st); break;
       case 'l-req': {
-        if ((v === 'pos' || v === 'main') && !el.dataset.p) { UI.reqK = UI.reqK === v ? null : v; rerender(); break; }
-        const r = request(st, v, el.dataset.p || null); UI.reqK = null;
+        if (el.classList.contains('l-q')) { UI.reqK = UI.reqK === v ? null : v; rerender(); break; }
+        const r = request(st, v, el.dataset.p === 'go' ? null : el.dataset.p || null); UI.reqK = null;
         UI.msg = r.again ? `같은 요청이 이미 있다: ${r.q.st === 'wait' ? `${mdTxt(r.q.due)}쯤 답이 온다` : r.q.st === 'hold' ? `보류 중 — ${mdTxt(r.q.until)} 재검토` : `${mdTxt(r.q.until)} 이후 다시 요청할 수 있다`}` : `요청했다. ${mdTxt(r.q.due)}쯤 소식함으로 답이 온다.`;
         save(); rerender(); break; }
       case 'l-tday': { const t = trInit(st); t.today = { date: trDate(st), plan: v }; save(); rerender(); break; }
@@ -10888,7 +11048,7 @@ const Life = (() => {
     plSheet, starN, starH, AS, AS_KO, asMake, asTxt, asSide, asDate, viewAsg, asSet: k => { UI.asS = k; }, grpOf, schEst, statLine, linkNames, psBack: () => { G().$modal.innerHTML = UI.psPrev || ''; UI.psPrev = null; }, phSave, mailOld, foPre, foPost, foDaily, foLeft, foBack, foRes, foRtTxt, foTxt, foLine, isFace, trKeep, ctHeld, extOk, extDeal, extNews, extWeek, EXT, winYears, runOf, gapOf, pctTxt, pctSub, rmMail, trPlan, trDue, trRm, foPv, foWish, foNames, foRef, ctPeek, ctMul, gauss, foSign, foPool, foOf, foIs, foGrp, foK, foSlot, bkDay, brkOn, gdYmd, plgNews, plgMg, plgFa, plgName, lfaNext, lfaFlush, lfaRm, lfaRumor, lfaRmNow, mgNew, mgHire, mgDay, mgWeek, mgSeasonEnd, mgNewSeason, mgInit,
     svLeft, svWhen, svTxt, svDaily, aitVals, aitWeek, aitWinter, tmList, tmLine, tmSum, tmHoles, ctAny, ctNew, pctTxt, mkPay, mkAge, psSched, feedRow, MF, mlSort, gmPut, psNews, psBody, loading, luPro, luField, luText, clubInfo, clubN, clubFut, clubRoster, carTop, phRows, phTable, phFlat, lgDetail, luLine, BAT, PIT, KO, FIC, fOf, awRows,
   };
-  return { LG, view, after, load, _st: () => S0, _new: newLife, _adv: advance, _step: stepDay, _ans: answer, _set(st) { S0 = st; }, _run: runProgress, _live: () => UI.live, _ui: UI, B, px: pxImg, pvPits, pjExt, pjCur: () => PJ_X, pjArs, pjZhB, pxCard, pxInfo, pjTxt: (p, key) => pjBatTxt(pjStub(key || "x"), p), _t: { mig: migrateAll, s36: () => ({ PJ, pjDP, pjFit, pjPA, pjCheck, pjTend, pjBat, pjSmart, pjBatTxt }), s35: () => ({ PV, pvPA, pvGame, pvSum, pvArs, pvPref, pvLgAvg, pvHotSet }), s34: () => ({ GMX, gmMul, gmW, gmWhy }), s33: () => ({ mtWeek, mtRetire, mtScore }), s32: () => ({ opMake, opMove, opRetire, opFarewell, fcOf }), s31: () => ({ AIT, aitWeek, aitDo, aitVals }), s30: () => ({ pcAward, pcMove }), s29: () => ({ HSC, hscSave, hscYear, hscCand, hscHired, farewellMates, farewellSend, mgHire }), s28: () => ({ BP, bpMail, bpSeason, bpAnswer }), s27: () => ({ MB, faSignNow, mbScout, mbWeek, mbStart }),
+  return { mk: MKA, LG, view, after, load, _st: () => S0, _new: newLife, _adv: advance, _step: stepDay, _ans: answer, _set(st) { S0 = st; }, _run: runProgress, _live: () => UI.live, _ui: UI, B, px: pxImg, pvPits, pjExt, pjCur: () => PJ_X, pjArs, pjZhB, pxCard, pxInfo, pjTxt: (p, key) => pjBatTxt(pjStub(key || "x"), p), _t: { mig: migrateAll, s36: () => ({ PJ, pjDP, pjFit, pjPA, pjCheck, pjTend, pjBat, pjSmart, pjBatTxt }), s35: () => ({ PV, pvPA, pvGame, pvSum, pvArs, pvPref, pvLgAvg, pvHotSet }), s34: () => ({ GMX, gmMul, gmW, gmWhy }), s33: () => ({ mtWeek, mtRetire, mtScore }), s32: () => ({ opMake, opMove, opRetire, opFarewell, fcOf }), s31: () => ({ AIT, aitWeek, aitDo, aitVals }), s30: () => ({ pcAward, pcMove }), s29: () => ({ HSC, hscSave, hscYear, hscCand, hscHired, farewellMates, farewellSend, mgHire }), s28: () => ({ BP, bpMail, bpSeason, bpAnswer }), s27: () => ({ MB, faSignNow, mbScout, mbWeek, mbStart }),
  s26: () => ({ LC, retire, lcOf, lcCheck, lcYear, lcRetire, lcPanel, lcMenCar }),
  s25: () => ({ PC, repAnswer, pcOf, pcPick, pcAsk, pcAnswer, pcYear, pcPanel, pcTarget, pcStatKey }),
  s24: () => ({ CP, cpOf, cpInit, cpNext, cpYear, cpCoreAge, cpMine }),

@@ -220,7 +220,7 @@ const Modes = (function () {
     vault.cards = vault.cards || [];
     if (removeId) vault.cards = vault.cards.filter(c => c.id !== removeId);
     const chk = vaultCheck(vault, card);
-    if (!chk.ok) return chk;
+    if (!chk.ok && !(removeId && chk.why === 'full')) return chk;
     vault.cards.push(card);
     return { ok: true };
   }
@@ -1015,11 +1015,16 @@ const Modes = (function () {
       }
     }
   }
+  // 랭킹전 새 구단 (사용자 요청 2026-12-30): 이어받는 구단 없이 모두 새로 만든 가상의 선수로 시작한다. 전력은 중간 구단과 비슷하게
+  function foundClub(seed, t, players) {
+    const R = makeRng(hash('found|' + seed)), B = S.BAL, base = { s: B.starterBase + 1, b: B.benchBase, x: B.spCandBase, r: B.rpExtraBase, p: 51 };
+    ROSTER.forEach(([pos, kind], i) => { const id = t.id + ':' + i; if (players[id]) players[id] = capTop(aiKeyBoost(genPlayer(R, id, pos, base[kind] + MB.ai.boost, { star: false }))); });
+  }
   function newLeague(o) {
     const seed = o.seed >>> 0;
     const { teams, players } = makeRosters(seed, false, o.online && !o.ol);
-    const mine = teams.find(t => t.id === o.slot);
-    const club = { name: o.name || mine.name, emblem: o.emblem || '⚾', color: o.color || mine.color, from: mine.name };
+    const mine = teams.find(t => t.id === o.slot); if (o.fresh) foundClub(seed, mine, players);
+    const club = { name: o.name || mine.name, emblem: o.emblem || '⚾', color: o.color || mine.color, from: o.fresh ? "" : mine.name };
     mine.name = club.name; mine.color = club.color; mine.mine = true;
     if (o.online && !o.real && !o.ol) userClubs(seed, teams, players, o.slot);   // real: 실제 유저 온라인 랭킹전 (다른 9팀은 연습 상대로만) · ol: 온라인 리그전 (다른 9팀은 서버에서 받은 유저 구단)
     const lg = { v: 1, mode: o.ol ? 'onleague' : o.online ? 'online' : 'league', seed, my: o.slot, club, year: o.year || 2027, season: 1, teams, players, cards: {}, lineup: null, lineups: {}, hist: [], cardRec: {}, ageV: 1, capV: 1 };
@@ -2563,7 +2568,7 @@ const Modes = (function () {
     if (!lg.regLu) fillEmpty(lg);
     const lu = lg.regLu || lg.lineup, f = a => (a || []).filter(Boolean);   // 온라인: 등록한 라인업
     const L = { bat: lu.bat.map(b => ({ id: b.id, slot: b.slot })), sp: f(lu.sp).slice(0, 5), CL: lu.CL || null, CL2: lu.CL2 || null, SU: f(lu.SU), MR: f(lu.MR), LR: f(lu.LR).slice(0, 4), BN: f(lu.BN).slice(0, 5) };
-    return snapOf({ name: lg.club.name, emblem: lg.club.emblem, color: lg.club.color, uni: lg.club.uni || null }, L, id => lgPlayer(lg, id));
+    return snapOf({ name: lg.club.name, emblem: lg.club.emblem, color: lg.club.color, uni: lg.club.uni || null, region: lg.club.region, park: lg.club.park }, L, id => lgPlayer(lg, id));
   }
   // 연습 상대 (AI): 서버에 맞는 유저 구단이 없을 때. 이 리그의 컴퓨터 구단 로스터로
   function onBot(lg, salt) {   // 내 팀 OVR에 가까운 컴퓨터 구단 셋 중 하나
@@ -2627,7 +2632,7 @@ const Modes = (function () {
     fillEmpty(lg);
     const cur = lg.cur, d = cur.day, gi = Z.gi, home = Z.home == null ? gi !== 1 : !!Z.home, id = `O${lg.season}-${d + 1}`;
     const me = lineupSide(lg, lg.my, lgLineupOf(lg, lg.my), d), op = oppSide(Z.snap, gi);
-    const g = createGame(id, cur.sseed, home ? op : me, home ? me : op, { mine: home ? 1 : 0 });
+    if (!me.name) me.name = lg.club.name; if (!op.name) op.name = Z.snap.club.name; const g = createGame(id, cur.sseed, home ? op : me, home ? me : op, { mine: home ? 1 : 0 });
     g.id = id; g.day = d; g.title = `온라인 시리즈 ${gi + 1}차전 · ${home ? '홈' : '원정'}`;
     g.finish = () => {
       if (g.closed) return; let r; g.v.ctl.auto = true;

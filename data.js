@@ -23,6 +23,11 @@ const GAME_DATA = {
     { name: '유신고', team: 'KT' }, { name: '장안고', team: 'KT' }, { name: '대전고', team: 'HH' }, { name: '북일고', team: 'HH' },
     { name: '경북고', team: 'SS' }, { name: '대구고', team: 'SS' }, { name: '경남고', team: 'LT' }, { name: '부산고', team: 'LT' },
     { name: '광주제일고', team: 'KIA' }, { name: '동성고', team: 'KIA' }, { name: '마산용마고', team: 'NC' }, { name: '마산고', team: 'NC' },
+    // 2026-12-29 (사용자 요청): 학교를 더한다. rg 는 화면에 보이는 지역 (없으면 구단의 도시)
+    { name: '신일고', team: 'LG' }, { name: '선린인터넷고', team: 'LG' }, { name: '성남고', team: 'DS' }, { name: '배명고', team: 'DS' }, { name: '청원고', team: 'KW' }, { name: '경동고', team: 'KW' },
+    { name: '제물포고', team: 'SSG' }, { name: '강릉고', team: 'SSG', rg: '강릉' }, { name: '야탑고', team: 'KT', rg: '성남' }, { name: '라온고', team: 'KT', rg: '평택' },
+    { name: '세광고', team: 'HH', rg: '청주' }, { name: '청주고', team: 'HH', rg: '청주' }, { name: '공주고', team: 'HH', rg: '공주' }, { name: '광주진흥고', team: 'KIA' }, { name: '군산상고', team: 'KIA', rg: '군산' }, { name: '전주고', team: 'KIA', rg: '전주' }, { name: '순천효천고', team: 'KIA', rg: '순천' },
+    { name: '상원고', team: 'SS' }, { name: '포항제철고', team: 'SS', rg: '포항' }, { name: '개성고', team: 'LT' }, { name: '부경고', team: 'LT' }, { name: '김해고', team: 'NC', rg: '김해' }, { name: '물금고', team: 'NC', rg: '양산' },
   ],
   // 실제 선수 (2025 시즌 로스터 기준, 개인 테스트용). '이름 포지션 출생연도 [S=간판]'
   // 리그 첫 시즌의 포지션 슬롯에 순서대로 배치된다. 능력치는 생성값(간판 S만 스타 보정). 외국인 선수는 가상.

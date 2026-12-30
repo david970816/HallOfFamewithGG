@@ -109,7 +109,7 @@ const Mgr = (() => {
       ${p ? `<div class="m-plc small"><b>📞 ${p.home ? `친정팀 ${esc((GAME_DATA.teams.find(t => t.id === p.home) || {}).name)}에서 먼저 연락이 왔다` : '감독 자리를 알아보고 있다'}</b><div class="tiny" style="margin-top:4px">${PLG[plGr(p)][0]} · ${PLG[plGr(p)][2]}${p.home ? ' 다른 구단을 골라도 된다.' : ''}</div><button class="btn small" style="margin-top:8px" data-act="m-pl" data-v="">선택 취소</button></div>` : ''}</div>`;
   }
   const plFc = (p, sz, col) => p.av ? `<canvas class="x-av" width="16" height="16" data-av="${+p.av || 1}" data-color="${esc(col || (GAME_DATA.teams.find(t => t.id === p.home) || {}).color || '#3d4a5c')}" style="width:${sz}px;height:${sz}px"></canvas>` : fc(p.n, col || (GAME_DATA.teams.find(t => t.id === p.home) || {}).color || '#3d4a5c', sz);
-  const myFc = (lg, sz) => lg.G.pl ? plFc(lg.G.pl, sz, lg.club.color) : fc(lg.G.name, lg.club.color, sz);
+  const myFc = (lg, sz) => (lg.G.pl ? plFc(lg.G.pl, sz, lg.club.color) : fc(lg.G.name, lg.club.color, sz)).replace('x-av', 'x-av m-me');
   function plStart(lg, x) {   // 새 리그를 만든 바로 뒤
     const p = lg.G.pl = plOf(x), g = plGr(p), home = p.home === lg.my, n = PLG[g][1] + (home ? 5 : 0); p.n0 = lg.G.name;
     if (n) addTrust(lg, n, home ? `친정팀으로 돌아온 ${PLG[g][0]}` : PLG[g][0]);
@@ -121,7 +121,10 @@ const Mgr = (() => {
   const plBox = lg => { const p = lg.G.pl; return p ? `<div class="panel"><h3>🎽 선수 시절</h3><div class="row" style="gap:10px;align-items:center">${plFc(p, 44)}<div style="flex:1"><b>${esc(p.n)}</b> <span class="tiny muted">${esc(pko(p.pos))}${p.tm.length ? ` · ${p.tm.map(t => esc(tn(lg, t))).join(' → ')}` : ''}</span><div class="small">${esc(plLine(p))}</div></div></div><div class="small" style="margin-top:6px">${plChip(p)}${p.titles.filter(t => !/영구결번|명예의 전당/.test(t)).map(t => ` <span class="l-chip">🎖 ${esc(t)}</span>`).join('')}</div>${p.line ? `<div class="tiny muted" style="margin-top:6px">“${esc(p.line)}”</div>` : ''}</div>` : ''; };
   // ---------- 감독 업적 · 감독 명예의 전당 (빌드 128 사용자 요청) ----------
   //   lg.G.ach = { 업적: 이룬 해 } · gg_mgr_ach = { 업적: { n 감독, c 구단, y } } 지금까지 모은 것 (리그를 지워도 남는다) · gg_mgr_done = 유니폼을 벗은 감독들
-  const ACH_K = 'gg_mgr_ach', DONE_K = 'gg_mgr_done', HOFM = { w: 800, ks: 3, ps: 10, reg: 3, yrs: 15, need: 3 };
+  const ACH_K = 'gg_mgr_ach', DONE_K = 'gg_mgr_done';
+  // 감독 명예의 전당 점수 (사용자 요청 2026-12-30): 2,000점이면 바로 오른다. 시즌이 끝날 때마다 쌓이고, 유니폼을 벗을 때까지 기다리지 않는다
+  //   승 1점 · 승이 패보다 많은 만큼 1점씩 · 정규시즌 1위 150 · 우승 400 · 가을야구 60 · 월간 감독상 20 · 한 시즌 30. 해마다 우승을 다투면 여섯 시즌쯤, 보통이면 열한 시즌쯤
+  const HOFS = 2000, mgSc = r => [['승리', r.w, r.w], ['승패 차', Math.max(0, r.w - r.l), Math.max(0, r.w - r.l)], ['우승', r.ks, r.ks * 400], ['정규시즌 1위', r.reg, r.reg * 150], ['가을야구', r.ps, r.ps * 60], ['월간 감독상', r.mo || 0, (r.mo || 0) * 20], ['시즌', r.yr, r.yr * 30]], hsOf = r => mgSc(r).reduce((a, x) => a + x[2], 0);
   const run = (L0, f) => { let n = 0, b = 0, y = 0; for (const x of L0) { n = f(x) ? (y && x.year !== y + 1 ? 1 : n + 1) : 0; y = x.year; b = Math.max(b, n); } return b; };   // 이어진 해
   function acStat(lg, k) {   // k: 앞에서부터 k시즌만
     const G = lg.G, L0 = lg.mgr ? k ? lg.mgr.log.slice(0, k) : lg.mgr.log : [], c = f => L0.filter(f).length, W = L0.reduce((a, x) => a + x.w, 0), Ls = L0.reduce((a, x) => a + x.l, 0);
@@ -138,7 +141,7 @@ const Mgr = (() => {
     ['two', '🧳', '어디서든 우승', '서로 다른 두 구단에서 우승', a => new Set(a.L0.filter(x => x.champ).map(x => x.club)).size >= 2], ['again', '🔁', '다시 일어선 감독', '해임된 뒤 다시 우승', a => (a.G.fy || []).some(y => a.L0.some(x => x.champ && x.year > y))],
     ['home', '🎽', '친정에 바친 우승', '선수로 뛰던 친정팀에서 우승', (a, lg) => !!(a.G.pl && a.G.pl.home) && a.L0.some(x => x.champ && x.club === tn(lg, a.G.pl.home))], ['mvp', '🌟', 'MVP를 키운 감독', '우리 팀에서 MVP가 나왔다', a => a.aw.MVP > 0], ['roy', '🐣', '새 얼굴을 알아봤다', '우리 팀에서 신인왕이 나왔다', a => a.aw['신인왕'] > 0],
     ['vow', '🤝', '말한 대로', '인터뷰에서 한 약속을 3번 지켰다', a => (a.G.kept || 0) >= 3], ['y10', '📅', '10년 감독', '감독으로 10시즌', a => a.n >= 10], ['y20', '🧙', '살아 있는 역사', '감독으로 20시즌', a => a.n >= 20],
-    ['hof', '🏛️', '감독 명예의 전당', '유니폼을 벗고 명예의 전당에 올랐다', a => !!(a.G.end && a.G.end.hof)], ['life', '🎖️', '선수로도 감독으로도', '선수와 감독으로 모두 명예의 전당', a => !!(a.G.end && a.G.end.hof && a.G.pl && a.G.pl.hof)],
+    ['hof', '🏛️', '감독 명예의 전당', '감독 명예의 전당에 올랐다', a => !!(a.G.hofY || (a.G.end && a.G.end.hof))], ['life', '🎖️', '선수로도 감독으로도', '선수와 감독으로 모두 명예의 전당', a => !!((a.G.hofY || (a.G.end && a.G.end.hof)) && a.G.pl && a.G.pl.hof)],
   ];
   const acAll = () => GG().store.get(ACH_K, null) || {}, acDone = () => GG().store.get(DONE_K, null) || [];
   function acCheck(lg, tell) {   // 새로 이룬 업적을 적는다
@@ -147,11 +150,19 @@ const Mgr = (() => {
     if (tell) say(lg, { cat: '구단', from: '구단 홍보팀', title: `🏅 감독 업적 ${N.length}개를 이루었습니다 — ${N[0][2]}${N.length > 1 ? ` 외 ${N.length - 1}개` : ''}`, body: `${N.map(x => `${x[1]} ${x[2]} — ${x[3]}${first.indexOf(x[0]) >= 0 ? ' (처음 이룬 업적)' : ''}`).join('\n')}\n\n지금까지 이룬 업적은 [기록]에서 볼 수 있습니다.` });
     return N;
   }
-  const hofC = a => [[`통산 ${HOFM.w}승`, `${a.W}승`, a.W >= HOFM.w], [`우승 ${HOFM.ks}번`, `${a.ks}번`, a.ks >= HOFM.ks], [`가을야구 ${HOFM.ps}번`, `${a.ps}번`, a.ps >= HOFM.ps], [`정규시즌 1위 ${HOFM.reg}번`, `${a.reg}번`, a.reg >= HOFM.reg], [`${HOFM.yrs}시즌`, `${a.n}시즌`, a.n >= HOFM.yrs]];
-  function mgRecord(lg) {   // 유니폼을 벗을 때 한 번: 역대 감독에 남긴다
-    const a = acStat(lg), G = lg.G; if (!a.n) return null; const hof = hofC(a).filter(x => x[2]).length >= HOFM.need; if (G.end) { G.end.hof = hof ? 1 : 0; } acCheck(lg);
-    const r = { n: G.name, y0: a.L0[0].year, y1: a.L0[a.n - 1].year, yr: a.n, w: a.W, l: a.Ls, ks: a.ks, ps: a.ps, reg: a.reg, hof: hof ? 1 : 0, ac: Object.keys(G.ach || {}).length, tm: G.path.map(p => p[0]).filter((t, i, z) => t !== z[i - 1]), pl: G.pl ? { pos: G.pl.pos, hof: G.pl.hof, av: G.pl.av, war: G.pl.war } : null, col: lg.club.color, sc: Math.round(a.W / 10 + a.ks * 30 + a.reg * 10 + a.ps * 5 + Object.keys(G.ach || {}).length * 5) };
-    const D = acDone(); D.push(r); D.sort((x, z) => z.sc - x.sc); GG().store.set(DONE_K, D.slice(0, 30)); return r;
+  function mgRow(lg) {   // 지금까지의 감독 기록 한 줄 (끝난 시즌만)
+    const a = acStat(lg), G = lg.G; if (!a.n) return null;
+    const r = { k: [lg.seed, G.y0, G.name].join('|'), n: G.name, y0: a.L0[0].year, y1: a.L0[a.n - 1].year, yr: a.n, w: a.W, l: a.Ls, ks: a.ks, ps: a.ps, reg: a.reg, mo: G.moa || 0, on: G.end ? 0 : 1, ac: Object.keys(G.ach || {}).length, tm: G.path.map(p => p[0]).filter((t, i, z) => t !== z[i - 1]), pl: G.pl ? { pos: G.pl.pos, hof: G.pl.hof, av: G.pl.av, war: G.pl.war } : null, col: lg.club.color };
+    r.sc = hsOf(r); r.hof = r.sc >= HOFS || G.hofY ? 1 : 0; return r;
+  }
+  function mgRecord(lg) {   // 시즌이 끝날 때마다, 그리고 유니폼을 벗을 때: 역대 감독에 남긴다. 같은 감독은 한 줄만
+    const G = lg.G, r = mgRow(lg); if (!r) return null; r.first = r.hof && !G.hofY; if (r.first) G.hofY = r.y1; if (G.end) G.end.hof = r.hof; acCheck(lg); r.ac = Object.keys(G.ach || {}).length;
+    const f = r.first; delete r.first; const D = acDone().filter(x => x.k !== r.k); D.push(r); D.sort((x, z) => hsOf(z) - hsOf(x)); GG().store.set(DONE_K, D.slice(0, 30)); return Object.assign({ first: f }, r);
+  }
+  // 명예의 전당 [감독] 칸: 남긴 기록 + 지금 이끄는 감독
+  function hofList() {
+    let D = acDone(); try { const lg = I().league('lg'), r = lg && lg.G && !lg.G.end && mgRow(lg); if (r) D = D.filter(x => x.k !== r.k).concat(r); } catch (e) { console.error(e); }
+    return D.map(r => Object.assign({}, r, { sc: hsOf(r), rows: mgSc(r), hof: r.hof || hsOf(r) >= HOFS ? 1 : 0, tms: r.tm.map(tN).join(' → ') })).sort((a, b) => b.hof - a.hof || b.sc - a.sc);
   }
   const tN = id => (GAME_DATA.teams.find(t => t.id === id) || {}).name || id;
   function acGrid(own, who0) {   // own: 이 감독이 이룬 것 · 없으면 지금까지 모은 것
@@ -162,12 +173,12 @@ const Mgr = (() => {
     const all = acAll(), n = ACH.filter(x => all[x[0]]).length, D = acDone(), own = lg && V.acw !== 'all' ? lg.G.ach || {} : null;
     return `<div class="l-top"><button class="l-back" data-act="m-ach" data-v="">‹ 뒤로</button><b class="l-brand">감독 업적</b><span class="spacer"></span><span class="tiny muted">모은 업적 ${n}/${ACH.length}</span></div>
       <div class="panel">${lg ? `<div class="seg" style="margin-bottom:10px"><button class="${own ? 'on' : ''}" data-act="m-acw" data-v="me">${esc(lg.G.name)} 감독</button><button class="${own ? '' : 'on'}" data-act="m-acw" data-v="all">지금까지 모은 것</button></div>` : ''}${acGrid(own)}</div>
-      <div class="panel"><h3>🏛️ 역대 감독</h3><div class="tiny muted" style="margin-bottom:6px">유니폼을 벗은 감독이 여기에 남는다. ${hofC({ W: 0, ks: 0, ps: 0, reg: 0, n: 0 }).map(x => x[0]).join(', ')} 가운데 ${HOFM.need}가지를 채우면 감독 명예의 전당에 오른다.</div>${D.map(doneRow).join('') || '<div class="small muted">아직 유니폼을 벗은 감독이 없다.</div>'}</div>`;
+      <div class="panel"><h3>🏛️ 역대 감독</h3>${D.map(doneRow).join('') || '<div class="small muted">아직 유니폼을 벗은 감독이 없다.</div>'}</div>`;
   }
   function acPanel(lg) {   // 기록 탭: 이 감독의 업적 요약
-    const A = lg.G.ach || {}, G0 = ACH.filter(x => A[x[0]]), a = acStat(lg), H = hofC(a), k = H.filter(x => x[2]).length;
+    const G1 = lg.G.hofY, A = lg.G.ach || {}, G0 = ACH.filter(x => A[x[0]]), r = mgRow(lg) || { w: 0, l: 0, ks: 0, ps: 0, reg: 0, yr: 0 }, sc = hsOf(r);
     return `<div class="panel"><h3>🏅 감독 업적 ${G0.length}/${ACH.length}</h3><div class="small">${G0.slice(-6).reverse().map(x => `<span class="l-chip">${x[1]} ${esc(x[2])}</span>`).join(' ') || '<span class="muted">시즌이 끝나면 이룬 업적이 여기에 쌓인다.</span>'}</div>
-      <div class="small" style="margin-top:10px"><b>감독 명예의 전당</b> <span class="muted">${HOFM.need}가지를 채우고 유니폼을 벗으면 오른다 (지금 ${k}가지)</span></div>${H.map(x => `<div class="row small m-hc"><span>${x[2] ? '✅' : '⬜'} ${x[0]}</span><span class="spacer"></span><b class="num">${x[1]}</b></div>`).join('')}<button class="btn small block" style="margin-top:8px" data-act="m-ach" data-v="ach">업적과 역대 감독 모두 보기</button></div>`;
+      <div class="small" style="margin-top:10px"><b>감독 명예의 전당</b> <span class="muted">${sc.toLocaleString()} / ${HOFS.toLocaleString()}점${G1 ? ` · ${G1}년 헌액` : ''}</span></div>${mgSc(r).map(x => `<div class="row small m-hc"><span>${x[0]} ${x[1]}</span><span class="spacer"></span><b class="num">${x[2].toLocaleString()}점</b></div>`).join('')}<button class="btn small block" style="margin-top:8px" data-act="m-ach" data-v="ach">업적과 역대 감독 모두 보기</button></div>`;
   }
   // ---------- 새 리그 ----------
   function create(tid, name, sd) {
@@ -1054,7 +1065,7 @@ const Mgr = (() => {
     const G = lg.G, w = G.w, h = lg.hist[lg.hist.length - 1], e = lg.mgr.log[lg.mgr.log.length - 1] || {}; e.club = lg.club.name; L.plgMg(w, lg, L.mgSeasonEnd);
     const R0 = lg.own.concat(Object.keys(lg.cards)).map(id => [who(lg, id), (lg.cardRec[id] || { seasons: [] }).seasons.slice(-1)[0]]).filter(x => x[0] && x[1] && x[1].year === lg.year && x[1].war != null).sort((a, b) => b[1].war - a[1].war).slice(0, 5);
     const m = say(lg, { cat: '구단', from: `${lg.club.name} 구단주`, title: `📘 ${lg.year} 시즌 결산 — ${h.myRank}위${e.champ ? ' · 우승' : ''}`, body: `${h.myRec}\n목표: ${GOAL[e.goal] || '-'} → ${e.ok ? '✅ 달성' : '❌ 실패'} (신뢰도 ${e.d > 0 ? '+' : ''}${e.d || 0} → ${Math.round(trust(lg))})\n\n■ 팀을 이끈 선수\n${R0.map(([p, s]) => `${p.name} (${pko(p.pos)}) — WAR ${s.war}`).join('\n') || '-'}` }); m.mg1 = 1; halt();
-    vowSeason(lg, 'end'); acCheck(lg, 1); const tr = trust(lg), end = G.until <= lg.year;
+    vowSeason(lg, 'end'); acCheck(lg, 1); { const r = mgRecord(lg); if (r && r.first) { say(lg, { cat: '구단', from: '구단 홍보팀', title: `🏛️ ${G.name} 감독, 명예의 전당에 올랐습니다`, body: `${r.yr}시즌 ${r.w}승 ${r.l}패\n우승 ${r.ks}번 · 정규시즌 1위 ${r.reg}번 · 가을야구 ${r.ps}번` }); if (!G.champ) hofScene(lg); } } const tr = trust(lg), end = G.until <= lg.year;
     if (tr < CFG.endFire || (end && tr < CFG.renew)) { fire(lg, end && tr >= CFG.endFire ? '계약 만료' : '성적 부진'); return; }
     if (end) { ask(lg, { cat: '구단', from: `${lg.club.name} 단장`, title: '📝 재계약을 제안합니다', body: `그동안 수고 많으셨습니다. ${tr >= 75 ? 3 : 2}년 더 함께하고 싶습니다.\n지금 신뢰도 ${Math.round(tr)}` }, 'renew', [['ok', '재계약한다'], ['no', '다른 구단을 찾아본다']], { n: tr >= 75 ? 3 : 2 }); return; }
     if ((e.champ || h.myRank <= 3) && rng(lg, 'off|' + lg.year)() < 0.4) { const c = clubsFor(lg, 1)[0]; if (c) ask(lg, { cat: '구단', from: `${tn(lg, c)} 단장`, title: `📨 ${tn(lg, c)}에서 감독 자리를 제안했다`, body: `올해 성적을 인상 깊게 봤습니다. 우리 팀을 맡아 3년 동안 새로 만들어 주시겠습니까?\n\n옮기면 보관함 선수들도 함께 갑니다.` }, 'offer', [['no', '지금 팀에 남는다'], ['ok', '제안을 받아들인다']], { t: c }); }
@@ -1074,8 +1085,8 @@ const Mgr = (() => {
   }
   function finish(lg) {
     const vv = I().vault(); I().keepMgr(lg, vv); I().saveVault(vv); lg.G.end = { d: lg.G.w.date }; lg.G.out = null; lg.G.J = null; mgRecord(lg);
-    if (lg.G.end.hof) lg.G.champ = { k: 'HALL OF FAME', t: '감독 명예의 전당', sub: `${lg.G.name} 감독 · ${lg.club.name}`, msg: lg.G.pl && lg.G.pl.hof ? '선수로도 감독으로도 명예의 전당에 이름을 새겼다!' : '그라운드에 남긴 발자취가 명예의 전당에 새겨졌다!' };
   }
+  const hofScene = lg => { lg.G.champ = { k: 'HALL OF FAME', t: '감독 명예의 전당', sub: `${lg.G.name} 감독 · ${lg.club.name}`, msg: lg.G.pl && lg.G.pl.hof ? '선수로도 감독으로도 명예의 전당에 이름을 새겼다!' : '그라운드에 남긴 발자취가 명예의 전당에 새겨졌다!' }; };
   // ---------- 새해: 나이 · 은퇴 · 신인 · 외국인 ----------
   function roll(lg) {
     const w = lg.G.w, y = lg.year, my = lg.my; faFlush(lg); delete w.tp; if (!lg.dq || lg.dq.y !== y) draft(lg, true);
@@ -1210,7 +1221,7 @@ const Mgr = (() => {
     if (B[0] || P[0]) {
       const one = (x, k) => x ? [label, k, x.id, (who(lg, x.id) || {}).name || '-', x.t, x.x] : null, A = [one(B[0], '타자 MVP'), one(P[0], '투수 MVP'), [label, '감독상', '', mgOf(lg, T9[0].t), T9[0].t, `${T9[0].a}승 ${T9[0].b}패`]].filter(Boolean); (c.mvps || (c.mvps = [])).push(...A);
       const mine = A.filter(x => x[4] === lg.my), who9 = x => `${x[3].replace(' (나)', '')} (${tn(lg, x[4])}) — ${x[5]}`;
-      for (const x of mine) if (x[2]) setMood(lg, x[2], 10); else addTrust(lg, 3, `${label} 월간 감독상`);
+      for (const x of mine) if (x[2]) setMood(lg, x[2], 10); else { addTrust(lg, 3, `${label} 월간 감독상`); lg.G.moa = (lg.G.moa || 0) + 1; }
       const top = (L0, k) => L0.slice(1, 4).map((x, i) => `${i + 2}. ${(who(lg, x.id) || {}).name || '-'} (${tn(lg, x.t)}) ${x.x}`).join('\n');
       const m = say(lg, { cat: '시상', from: 'KBO', title: mine.length ? `👑 ${label} 월간 ${mine.map(x => x[1]).join(' · ')} — ${mine.map(x => x[2] ? x[3] : `${lg.G.name} 감독`).join(', ')} 수상!` : `👑 ${label} 월간 MVP — ${A.filter(x => x[2]).map(x => x[3]).join(', ')}`, body: `${A.map(x => `■ 월간 ${x[1]}\n${who9(x)}`).join('\n\n')}\n\n${B[1] ? `■ 타자 후보\n${top(B)}\n\n` : ''}${P[1] ? `■ 투수 후보\n${top(P)}\n\n` : ''}■ 우리 팀 ${label}\n${me.a}승 ${me.b}패 · ${T9.indexOf(me) + 1}번째로 좋은 성적` }); if (mine.length) bigNews(lg, m);
     }
@@ -1637,7 +1648,7 @@ const Mgr = (() => {
     w.lg = lx; w.mgMe = lg.G.out ? null : [lg.my, lg.G.name]; let T0, h = '';
     try {
       T0 = L.luPro(w, lx, id); if (T0) { const n = v === 'r' ? L.clubN(w, lx, id) : null;
-        h = v === 'i' ? L.clubInfo(w, lx, id) : v === 'r' ? `<div class="panel"><h3>선수단 <span class="tiny muted">이번 시즌 성적</span></h3><div class="seg l-lseg">${[['1', `1군 (${n[0]})`], ['2', `퓨처스 (${n[1]})`]].map(([q, t]) => `<button class="${(k2 ? '2' : '1') === q ? 'on' : ''}" data-act="m-clr" data-v="${q}">${t}</button>`).join('')}</div><div class="l-lutxt">${k2 ? L.clubFut(w, lx, id) : L.clubRoster(w, 'pro', id, T0)}</div></div>` : `<div class="panel lu-panel">${L.luField(T0)}<details style="margin-top:8px" open><summary class="small">타순 · 투수 순서</summary>${L.luText(T0)}</details></div>`; }
+        h = v === 'i' ? L.clubInfo(w, lx, id) : v === 'r' ? `<div class="panel"><h3>선수단 <span class="tiny muted">이번 시즌 성적</span></h3><div class="seg l-lseg">${[['1', `1군 (${n[0]})`], ['2', `퓨처스 (${n[1]})`]].map(([q, t]) => `<button class="${(k2 ? '2' : '1') === q ? 'on' : ''}" data-act="m-clr" data-v="${q}">${t}</button>`).join('')}</div><div class="l-lutxt">${k2 ? L.clubFut(w, lx, id, V.clg, 'm-clg') : L.clubRoster(w, 'pro', id, T0, V.clg, 'm-clg')}</div></div>` : `<div class="panel lu-panel">${L.luField(T0)}<details style="margin-top:8px" open><summary class="small">타순 · 투수 순서</summary>${L.luText(T0)}</details></div>`; }
     } finally { delete w.lg; delete w.mgMe; }
     return `<div class="l-top"><button class="l-back" data-act="m-page" data-v="">‹ 뒤로</button><b class="l-brand">${esc(tn(lg, id))}</b><span class="spacer"></span></div>${T0 ? `<div class="panel"><div class="small muted">${esc(T0.sub)}</div>${mgOf(lg, id) ? `<div class="small" style="margin-top:4px">🧢 감독 <b>${esc(mgOf(lg, id))}</b></div>` : ''}<div class="seg l-lseg" style="margin-top:8px">${[['g', '라인업'], ['r', '선수단'], ['i', '구단 정보']].map(([k, t]) => `<button class="${v === k ? 'on' : ''}" data-act="m-cvt" data-v="${k}">${t}</button>`).join('')}</div></div>${mActs(h)}` : ''}`;
   }
@@ -1673,7 +1684,7 @@ const Mgr = (() => {
   }
   function vRec(lg) {
     const L0 = lg.mgr ? lg.mgr.log : [], c = k => L0.filter(k).length;
-    return `${plBox(lg)}${acPanel(lg)}<div class="panel"><h3>🧢 ${esc(lg.G.name)} 감독 경력</h3><div class="l-cells" style="--x:1"><div class="m-cell"><span>시즌</span><b class="num">${L0.length}</b></div><div class="m-cell"><span>우승</span><b class="num">${c(x => x.champ)}</b></div><div class="m-cell"><span>가을야구</span><b class="num">${c(x => x.rank <= 5)}</b></div><div class="m-cell"><span>통산</span><b class="num">${L0.reduce((a, x) => a + x.w, 0)}승</b></div></div>
+    return `${bioBox(lg)}${plBox(lg)}${acPanel(lg)}<div class="panel"><h3>🧢 ${esc(lg.G.name)} 감독 경력</h3><div class="l-cells" style="--x:1"><div class="m-cell"><span>시즌</span><b class="num">${L0.length}</b></div><div class="m-cell"><span>우승</span><b class="num">${c(x => x.champ)}</b></div><div class="m-cell"><span>가을야구</span><b class="num">${c(x => x.rank <= 5)}</b></div><div class="m-cell"><span>통산</span><b class="num">${L0.reduce((a, x) => a + x.w, 0)}승</b></div></div>
       ${L0.slice().reverse().map(x => `<div class="l-hrow small">${x.year} · ${esc(x.club || lg.club.name)} · ${x.rank}위 ${x.w}승 ${x.l}패${x.champ ? ' 🏆' : ''} <span class="muted">· 목표 ${esc(GOAL[x.goal] || '-')} ${x.ok ? '✅' : '❌'}</span></div>`).join('') || '<div class="small muted" style="margin-top:8px">첫 시즌이 끝나면 여기에 쌓인다.</div>'}</div>
       ${(lg.legends || []).length || (lg.fame || []).length ? `<div class="panel"><h3>🏅 ${esc(lg.club.name)} 레전드</h3>${(lg.legends || []).map(x => `<div class="l-hrow small"><b class="num">${x.num}번</b> ${esc(x.name)} 영구결번 <span class="muted">(${x.at || x.year})</span></div>`).join('')}${(lg.fame || []).map(x => `<div class="l-hrow small">🏛️ ${esc(x.name)} 구단 명예의 전당 <span class="muted">(${x.at}) · ${x.q.yrs}시즌 WAR ${x.q.war}</span></div>`).join('')}</div>` : ''}
       <button class="btn block" data-act="m-recs" style="margin-bottom:10px">📖 올해 지난 경기 ${lg.G.rec.length}경기 보기</button>${L.carTop(lg.G.w, lg, +V.cark || 0)}${I().clubBookHTML(lg)}${I().histPanel(lg.hist, I().lgFake(lg), id => tn(lg, id), h => `${h.year} · ${h.championName || ''} 우승`)}`;
@@ -1705,6 +1716,26 @@ const Mgr = (() => {
       return `<div class="panel lu-panel"><h3>${esc(t.name)} 예상 라인업</h3>${L.luField(T0).replace(/data-act="l-pl" data-v="[^"]*"/g, 'data-noop="1"')}<details style="margin-top:8px"><summary class="small">선수단 ${P.length}명 보기</summary><h4>타자</h4><div class="small">${ln(p => !isP(p))}</div><h4>투수</h4><div class="small">${ln(isP)}</div></details></div>`;
     } catch (e) { console.error('구단 미리 보기', e); return ''; }
   }
+  const FAME = [['없음', 0, '프로 선수로 뛴 적이 없다'], ['2군 선수', 1, '1군 무대를 밟지 못하고 유니폼을 벗었다'], ['1군 백업', 3, '몇 시즌 1군 벤치를 지켰다'], ['주전 선수', 5, '한 팀의 주전으로 여러 해를 뛰었다'], ['스타 선수', 10, '골든글러브와 태극마크를 달았던 이름'], ['레전드', 15, '이름만으로 야구장이 들썩인다']];
+  const JOB = [['없음', 0, '은퇴한 뒤 야구계를 떠나 있었다'], ['야구 해설위원', 1, '중계석에서 야구를 봐 왔다'], ['스카우트 · 전력분석원', 2, '선수를 보는 눈을 길렀다'], ['아마추어 야구부 감독', 3, '학생 선수들을 가르쳤다'], ['2군 코치', 4, '유망주들과 땀을 흘렸다'], ['1군 코치', 6, '1군 더그아웃에서 경험을 쌓았다'], ['수석코치 · 2군 감독', 8, '감독 바로 옆에서 팀을 움직였다'], ['전 1군 감독', 11, '한 팀을 이끌어 본 적이 있다'], ['우승 감독', 15, '한국시리즈를 들어 올린 명장']];
+  const plF = p => [1, 3, 4, 5][plGr(p)];
+  function bioStart(lg, o) {
+    const b = lg.G.bio = { age: o.age, fame: o.fame, job: o.job, fav: o.fav || '' }, f = FAME[b.fame], j = JOB[b.job], fav = b.fav === lg.my;
+    if (!lg.G.pl) addTrust(lg, f[1], f[1] && `선수 시절: ${f[0]}`); addTrust(lg, j[1], j[1] && `감독이 되기 전: ${j[0]}`); if (fav && !(lg.G.pl && lg.G.pl.home === lg.my)) addTrust(lg, 5, '바라던 구단을 맡았다');
+    if (!lg.G.pl) { say(lg, { cat: '리그', from: '스포츠 뉴스', title: `🗞️ [뉴스] ${lg.G.name}, ${lg.club.name} 새 감독으로`, body: `${lg.club.name} 구단이 ${lg.G.name}(${b.age}세)에게 지휘봉을 맡겼다.${fav ? ' 본인도 오래 바라던 구단이라고 한다.' : ''}\n\n■ 선수 시절: ${f[0]}\n${f[2]}.\n\n■ 감독이 되기 전: ${j[0]}\n${j[2]}.\n\n${b.fame + b.job ? '구단은 지난 경력을 높이 샀다고 밝혔다.' : '알려진 경력이 없는 감독이라 야구계가 놀랐다. 성적으로 보여 주는 수밖에 없다.'}` }); if (b.fame > 3 || b.job > 6) Fans.ev(lg.G.w, 'hire', { t: lg.my, m: lg.G.name }); }
+  }
+  const bioBox = lg => { const b = lg.G.bio; return b ? `<div class="panel"><h3>감독 소개</h3><div class="small">${esc(lg.G.name)} · ${b.age + lg.year - lg.G.y0}세<br>${lg.G.pl ? '' : `선수 시절: ${FAME[b.fame][0]}<br>`}감독이 되기 전: ${JOB[b.job][0]}${b.fav ? `<br>선호 구단: ${esc(tn(lg, b.fav))}` : ''}</div></div>` : ''; };
+  const MKB = { FAME, JOB, FAV: 5, wiped: () => !!V.wiped, lp: () => V.lp || '', seed: () => V.pv.seed,
+    list: () => plList().map(x => { const p = plOf(x); return { key: plKey(x), n: p.n, pos: pko(p.pos), team: p.team, line: plLine(p), fame: plF(p), home: p.home, age: p.age, av: p.av }; }),
+    face: (cv, p) => GG().drawAvatar(cv, p.av, (GAME_DATA.teams.find(t => t.id === p.home) || {}).color || '#3d4a5c'),
+    clubs() {
+      V.club = V.club || GAME_DATA.teams[0].id; pvClub(); const lg = V.pv.lg, avg = (L0, n) => Math.round(L0.slice(0, n).reduce((a, p) => a + ov(p), 0) / Math.min(n, L0.length || 1) * 10) / 10;
+      const A = GAME_DATA.teams.map(d => { const t = team(lg, d.id), P = t.roster.map(id => lg.players[id]).filter(Boolean).sort((a, b) => ov(b) - ov(a)), B = P.filter(p => !isP(p)), Q = P.filter(isP); let ln = []; try { ln = M.autoLineup(t.roster.map(id => lg.players[id])).order.map(x => lg.players[x.id || x.p || x]).filter(Boolean).map(p => p.name); } catch (e) { } if (!ln.length) ln = B.slice(0, 9).map(p => p.name); return { id: d.id, name: d.name, color: d.color, b: avg(B, 10), q: avg(Q, 10), star: B.slice(0, 2).concat(Q.slice(0, 1)).map(p => p.name), line: ln }; });
+      const s = A.slice().sort((a, b) => b.b + b.q - a.b - a.q); return A.map(x => Object.assign(x, { rank: s.indexOf(x) + 1, bat: Math.round(x.b), pit: Math.round(x.q) }));
+    },
+    start(o) {
+      dropOld(); const g = create(o.club, o.name, V.pv && V.pv.seed); V.pv = null; X.mode = 'lg'; ModesUI._st.lg = g; const x = o.pl && plList().find(q => plKey(q) === o.pl); if (x) plStart(g, x); bioStart(g, o); if (o.kit) g.club.uni = Object.assign({}, g.club.uni, { kit: o.kit }); V.lp = null; V.name = ''; V.wiped = 0; V.tab = 'home'; V.page = null; save(); GG().render(); window.scrollTo(0, 0);
+    } };
   function viewCreate() {
     const D = GAME_DATA.teams; if (!V.club) V.club = D[0].id; const sv = V.name || '';
     return `<div class="l-wrap"><div class="l-top"><button class="l-back" data-act="home">‹ 골글</button><b class="l-brand">리그모드</b></div>${I().msgBox()}${V.wiped ? '<div class="panel small">🔄 <b>업데이트로 리그가 새로 시작됩니다</b><br>선수 능력치와 라인업이 크게 바뀌어 하던 리그를 정리했습니다. 보관함 선수와 기록은 그대로 있습니다. 구단을 다시 골라 주세요.</div>' : ''}
@@ -1848,6 +1879,7 @@ const Mgr = (() => {
       case 'm-cv': A.$modal.innerHTML = ''; V.page = 'cv'; V.cid = v; V.cv = null; V.clr = '1'; re(true); break;
       case 'm-cvt': V.cv = v; re(true); break;
       case 'm-clr': V.clr = v; re(); break;
+      case 'm-clg': V.clg = v; re(); break;
       case 'm-mf': V.mf = v; re(); break;
       case 'm-ps': GG().$modal.innerHTML = ''; V.tab = 'kbo'; V.seg = 'ps'; V.page = null; re(true); break;
       case 'm-rank': V.tab = 'kbo'; V.seg = 'lg'; V.page = null; re(true); break;
@@ -1928,6 +1960,6 @@ const Mgr = (() => {
   window.addEventListener('pagehide', () => { if (R) save(true); });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && R && R.g) save(true); });
   setTimeout(() => { try { dropOld(); } catch (e) { console.error(e); } }, 0);
-  return { lifeUniq, rlAdd, fromCard, _ac: { ACH, acStat, acCheck, mgRecord, finish, acAll, acDone, hofC }, _iv: { vowGame, vowSeason, fire, IVQ, ivAsk, ivOf, vowTxt, plList, plStart, plOf }, recent, starRow, view, save, sheet, after, link, eng: { cardOf, decide, half, jWrap, jBack, scoreBox, HL: Object.fromEntries(Object.entries(HL).filter(([k]) => k !== 'every')), SPD }, _t: { srAsk, mig126, foOut, recent, ptSet, ptRec, indTxt, indSet, scSend, scOf, potOf, asPool, toffDaily, monthEnd, injMail, dqP, cpAsk, cpEnd, cpGo, cpAuto, load, create, start, advance, tick, answer, needs, move, fire, roll, draft, request, tradeFind, tradeDo, foFind, foDo, retAsk, honor, legacy, openFa, faAsk, faInfo, faOdds, faPop, faBud, trOdds, trGo, trTalk, reqDaily, foPv: (...a) => L.foPv(...a), take, toWorld, fromWorld, weekly, moods, powRank, setGoal, beginGame, half, endGame, decide, story, dropOld, finish, V, CFG, R: () => R, setR: r => { R = r; } } };
+  return { mk: MKB, lifeUniq, rlAdd, fromCard, _ac: { ACH, acStat, acCheck, mgRecord, finish, acAll, acDone, mgRow, hsOf }, hofList, HOFS, _iv: { vowGame, vowSeason, fire, IVQ, ivAsk, ivOf, vowTxt, plList, plStart, plOf }, recent, starRow, view, save, sheet, after, link, eng: { cardOf, decide, half, jWrap, jBack, scoreBox, HL: Object.fromEntries(Object.entries(HL).filter(([k]) => k !== 'every')), SPD }, _t: { srAsk, mig126, foOut, recent, ptSet, ptRec, indTxt, indSet, scSend, scOf, potOf, asPool, toffDaily, monthEnd, injMail, dqP, cpAsk, cpEnd, cpGo, cpAuto, load, create, start, advance, tick, answer, needs, move, fire, roll, draft, request, tradeFind, tradeDo, foFind, foDo, retAsk, honor, legacy, openFa, faAsk, faInfo, faOdds, faPop, faBud, trOdds, trGo, trTalk, reqDaily, foPv: (...a) => L.foPv(...a), take, toWorld, fromWorld, weekly, moods, powRank, setGoal, beginGame, half, endGame, decide, story, dropOld, finish, V, CFG, R: () => R, setR: r => { R = r; } } };
 })();
 window.Mgr = Mgr;

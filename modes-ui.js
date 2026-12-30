@@ -54,7 +54,9 @@ const ModesUI = (function () {
     const acc = home ? hAcc : (U.accA || U["accA_" + pat] || (U.patA ? "team" : hAcc));
     return { id, pat, acc };
   }
-  const uniSw = (U, side, team) => { const s = uniSide(U, side); return uniSwatch(s.id, team, s.pat, s.acc); };
+  // 앱의 유니폼 만들기로 만든 옷(U.kit, make.js)이 있으면 그 색으로
+  const kitCols = (U, side) => { const k = U && U.kit && U.kit[side]; return k ? { W: k.W, C: k.C, N: k.W, P: mixHex(k.W, k.C, 0.6), pat: k.pat } : null; };
+  const uniSw = (U, side, team) => { const k = kitCols(U, side); if (k) return `<span class="x-uni" style="--w:${k.W};--c:${k.C};--n:${k.N};--bg:${uniBg(k)}">${k.pat === 'plain' ? '<i></i>' : ''}</span>`; const s = uniSide(U, side); return uniSwatch(s.id, team, s.pat, s.acc); };
   function uniPicker(cur, team, act) {   // cur: { home, away, pat, acc_디자인, patA, accA_디자인 }
     cur = cur || {};
     const block = side => {
@@ -1245,20 +1247,23 @@ const ModesUI = (function () {
     };
     const sec = (t, arr) => arr.length ? `<h4 class="x-h4">${t} <span class="tiny muted">${arr.length}명</span></h4>${arr.map(row).join('')}` : '';
     const groups = arr => sec('타자', arr.filter(p => grp(p) === 1)) + sec('선발투수', arr.filter(p => grp(p) === 2)) + sec('불펜·마무리', arr.filter(p => grp(p) === 3));
+    const rk = X.rk === 's' || X.rk === 'r' ? X.rk : 'b', RK = [['b', '타자', 1], ['s', '선발', 2], ['r', '불펜', 3]];   // 2026-12-29 (사용자 요청): 감독모드 1군 · 2군은 타자 · 선발 · 불펜으로 나눠 본다
+    const onl = X.mode === 'on', split = arr => { if (!lg.G && !onl) return groups(arr);   // 2026-12-30 (사용자 요청): 랭킹전도 감독모드처럼 1군 · 2군, 타자 · 선발 · 불펜으로
+      const A = arr.filter(p => grp(p) === RK.find(x => x[0] === rk)[2]); return `<div class="seg l-lseg">${RK.map(([k, t, g]) => `<button class="${rk === k ? 'on' : ''}" data-act="x-rk" data-v="${k}">${t} (${arr.filter(p => grp(p) === g).length})</button>`).join('')}</div>${A.map(row).join('') || '<div class="small muted">선수가 없다.</div>'}`; };
     const one = all.filter(p => !M.inFarm(lg, p.id)).sort(sorter), two = all.filter(p => M.inFarm(lg, p.id)).sort(sorter);
     const fs = farmOn ? M.futStandings(lg) : null, me = fs && fs.find(s => s.id === lg.my), cap = M.MB.fut.cap;
     const tbl = fs ? `<details class="aw-gg" style="margin-top:8px"><summary class="small">퓨처스 순위 보기</summary><table class="lg x-box"><tr><th>순위</th><th>구단</th><th>승</th><th>패</th><th>무</th><th>승차</th></tr>${fs.map(s => `<tr class="${s.id === lg.my ? 'me' : ''}"><td>${s.rank}</td><td>${esc(s.name)} 2군</td><td>${s.w}</td><td>${s.l}</td><td>${s.t}</td><td>${s.gb ? s.gb.toFixed(1) : '-'}</td></tr>`).join('')}</table></details>` : '';
     const capBox = lg.on ? `<div class="panel x-actcap"><b>📥 하루에 보관함에서 ${M.MB.online.actMax}명까지 투입 가능</b><span class="x-actcap-n">오늘 남은 투입 <b class="num">${M.actLeft(lg)}/${M.MB.online.actMax}</b></span></div>` : "";   // 2026-12-07: 랭킹전 하루 투입 제한을 내 선수 맨 위에
-    const rl = lg.G && farmOn ? (X.rl === '2' ? '2' : '1') : '';   // 2026-12-26 (사용자 요청): 감독 리그모드 선수단은 1군 · 2군을 따로 본다
+    const rl = lg.G && farmOn || onl ? (X.rl === '2' ? '2' : '1') : '';   // 2026-12-26 (사용자 요청): 감독모드 선수단은 1군 · 2군을 따로 본다
     return `${capBox}${rl ? `<div class="seg l-kseg">${[['1', `1군 ${one.length}명`], ['2', `2군 ${two.length}명`]].map(([k, t]) => `<button class="${rl === k ? 'on' : ''}" data-act="x-rl" data-v="${k}">${t}</button>`).join('')}</div>` : ''}${rl === '2' ? '' : `<div class="panel"><div class="row" style="align-items:center"><h3 style="margin:0">1군</h3><span class="tiny muted" style="margin-left:8px">${one.length}명 · ${lg.G ? '✔' : '★'} 지금 라인업</span></div>
         <div class="tiny muted" style="margin:4px 0 6px">이름을 누르면 넣을 자리를 고르고, 초상화를 누르면 이 모드 역대 기록${lg.on ? ' · 🗑️ 로 기존 구단 선수를 내보낼 수 있다' : ''}${farmOn ? ' · 2군 ↓ 으로 퓨처스에 보내 키울 수 있다' : park ? ' · 2군 ↓ 으로 2군 보관함에 넣으면 라인업에서 빠진다' : ''}</div>
-        ${groups(one)}</div>`}
-      ${!farmOn && park ? `<div class="panel x-fut"><div class="row" style="align-items:center;gap:8px"><h3 style="margin:0">🗂️ 2군 보관함</h3><span class="tiny muted">${two.length}명</span></div>
+        ${split(one)}</div>`}
+      ${!farmOn && park && rl !== '1' ? `<div class="panel x-fut"><div class="row" style="align-items:center;gap:8px"><h3 style="margin:0">🗂️ 2군 보관함</h3><span class="tiny muted">${two.length}명</span></div>
         <div class="tiny muted" style="margin:4px 0 6px">2군 보관함 선수는 라인업에 들어가지 않고 경기에도 안 나온다. 1군 ↑ 으로 언제든 다시 올릴 수 있다. 🗑️ 를 누르면 구단에서 뺀다 (보관함 선수는 보관함에 남는다).</div>
-        ${two.length ? groups(two) : '<div class="small muted">2군 보관함이 비어 있다. 1군 목록에서 2군 ↓ 로 넣어 보자.</div>'}</div>` : ''}
+        ${two.length ? split(two) : '<div class="small muted">2군 보관함이 비어 있다. 1군 목록에서 2군 ↓ 로 넣어 보자.</div>'}</div>` : ''}
       ${farmOn && rl !== '1' ? `<div class="panel x-fut"><div class="row" style="align-items:center;gap:8px"><h3 style="margin:0">🌱 퓨처스 (2군)</h3><span class="tiny muted">${two.length}명</span><span class="spacer"></span><span class="small">${me && me.w + me.l + me.t ? `<b>${me.rank}위</b> ${me.w}-${me.l}${me.t ? '-' + me.t : ''}` : '개막 전'}</span></div>
         <div class="tiny muted" style="margin:4px 0 6px">2군 선수는 1군 경기에 못 나오고 퓨처스에서 뛴다. 많이 뛸수록 다음 해 더 자란다.</div>
-        ${two.length ? groups(two) : '<div class="small muted">2군 선수가 없다. 1군 목록에서 2군 ↓ 로 내려 보자.</div>'}${tbl}</div>` : ''}
+        ${two.length ? split(two) : '<div class="small muted">2군 선수가 없다. 1군 목록에서 2군 ↓ 로 내려 보자.</div>'}${tbl}</div>` : ''}
       ${lg.G && window.Mil ? Mil.panel(lg) : ''}
       ${fresh.length ? `<div class="panel"><div class="row" style="align-items:center"><h3 style="margin:0">🗂️ 보관함 · 아직 안 넣은 선수</h3><span class="tiny muted" style="margin-left:8px">${fresh.length}명</span></div>
         <div class="tiny muted" style="margin:4px 0 6px">${lg.on ? '누르면 전성기 능력치로 1군에 합류한다 (랭킹전은 나이가 없다).' : '누르면 시작 나이(20~30세)를 골라 1군에 합류한다.'} 라인업에는 1군 목록에서 따로 넣는다${lg.G ? ' · 1월부터 개막 전까지만 넣을 수 있다' : lg.mode !== 'online' ? ' · 새 선수 영입은 겨울(시즌 종료 후 ~ 다음 시즌 개막 전)에만 된다' : ''}${lg.G ? (r => ` · <b>이번 겨울 ${r.left}명 더 가능</b> (지금 ${r.n}/${r.max}명)`)(M.vaultRoom(lg)) : ''}</div>${groups(fresh)}</div>` : signWait(lg)}`;
@@ -2176,7 +2181,7 @@ const ModesUI = (function () {
     const g = X.mode === 'on' ? M.onGameObj(lg) : lg.cur.phase === 'post' ? M.watchPost(lg) : M.watchDay(lg);   // 온라인은 시리즈 다음 경기, 포스트시즌이면 내 시리즈 다음 경기
     if (!g) { saveLeague(); X.msg = X.mode === 'on' ? '진행 중인 시리즈가 없다' : '오늘은 내 구단 경기가 없다'; G().render(); return; }
     g.v.ctl.auto = false;   // 관전 중 내 구단 교체는 감독만 (하이라이트 작전 카드에서)
-    { const U = lg.club.uni || UNI_DEF, myHome = g.v.sides[1].tid === lg.my, us = uniSide(U, myHome ? "home" : "away"), col = uniCols(us.id, lg.club.color, us.pat, us.acc); X.uniMap = { [lg.club.color + 'H']: col, [lg.club.color + 'A']: col }; palCache.clear(); }   // 내 구단 유니폼 (홈·원정)
+    { const U = lg.club.uni || UNI_DEF, myHome = g.v.sides[1].tid === lg.my, us = uniSide(U, myHome ? "home" : "away"), col = kitCols(U, myHome ? 'home' : 'away') || uniCols(us.id, lg.club.color, us.pat, us.acc); X.uniMap = { [lg.club.color + 'H']: col, [lg.club.color + 'A']: col }; palCache.clear(); }   // 내 구단 유니폼 (홈·원정)
     const tc = tid => tid === lg.my ? lg.club.color : tid === M.OPP ? ((lg.on.ser && lg.on.ser.snap.club.color) || '#3d4a5c') : ((lg.teams.find(x => x.id === tid) || {}).color || "#3d4a5c");
     X.watch = { g, lg, speed: "normal", paused: false, alerts: true, hl: true, card: null, cardKey: -1, inHL: false, quick: false, timer: null, alertTxt: "", colors: [tc(g.v.sides[0].tid), tc(g.v.sides[1].tid)], seen: 0, anim: null, raf: null, ctl: X.mode === 'on' && window.Life && Life.pjExt ? { mode: 'hl' } : null };   // 빌드 103 (사용자 요청): 랭킹전은 자동으로 가다가 하이라이트 타석만 직접 (공마다)
     if (X.watch.ctl) g.v.ctl.auto = true;   // 직접 승부 모드: 평소 교체는 감독 AI (직접 승부 카드에서 내가 바꿀 수도 있다)
@@ -2391,7 +2396,7 @@ const ModesUI = (function () {
   //   e: [가로, 세로] 꺾임 지수 — 클수록 홈 가까이서 늦게 꺾인다 · arc: 손을 떠나 솟는 높이 (커브는 크게 솟았다 뚝 떨어진다, 포심은 거의 일직선)
   const PTY = {
     포심: { col: '#f8fafc', e: [3, 3], arc: 2 }, 투심: { col: '#7dd3fc', e: [2.2, 2.4], arc: 4 }, 싱커: { col: '#38bdf8', e: [2.2, 2], arc: 4 }, 커터: { col: '#fde047', e: [3.4, 3], arc: 3 },
-    슬라이더: { col: '#fb923c', e: [2.8, 2.4], arc: 6 }, 스위퍼: { col: '#f472b6', e: [1.8, 2.6], arc: 6 }, 커브: { col: '#c084fc', e: [2, 1.7], arc: 16 }, 체인지업: { col: '#4ade80', e: [2.2, 2.4], arc: 8 }, 스플리터: { col: '#2dd4bf', e: [3, 4.2], arc: 6 },
+    슬라이더: { col: '#fb923c', e: [2.8, 2.4], arc: 6 }, 스위퍼: { col: '#f472b6', e: [1.8, 2.6], arc: 6 }, 커브: { col: '#c084fc', e: [2, 1.7], arc: 16 }, 체인지업: { col: '#4ade80', e: [2.2, 2.4], arc: 8 }, 스플리터: { col: '#2dd4bf', e: [3, 4.2], arc: 6 }, 너클커브: { col: '#8b7cf6', e: [2.4, 2.4], arc: 13 }, 써클체인지업: { col: '#14b8a6', e: [2.4, 2.4], arc: 8 }, 포크볼: { col: '#b91c5c', e: [3, 4.4], arc: 7 }, 너클볼: { col: '#d9b27c', e: [2, 2], arc: 12 },
   };
   const pvStyle = t => PTY[t] || PTY.포심;
   const pvSlow = v => Math.max(0.75, Math.min(1.45, Math.pow(145 / (v || 145), 1.5)));   // 날아오는 시간 배율: 160km/h 0.86 · 118km/h 1.36
@@ -3015,6 +3020,8 @@ const ModesUI = (function () {
   const EMB_MORE = ['🐺', '🦊', '🐲', '🐂', '🐎', '🦉', '🐬', '🌟', '👑', '💎', '🌙', '☀️', '🍀', '🏔️', '🚀', '🎯'];
   function clubSheet() {
     const lg = league(); if (!lg) return;
+    if (X.mode === 'on' && window.Make) return sheet(`<h3>✏️ 구단 수정</h3><button class="btn block" data-act="x-mkclub" data-v="0">이름 · 이모지 · 연고지</button><button class="btn block" data-act="x-mkclub" data-v="1" style="margin-top:8px">팀 색 · 유니폼</button><button class="btn small block" data-act="x-close-btn" style="margin-top:14px">닫기</button>
+      <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn small ghost" data-act="x-lg-reset">🔄 구단 초기화 (처음부터)</button></div>`);
     const c = lg.club, U = c.uni || {}, team = GAME_DATA.teams.find(t => t.id === lg.my) || {};
     sheet(`<h3>✏️ 구단 수정</h3><div class="tiny muted" style="margin-bottom:10px">바꾼 이름·로고는 다른 유저가 만나는 내 구단에도 바로 보인다 (라인업 확정 횟수는 쓰지 않는다)</div>
       <div class="panel"><h3>구단 이름</h3><div class="row" style="gap:6px"><input id="x-club-rename" class="x-input" style="flex:1" maxlength="12" value="${esc(c.name)}" placeholder="구단 이름 (12자까지)"><button class="btn small red" data-act="x-club-name">저장</button></div></div>
@@ -3024,6 +3031,9 @@ const ModesUI = (function () {
       <button class="btn small block" data-act="x-close-btn" style="margin-top:4px">닫기</button>
       <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn small ghost" data-act="x-lg-reset">🔄 구단 초기화 (처음부터)</button></div>`);
   }
+  // 만들기 화면에서 바꾼 구단 정보와 유니폼 (make.js)
+  function clubSet(o) { X.mode = 'on'; const lg = league(); if (!lg) return; Object.assign(lg.club, { name: o.name, emblem: o.emblem, region: o.region, color: o.color, park: o.park }); if (o.kit) lg.club.uni = Object.assign({}, UNI_DEF, lg.club.uni, { kit: o.kit }); clubChanged(lg); closeSheet(); G().render(); }
+  const clubMake = o => { X.mode = 'on'; X.create = { slot: 'NC', fresh: 1, name: o.name, emblem: o.emblem, color: o.color, region: o.region, park: o.park, uni: o.kit ? { kit: o.kit } : {} }; };   // slot: 저장 틀에만 쓰는 자리. 선수는 모두 새로 만든다
   function clubChanged(lg) {
     { const t = lg.teams.find(x => x.id === lg.my); if (t) { t.name = lg.club.name; t.color = lg.club.color; } }   // 관전·순위표 등 팀 줄도 같은 이름·색
     palCache.clear(); saveLeague();
@@ -3197,7 +3207,7 @@ const ModesUI = (function () {
     const chip = !onSrv() ? '<span class="chip">서버 없음</span>' : ON.err ? '<span class="chip red">서버 연결 실패</span>' : `<span class="chip">${onEnv() === 'pbe' ? '🧪 PBE 서버' : '🌐 온라인'}</span>`;
     return `${topbar('온라인 랭킹전')}${msgBox()}
       <div class="row" style="justify-content:space-between;align-items:center;margin:0 0 6px">${chip}<button class="btn small" data-act="x-club-open">✏️ 구단 수정</button></div>
-      <div class="panel x-club" style="--team:${esc(lg.club.color)}"><span class="x-emb-big">${esc(lg.club.emblem)}</span><div style="flex:1"><b>${esc(lg.club.name)}</b><div class="tiny">${seasonTxt(O.season)} (${daysLeft(O.season) ? `${daysLeft(O.season)}일 남음` : '오늘 마감'}) · 시리즈 ${O.sw}승 ${O.sl}패${O.sd ? ` ${O.sd}무` : ''}</div></div>
+      <div class="panel x-club" style="--team:${esc(lg.club.color)}"><span class="x-emb-big">${esc(lg.club.emblem)}</span><div style="flex:1"><b>${esc(lg.club.name)}</b>${lg.club.region ? ` <span class="tiny">${esc(lg.club.region)}</span>` : ''}<div class="tiny">${seasonTxt(O.season)} (${daysLeft(O.season) ? `${daysLeft(O.season)}일 남음` : '오늘 마감'}) · 시리즈 ${O.sw}승 ${O.sl}패${O.sd ? ` ${O.sd}무` : ''}</div></div>
         <button class="btn small ghost x-club-uni" data-act="x-uni-open" title="유니폼">${uniSw(lg.club.uni, "home", lg.club.color)}${uniSw(lg.club.uni, "away", lg.club.color)}</button><div class="x-club-rec"><b class="num">${O.pts}점</b><span class="tiny">${O.rank ? `${O.rank}위${O.total ? ` / ${O.total}구단` : ''}` : '순위 없음'}</span></div></div>
       ${tabs('tab', [['bat', '대전'], ['lineup', '라인업'], ['cards', '내 선수'], ['rank', '랭킹'], ['hist', '내 전적']])}
       ${X.tab === 'bat' ? onBattle(lg) : X.tab === 'lineup' ? lgLineupTab(lg) : X.tab === 'cards' ? lgCards(lg) : X.tab === 'rank' ? onRankTab(lg) : onMyGames(lg)}`;
@@ -3584,6 +3594,7 @@ const ModesUI = (function () {
       case 'x-watch-start': if (X.mode === 'on') rkStart(); else watchStart(); break;
       case 'x-lgv': X.lgv = v; G().render(); break;
       case 'x-rl': X.rl = v; G().render(); break;
+      case 'x-rk': X.rk = v; G().render(); break;
       case 'x-rk-go': rkStart(); break;
       case 'x-rk-skip': rkStart({ skip: 1 }); break;
       case 'x-rk-modes': rkModes(); break;
@@ -3714,7 +3725,9 @@ const ModesUI = (function () {
       case 'x-replace': if (X.sel && X.newCard && G().armed('x-rep', el, '한 번 더 누르면 삭제하고 저장')) { const vv = vault(); const r = M.vaultAdd(vv, X.newCard, X.sel); if (r.ok) saveVault(vv); X.newCard = null; X.sel = null; closeSheet(); G().render(); } break;
       // 리그모드
       case 'x-cr-uni': { const nm = document.getElementById('x-club-name'); if (nm) X.create.name = nm.value; X.create.uni = Object.assign({}, X.create.uni, { [el.dataset.k]: v }); G().render(); break; }
+      case 'x-mkclub': closeSheet(); Make.club(league().club, +v); break;
       case 'x-uni-open': case 'x-uni-set': {
+        if (X.mode === 'on' && window.Make && act === 'x-uni-open' && league()) { Make.club(league().club, 1); break; }
         const lg = league(); if (!lg) break;
         if (act === 'x-uni-set') { lg.club.uni = Object.assign({}, UNI_DEF, lg.club.uni, { [el.dataset.k]: v }); saveLeague(); G().render(); }
         sheet(`<h3>👕 유니폼</h3><div class="small muted" style="margin-bottom:8px">관전 경기장에서 우리 선수들이 입는다</div>${uniPicker(lg.club.uni || {}, lg.club.color, 'x-uni-set')}<button class="btn small block" data-act="x-close-btn" style="margin-top:12px">닫기</button>`);
@@ -3728,9 +3741,9 @@ const ModesUI = (function () {
       case "x-club-emb": { const lg = league(), inp = document.getElementById("x-club-emb"), e = inp ? [...inp.value.replace(/[<>&"'`\\\s]/g, "")].slice(0, 2).join("").slice(0, 4) : ""; if (!lg || !e) break; lg.club.emblem = e; clubChanged(lg); break; }
       case 'x-cr': { const nm = document.getElementById('x-club-name'); if (nm) X.create.name = nm.value; X.create[el.dataset.k] = v; G().render(); break; }
       case 'x-lg-create': {
-        const nm = document.getElementById('x-club-name'); const c = X.create; if (nm) c.name = nm.value.trim();
+        const nm = document.getElementById('x-club-name'); const c = X.create; if (nm && !c.fresh) c.name = nm.value.trim();
         const team = GAME_DATA.teams.find(t => t.id === c.slot);
-        ST[X.mode] = M.newLeague({ seed: (Math.random() * 1e9) >>> 0, slot: c.slot, name: c.name || team.name, emblem: c.emblem, color: c.color || team.color, online: X.mode !== 'lg', real: X.mode === 'on', ol: X.mode === 'ol' }); league().club.uni = Object.assign({}, UNI_DEF, c.uni || {});
+        ST[X.mode] = M.newLeague({ seed: (Math.random() * 1e9) >>> 0, slot: c.slot, name: c.name || team.name, emblem: c.emblem, color: c.color || team.color, online: X.mode !== 'lg', real: X.mode === 'on', ol: X.mode === 'ol', fresh: c.fresh }); if (c.region) Object.assign(league().club, { region: c.region, park: c.park }); league().club.uni = Object.assign({}, UNI_DEF, c.uni || {});
         if (X.mode === 'on') { const K = G().store.get('gg_on_keep', null), O = league().on; if (K) { O.coins = K.coins; O.hist = K.hist || []; if (K.season === O.season) Object.assign(O, { pts: K.pts, sw: K.sw, sl: K.sl, sd: K.sd, gw: K.gw, gl: K.gl, gt: K.gt, log: K.log || [], ser: K.ser || null }); if ((K.day || K.season) === O.day) Object.assign(O, { used: K.used, paid: K.paid }); } }   // 같은 시즌이면 점수·기록·진행 중 시리즈 (2026-12-10: 초기화하면 하던 시리즈가 사라지고 경기 패만 남던 문제), 같은 날이면 무료 횟수까지
         M.signCards(league(), vault()); saveLeague(); X.tab = vault().cards.length ? 'lineup' : X.mode === 'on' ? 'bat' : 'prog'; G().render(); break;
       }
@@ -3874,7 +3887,7 @@ const ModesUI = (function () {
   window.addEventListener('pagehide', rkFlush); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') rkFlush(); });
   function mgOpen(o) {   // o: { g, lg, d, next(w) → 이어지는 승부처 | null, back(toBox), off() }
     const lg = o.lg, g = o.g, tc = tid => tid === lg.my ? lg.club.color : tid === M.OPP ? ((lg.on && lg.on.ser && lg.on.ser.snap.club.color) || '#3d4a5c') : ((lg.teams.find(x => x.id === tid) || {}).color || '#3d4a5c');
-    { const U = lg.club.uni || UNI_DEF, myHome = g.v.sides[1].tid === lg.my, us = uniSide(U, myHome ? 'home' : 'away'), col = uniCols(us.id, lg.club.color, us.pat, us.acc); X.uniMap = { [lg.club.color + 'H']: col, [lg.club.color + 'A']: col }; palCache.clear(); }
+    { const U = lg.club.uni || UNI_DEF, myHome = g.v.sides[1].tid === lg.my, us = uniSide(U, myHome ? 'home' : 'away'), col = kitCols(U, myHome ? 'home' : 'away') || uniCols(us.id, lg.club.color, us.pat, us.acc); X.uniMap = { [lg.club.color + 'H']: col, [lg.club.color + 'A']: col }; palCache.clear(); }
     X.watch = { g, lg, speed: 'normal', paused: true, alerts: false, hl: true, card: null, cardKey: g.v.log.length, inHL: false, quick: false, timer: null, alertTxt: '', colors: [tc(g.v.sides[0].tid), tc(g.v.sides[1].tid)], seen: g.v.log.length, anim: null, raf: null, ctl: null, mg: o };
     mgShow(X.watch, o.d); G().App.view = 'x-watch'; G().render(); window.scrollTo(0, 0);
   }
@@ -3967,6 +3980,6 @@ const ModesUI = (function () {
     if (exit && w.mg.hold && !w.g.v.done) { mgHold(w); return; }
     const ask = !!(w.card || (w.play && w.play.stage === 'plan')); if (w.play && !(exit && ask)) finishPlay(w); clearTimeout(w.timer); w.timer = null; playOff(w); if (w.raf) { cancelAnimationFrame(w.raf); w.raf = null; } X.watch = null; w.mg.back(toBox, exit, ask); }
 
-  return { teamTable, mgOpen, mgResume, mgFin, mgPitchAt, _i: { cardSheet: myCareerSheet, league, setLeague, saveLeague, vault, saveVault, lgLineupTab, lgCards, lgLeagueTab, lgHist, calHTML, newsHTML, psHTML, boxSheet, sheet, closeSheet, msgBox, lineupErrs, lgTeamName, lgName, gameLabel, keepMgr, avOf, luRoleMap, legendStat, clubBookHTML, histPanel, lgFake, drawAvatars, MODE, uniSw, UNI_DEF, batLine, pitLine }, extWatch, view, after, retirePanel, restorePanel, boxSheet, gfx, fieldHTML, _x: X, _st: ST, _reload() { ST.lg = undefined; ST.on = undefined; } };
+  return { teamTable, mgOpen, mgResume, mgFin, mgPitchAt, _i: { cardSheet: myCareerSheet, league, setLeague, saveLeague, vault, saveVault, lgLineupTab, lgCards, lgLeagueTab, lgHist, calHTML, newsHTML, psHTML, boxSheet, sheet, closeSheet, msgBox, lineupErrs, lgTeamName, lgName, gameLabel, keepMgr, avOf, luRoleMap, legendStat, clubBookHTML, histPanel, lgFake, drawAvatars, MODE, uniSw, UNI_DEF, batLine, pitLine, clubSet, clubMake }, extWatch, view, after, retirePanel, restorePanel, boxSheet, gfx, fieldHTML, _x: X, _st: ST, _reload() { ST.lg = undefined; ST.on = undefined; } };
 })();
 window.ModesUI = ModesUI;

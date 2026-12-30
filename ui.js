@@ -117,7 +117,7 @@
   function posText(me) { return (me.pos === 'RP' && me.flags && me.flags.closer ? '마무리투수' : Sim.posName(me)) + (me.twoWay ? ' · 이도류' : ''); }
 
   // ---------- 픽셀 아바타 ----------
-  function drawAvatar(cv, seed, color) {
+  function drawAvatar(cv, seed, color) { if (window.DotFace && DotFace(cv, seed, color)) return;
     const N = 16, ctx = cv.getContext('2d');
     cv.width = N; cv.height = N;
     let s = (seed * 9301 + 49297) % 233280; const rnd = () => (s = (s * 9301 + 49297) % 233280) / 233280;
@@ -936,7 +936,13 @@
     return by;
   }
   // 빌드 129 (사용자 요청): 홈의 [명예의 전당] 하나로 들어와 위에서 고른다
-  const hallShell = (on, body) => pageShell('명예의 전당', `<div class="seg" style="margin-bottom:12px">${[['lineup', '🧤 골든글러브'], ['records', '📖 부문별 역대 기록']].map(([k, t]) => `<button class="${k === on ? 'on' : ''}" aria-pressed="${k === on}" data-act="page" data-v="${k}">${t}</button>`).join('')}</div>${body}`);
+  const hallShell = (on, body) => pageShell('명예의 전당', `<div class="seg" style="margin-bottom:12px">${[['lineup', '🧤 골든글러브'], ['records', '📖 역대 기록'], ['mgrs', '🧢 감독']].map(([k, t]) => `<button class="${k === on ? 'on' : ''}" aria-pressed="${k === on}" data-act="page" data-v="${k}">${t}</button>`).join('')}</div>${body}`);
+  // 감독 명예의 전당 (사용자 요청 2026-12-30). 점수는 mgr.js mgSc, 이 기기의 기록만
+  function viewMgrs() {
+    const D = window.Mgr ? Mgr.hofList() : [], N = window.Mgr ? Mgr.HOFS : 2000, H = D.filter(r => r.hof), W = D.filter(r => !r.hof), no = '<div class="small muted">아직 없다</div>';
+    const row = (r, i) => `<details class="hm"><summary>${i == null ? '' : `<i class="hm-n n${i + 1}">${i + 1}</i>`}<span class="hm-t"><b>${esc(r.n)}</b>${r.on ? '<em>현역</em>' : ''}<small>${esc(r.tms)} · ${r.y0}~${r.y1}</small><small>${r.yr}시즌 ${r.w}승 ${r.l}패 · 우승 ${r.ks}번</small>${r.hof ? '' : `<span class="hm-b" role="img" aria-label="${N}점 가운데 ${r.sc}점"><i style="width:${Math.min(100, r.sc / N * 100)}%"></i></span>`}</span><b class="num hm-s">${r.sc.toLocaleString()}${r.hof ? '' : `<small>/ ${N.toLocaleString()}</small>`}</b></summary><div class="hm-d">${r.rows.map(x => `<p><span>${x[0]} ${x[1]}</span><b class="num">${x[2].toLocaleString()}</b></p>`).join('')}</div></details>`;
+    return hallShell('mgrs', `<div class="panel"><h3>감독 명예의 전당</h3>${H.map(row).join('') || no}</div>${W.length ? `<div class="panel"><h3>도전 중인 감독</h3>${W.map(r => row(r)).join('')}</div>` : ''}`);
+  }
   function viewLineup() {
     const tab = App.lu.tab === 'season' ? 'season' : 'all';
     let rows = null, sub = '전체 플레이어';
@@ -1134,6 +1140,23 @@
     else keys.forEach(k => r[k] = c.r[k]);
     c.r = r; c.rRole = c.role;
   }
+  // 커리어 선수 만들기 화면(make.js)이 읽고 적는 자리. 인생모드의 Life.mk 와 같은 모양이다 (사용자 요청 2026-12-28)
+  let CRC = null;
+  const crMk = {
+    career: 1, get BAT() { return Sim.BAT; }, get PIT() { return Sim.PIT; }, get KO() { return Sim.LABEL; }, get SUM() { return Sim.BAL.startSum; }, get until() { return Sim.BAL.trainFocus.untilAge - 1; }, disp: v => Sim.disp(v), isP: p => p === 'P',
+    POS: [['P', '투수'], ['C', '포수'], ['1B', '1루수'], ['2B', '2루수'], ['3B', '3루수'], ['SS', '유격수'], ['LF', '좌익수'], ['CF', '중견수'], ['RF', '우익수'], ['DH', '지명타자']],
+    ovr: () => Sim.disp(Sim.ovrAt(App.create.r, simPos(App.create.pos))),
+    c() {
+      const a = App.create; if (CRC && CRC.a === a) return CRC;
+      return CRC = { a, school: null, get num() { return a.num; }, set num(v) { a.num = v; }, get r() { return a.r; }, get tf() { return a.tf || (a.tf = []); }, get pos() { return a.role === 'P' ? 'P' : a.pos; } };
+    },
+    setPos(v) { const a = App.create, role = v === 'P' ? 'P' : 'B'; if (role !== a.role) { a.role = role; a.tf = role === 'P' ? ['vel', 'ctl'] : ['con', 'pow']; a.candSeed = (Math.random() * 1e9) >>> 0; } a.pos = v === 'P' ? 'SP' : v; rollCands(); },
+    focus(k) { const f = App.create.tf || (App.create.tf = []), i = f.indexOf(k); if (i >= 0) f.splice(i, 1); else { f.push(k); if (f.length > 2) f.shift(); } },
+    zero() { App.create.r = null; rollCands(); },
+    rand() { const a = App.create; a.candSeed = (Math.random() * 1e9) >>> 0; a.r = null; rollCands(); (a.role === 'P' ? Sim.PIT : Sim.BAT).forEach(k => { a.r[k] = a.cands[0].r[k]; }); },
+    schools: () => GAME_DATA.eliteSchools.map(s => { return { n: s.name, team: s.team, type: s.rg || GAME_DATA.regions[s.team], g: { LG: 0, DS: 0, KW: 0, SSG: 1, KT: 1, HH: 2, KIA: 3, SS: 4, LT: 5, NC: 5 }[s.team], club: GAME_DATA.teams.find(t => t.id === s.team).name }; }),
+    set(o) { const a = App.create, i = HANDS.findIndex(h => h[0] === o.th && h[1] === o.bh); a.name = o.name; a.hand = Math.max(0, i); a.hsName = o.school; a.hometown = o.team; },
+  };
   const crLeft = c => Sim.BAL.startSum - (c.role === 'P' ? Sim.PIT : Sim.BAT).reduce((a, k) => a + c.r[k], 0);
   function viewCreate() {
     const c = App.create;
@@ -1156,7 +1179,7 @@
         ${c.role === 'P' ? '<div class="tiny muted" style="margin-top:2px">고교 시절은 선발로 던진다. 보직(선발·불펜·마무리)은 고교를 졸업할 때 고른다.</div>' : `<div class="seg pos9">${posList.map(p => `<button class="${c.pos === p ? 'on' : ''}" data-act="cr-pos" data-v="${p}">${{ C: '포수', '1B': '1루', '2B': '2루', '3B': '3루', SS: '유격', OF: '외야', LF: '좌익', CF: '중견', RF: '우익', DH: '지명', SP: '선발', RP: '불펜', CL: '마무리' }[p]}</button>`).join('')}</div>${/^(LF|CF|RF)$/.test(c.pos) ? '<div class="tiny muted" style="margin-top:4px">좌익수·중견수·우익수는 이름만 다르고 능력치 계산과 기록은 모두 같은 외야수로 친다.</div>' : c.pos === 'DH' ? '<div class="tiny muted" style="margin-top:4px">지명타자는 수비를 하지 않고 타격만 한다. 수비 기여가 없어서 같은 성적이라도 WAR가 낮게 나온다.</div>' : ''}`}
         <div class="grid2">
           <div><label class="f">투타</label><select class="t" id="cr-hand">${HANDS.map((h, i) => `<option value="${i}" ${c.hand === i ? 'selected' : ''}>${h[2]}</option>`).join('')}</select></div>
-          <div><label class="f">고등학교</label><select class="t" id="cr-hs">${GAME_DATA.eliteSchools.map(s => `<option value="${esc(s.name)}" ${c.hsName === s.name ? 'selected' : ''}>${esc(s.name)} (${GAME_DATA.regions[s.team]})</option>`).join('')}</select></div>
+          <div><label class="f">고등학교</label><select class="t" id="cr-hs">${GAME_DATA.eliteSchools.map(s => `<option value="${esc(s.name)}" ${c.hsName === s.name ? 'selected' : ''}>${esc(s.name)} (${s.rg || GAME_DATA.regions[s.team]})</option>`).join('')}</select></div>
         </div>
         <div class="tiny muted" style="margin-top:6px">실력이 상위 라운드감이면 고등학교 연고 구단이 드래프트에서 먼저 관심을 보인다.</div>
         <label class="f">훈련 부스트</label>
@@ -2866,6 +2889,7 @@
     else if (App.view === 'guide') html = viewGuide();
     else if (App.view === 'notice') html = viewNotice();
     else if (App.view === 'patch') html = viewPatch();
+    else if (App.view === 'mgrs') html = viewMgrs();
     else if (App.view === 'lineup') html = viewLineup();
     else if (App.view === 'records') html = viewRecords();
     else if (/^x-/.test(App.view) && window.ModesUI) html = ModesUI.view(App.view);   // 확장 모드 (modes-ui.js)
@@ -3128,7 +3152,7 @@
     return `<div class="panel"><h3>저장</h3><div class="small">진행 상황은 이 브라우저에 자동으로 저장된다. 공간을 아끼려고 압축해서 담는다.</div><div class="row l-stat" style="gap:8px"><div class="l-bar${p > 85 ? ' red' : ''}"><i style="width:${p}%"></i></div><b class="num">${p}%</b></div><div class="tiny muted">저장 공간 약 5MB 중 ${mb(a)} 사용</div>
       <div class="sv-g">${SAVE_G.map(([t], i) => `<div class="${t === cur ? 'me' : ''}"><span>${t}</span><div class="l-bar"><i style="width:${N[i] ? Math.max(1, Math.round(N[i] / MAX * 100)) : 0}%"></i></div><b class="num">${mb(N[i])}</b></div>`).join('')}</div>${N[0] ? `<div class="sv-tip${p >= 70 ? ' warn' : ''}">${p >= 70 ? '⚠️ <b>저장 공간이 얼마 남지 않았다.</b> ' : '💡 저장 공간이 부족하면 '}진행 중인 커리어모드를 은퇴까지 마무리하자. 커리어모드가 쓰던 ${mb(N[0])}가 비워진다. 은퇴한 선수는 선수보관함에 남길 수 있다.</div>` : p >= 70 ? '<div class="sv-tip warn">⚠️ <b>저장 공간이 얼마 남지 않았다.</b> 하지 않는 모드를 마무리하면 공간이 비워진다.</div>' : ''}</div>`;
   }
-  window.GG = { saveBox, _pk: { Pk, PK, packNow, packStr }, App, champScene, award: awardNow, store, $modal, render, save, armed, drawAvatar, TEAMCOLOR, cardData, standingsHTML, recTable, teamRoster, awardsHTML, barsHTML, cardBg, lbFetch, sbAuth, LB_ON, LOCALHOST, openCard, cardAw: a => sortAw(mergeAw(a.filter(awKeep))), cardTrophy: trophyList };   // lbFetch·LB_ON·LOCALHOST: 단장모드 온라인 서버용
+  window.GG = { crMk, saveBox, _pk: { Pk, PK, packNow, packStr }, App, champScene, award: awardNow, store, $modal, render, save, armed, drawAvatar, TEAMCOLOR, cardData, standingsHTML, recTable, teamRoster, awardsHTML, barsHTML, cardBg, lbFetch, sbAuth, LB_ON, LOCALHOST, openCard, cardAw: a => sortAw(mergeAw(a.filter(awKeep))), cardTrophy: trophyList };   // lbFetch·LB_ON·LOCALHOST: 단장모드 온라인 서버용
   document.addEventListener('click', e => {
     const el = e.target.closest('[data-act]');
     if (!el) return;
