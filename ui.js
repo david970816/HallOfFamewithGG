@@ -2087,8 +2087,41 @@
     else if (act === 'cd-done') { App.cdSeen = C.key; App.cd = null; App.view = C.back || 'main'; render(); window.scrollTo(0, 0); showEvent(); return; }
     render(); const box = document.getElementById('cd-list'); if (box) box.scrollTop = box.scrollHeight;
   }
+  // ---------- 빌드 135 (사용자 요청): 계약 제안 — 요약 목록 → 상세 계약서(조건 고르기) → 사인 ----------
+  function offerCard(o) {
+    return `<button class="btn block of-card" data-act="of-open" data-v="${o.i}" style="--tc:${TEAMCOLOR(o.team)}"><span class="of-top"><b>${esc((o.lg ? o.lg + ' ' : '') + o.name)}</b>${o.rank ? `<small>${esc(o.rank)}</small>` : ''}${o.tag ? `<i>${esc(o.tag)}</i>` : ''}</span>
+      <span class="of-main">${o.yrs}년 총액 ${Sim.man(o.total)}</span><span class="of-sub">${o.bon ? `계약금 ${Sim.man(o.bon)} · ` : ''}연 ${Sim.man(o.sal)}${o.seat ? ` · ${esc(o.seat)}` : ''}${o.fee ? `<br>구단이 받는 이적료 ${Sim.man(o.fee)}` : ''}</span></button>`;
+  }
+  function eventChoices(st, it) {
+    const L = Sim.offerList(st), btn = (c, i) => `<button class="btn block" data-act="choose" data-v="${i}">${esc(c)}</button>`;
+    if (!L) return it.ch.map(btn).join('');
+    const by = {}; L.forEach(o => { by[o.i] = o; });
+    const cards = it.ch.map((c, i) => by[i] ? offerCard(by[i]) : null), rest = it.ch.map((c, i) => by[i] ? null : btn(c, i));
+    return `<div class="tiny muted">제안을 누르면 자세한 계약 내용을 볼 수 있다.</div>` + (it.id === 'fa' ? cards.concat(rest) : cards.map((x, i) => x || rest[i])).filter(Boolean).join('');
+  }
+  function offerBody() {
+    const F = App.of, D = F.D, st = App.st, me = st.me, s = F.sel, k = Sim.offerCalc(D, s), o = F.o || {}, man = Sim.man, opt = (k.opts || []).reduce((a, x) => a + x.amt, 0);
+    const seg = (key, t, names, tip) => `<div class="of-pick"><b>${t}</b><div class="seg">${names.map((n, i) => `<button class="${(s[key] || 0) === i ? 'on' : ''}" data-act="of-set" data-k="${key}" data-v="${i}">${n}</button>`).join('')}</div><div class="tiny muted">${tip}</div></div>`;
+    const seat = D.seat;
+    const rows = [['기간', `${k.yrs}년 (${k.yrs > 1 ? `${k.y0}~${k.until}` : k.until}년)`], ['보장 총액', man(k.total)], ['계약금', k.bon ? man(k.bon) : '없음'], ['연봉', `${man(k.salary)}${F.i != null && me.salary ? ` (지금 ${man(me.salary)})` : ''}`],
+      ['옵션', opt ? k.opts.map(x => esc(Sim.optTxt(x))).join('<br>') + '<br><small>해마다 따로 본다</small>' : '없음'], opt ? ['최대 총액', `${man(k.total + opt * k.yrs)} (옵션을 모두 채우면)`] : null,
+      seat ? ['맡을 자리', esc(seat)] : null, ['주전', k.role ? '보장 (계약이 끝날 때까지)' : '보장 없음'], k.post ? ['해외 협조', '구단이 포스팅을 돕는다'] : null, o.fee ? ['이적료', `${man(o.fee)} (원래 구단이 받는다)`] : null, o.comp ? ['FA 보상', `${esc(o.comp)} (새 구단이 내준다)`] : null].filter(Boolean);
+    return `<div class="of-head" style="--tc:${TEAMCOLOR(D.team)}"><b>${esc(D.name)}</b><small>${esc([D.rank, o.tag].filter(Boolean).join(' · '))}</small>${F.i != null ? '<span class="spacer"></span><button class="btn small" data-act="of-back">‹ 뒤로</button>' : ''}</div>
+      <div class="kv-list of-kv">${rows.map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('')}</div>
+      ${D.adj ? seg('cash', '돈 받는 방법', ['구단안', '계약금 많이', '연봉 많이'], '계약금을 늘리면 총액이 조금 줄고, 연봉을 늘리면 조금 는다.')
+        + seg('opt', '성적 옵션', ['없음', '조금', '크게'], '보장액을 줄이는 대신 성적을 내면 더 받는다.')
+        + (D.role ? seg('role', '주전 보장', ['넣지 않는다', '넣는다'], '연봉이 조금 줄지만 부진해도 계속 기회를 받는다.') : '')
+        + (D.post ? seg('post', '해외 진출 협조', ['넣지 않는다', '넣는다'], '연봉이 조금 줄지만 해외에서 관심을 보이면 구단이 포스팅을 돕는다.') : '')
+        : '<div class="tiny muted" style="margin-top:10px">짧거나 작은 계약이라 세부 조건은 구단이 정한 대로 간다.</div>'}`;
+  }
+  function showOffer() {
+    const F = App.of, sh = $modal.querySelector('.sheet'); if (!F || !sh) return;
+    [...sh.querySelectorAll('.bubble, .choices')].forEach(e => e.remove());
+    sh.insertAdjacentHTML('beforeend', `<div class="choices of-wrap"><div class="of-body">${offerBody()}</div><button class="btn primary block" data-act="of-sign">이 조건으로 사인한다</button>${F.i != null ? '<button class="btn block" data-act="of-back">‹ 뒤로 (제안 다시 보기)</button>' : ''}</div>`);
+    sh.scrollTop = 0;
+  }
   function showEvent() {
-    const st = App.st;
+    const st = App.st; App.of = null;
     const it = Sim.pendingItem(st);
     if (!it) { $modal.innerHTML = ''; return; }
     { const key = st.seed + '|' + st.year + '|' + st.me.stage; if (it.id === 'draft' && App.cdSeen !== key && window.Life && Life.px) { $modal.innerHTML = ''; App.cd = Object.assign(cdMake(st, it.ctx), { key, back: App.view === 'cdraft' ? 'main' : App.view }); App.view = 'cdraft'; render(); window.scrollTo(0, 0); cdAuto(); return; } }   // 지명식 먼저
@@ -2096,8 +2129,9 @@
     $modal.innerHTML = `<div class="overlay"><div class="sheet">
       <div class="speaker"><div class="avatar-sq">${esc(who.slice(0, 1))}</div><div><b>${esc(who)}</b><span class="chip">${esc(it.cat || '')}</span></div><span class="spacer"></span><span class="tiny muted">${it.id === 'intlCall' ? `${st.year - 1}년 시즌 중 · ${st.me.age - 1}세` : it.id === 'draft' || it.id === 'usDirect' ? `${st.year - 1}년 ${it.id === 'draft' ? '9월' : '여름'} · ${st.me.age - 1}세` : `${st.year - 1}년 겨울 · ${st.me.age}세`}</span></div>
       <div class="bubble">${esc(it.text)}</div>
-      ${App.reaction == null ? `<div class="choices">${it.ch.map((c, i) => `<button class="btn block" data-act="choose" data-v="${i}">${esc(c)}</button>`).join('')}</div>` : ''}
+      ${App.reaction == null ? `<div class="choices">${eventChoices(st, it)}</div>` : ''}
     </div></div>`;
+    if (it.id === 'terms' && it.ctx.step === 0 && st.me.contract) { App.of = { i: null, sel: {}, D: Sim.offerOpen(st, null) }; showOffer(); }   // 협상으로 합의한 계약: 세부 조건만 고른다
   }
   function showReaction(text, after, r) {
     const sheet = $modal.querySelector('.sheet');
@@ -3161,10 +3195,14 @@
       case 'ps-mine': { const j = psMyRound(App.res.league.post, App.st.me.team, App.ps.idx); if (j > App.ps.idx) { App.ps.idx = j; App.ps.shown = 0; App.ps.playing = false; } render(); window.scrollTo(0, 0); break; }
       case 'ps-all': App.ps.idx = App.res.league.post.rounds.length; App.ps.playing = false; render(); window.scrollTo(0, 0); break;
       case 'ps-skip': case 'ps-done': App.view = 'result'; render(); window.scrollTo(0, 0); break;
+      case 'of-open': { const i = +v, o = (Sim.offerList(App.st) || []).find(x => x.i === i); if (o) { App.of = { i, o, sel: {}, D: Sim.offerOpen(App.st, i) }; showOffer(); } break; }
+      case 'of-set': { const b = $modal.querySelector('.of-body'); if (App.of && b) { App.of.sel[el.dataset.k] = +v; b.innerHTML = offerBody(); } break; }
+      case 'of-back': showEvent(); break;
+      case 'of-sign': if (!App.of) break;   // 아래 choose와 같은 길로 간다
       case 'choose': {
         const cur = Sim.pendingItem(App.st), curId = cur && cur.id, curTid = cur && cur.ctx && cur.ctx.tid;
         if (curId === 'intlCall' && App.cg) { App.cg.snapI[curTid] = JSON.stringify(App.st); App.cg.calls.push({ tid: curTid, v: +v }); }   // 빌드 103: 결승을 직접 하면 여기서 다시 계산
-        const r = Sim.choose(App.st, +v);
+        const r = act === 'of-sign' ? Sim.signOffer(App.st, App.of.i, App.of.sel) : Sim.choose(App.st, +v); App.of = null;
         save();
         // 결과 화면의 국제대회 칸에 소집 결과를 적어 둔다
         if (curId === 'intlCall' && App.res && App.res.intl) { const e = App.res.intl.find(x => x.id === curTid); if (e) e.outcome = r && r.intl ? r.intl.result : '소집 고사'; }

@@ -492,6 +492,16 @@ table.lg tr.me td { background: rgba(196,53,43,.1); font-weight: 800; }
 .bubble { background: var(--paper2); border-radius: 4px 14px 14px 14px; padding: 12px 14px; font-size: 15px; line-height: 1.55; }
 .choices { display: grid; gap: 8px; margin-top: 14px; }
 .choices .btn { text-align: left; }
+/* 빌드 135: 계약 제안 카드와 상세 계약서 */
+.choices .of-card { display: grid; gap: 2px; border-left: 5px solid var(--tc); position: relative; padding-right: 26px; }
+.of-card::after { content: '›'; position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-size: 20px; color: var(--mute); }
+.of-top { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; } .of-top small { color: var(--mute); font-weight: 600; font-size: 12px; }
+.of-top i { font-style: normal; font-size: 11px; font-weight: 800; padding: 1px 7px; border-radius: 99px; background: var(--paper2); color: var(--ink2); }
+.of-main { font-size: 16px; font-weight: 800; } .of-sub { font-size: 12.5px; font-weight: 600; color: var(--ink2); line-height: 1.45; }
+.of-wrap { margin-top: 4px; }
+.of-head { display: flex; gap: 8px; align-items: baseline; border-left: 5px solid var(--tc); padding-left: 10px; margin-bottom: 10px; } .of-head b { font-size: 18px; } .of-head small { color: var(--mute); font-weight: 700; font-size: 12.5px; }
+.of-kv { background: var(--paper2); border-radius: 12px; padding: 12px; } .of-kv div { grid-template-columns: 62px 1fr; } .of-kv small { color: var(--mute); font-weight: 600; }
+.of-pick { margin-top: 12px; display: grid; gap: 5px; } .of-pick > b { font-size: 13.5px; }
 .reaction { margin-top: 12px; padding: 10px 12px; border-left: 3px solid var(--red); background: var(--paper2); border-radius: 6px; font-size: 14px; animation: up .3s ease both; }
 
 /* ---------- 은퇴 ---------- */
