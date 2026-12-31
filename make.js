@@ -628,14 +628,19 @@
   const $ = id => document.getElementById(id), esc = s => String(s).replace(/[&<>"']/g, m => '&#' + m.charCodeAt(0) + ';');
   const STEP = ['선수', '능력치 · 유형 · 폼', '학교'], GR = [['0', '서울'], ['1', '경인 · 강원'], ['2', '충청'], ['3', '전라'], ['4', '경북'], ['5', '경남']];   // 학교는 두 모드 모두 지역으로 나눈다 (사용자 요청 2026-12-29)
   let A = null, c = null, n = 0, sch = null, key = '', msg = '';
-  const pit = () => A.isP(c.pos), keys = () => pit() ? A.PIT : A.BAT, sum0 = () => A.SUM || A.CR0 * 6, left = () => sum0() - keys().reduce((a, k) => a + c.r[k], 0), named = () => Custom.name() !== Custom.DEF.n;
+  const pit = () => A.isP(c.pos), keys = () => pit() ? A.PIT : A.BAT, sum0 = () => A.sum ? A.sum(c) : A.SUM || A.CR0 * 6, left = () => sum0() - keys().reduce((a, k) => a + c.r[k], 0), named = () => Custom.name() !== Custom.DEF.n;
+  // 배경마다 능력치 합이 다르다: 배경을 바꾸면 늘거나 준 만큼 위에서부터 한 점씩 고르게 나눈다. 손으로 옮긴 값은 그대로 남는다. p0 = 지금 들어 있는 배경 몫
+  function fit(p0) {
+    const K = keys(), p1 = sum0() - A.CR0 * 6, e = (p, i) => Math.sign(p) * Math.floor((Math.abs(p) + K.length - 1 - i) / K.length), add = (k, d) => { c.r[k] = Math.max(26, Math.min(58, c.r[k] + d)); };
+    K.forEach((k, i) => add(k, e(p1, i) - e(p0, i))); for (let i = 0; i < 400 && left() < 0; i++) add(K[i % K.length], -1);
+  }
   const seg = (k, L, cur) => `<div class="czr">${L.map(([v, t]) => `<button class="czb${cur === v ? ' on' : ''}" data-bt="${k}" data-v="${esc(v)}" aria-pressed="${cur === v}">${esc(t)}</button>`).join('')}</div>`;
   const find = () => sch && sch.find(x => x.n === c.school);
   const body = {
     info: () => `<h2>포지션</h2>${seg('pos', A.POS, pit() ? 'P' : c.pos)}${Custom.row('bh')}${Custom.row('th')}${A.career ? '' : `<h2>출신</h2>${seg('region', A.REGIONS.map(x => [x, x]), c.region)}`}`,
     abil: () => { const rec = A.career ? c.tf : A.DIRS[c.dir] || [], l = left(); return `<div class="bta"><span>남은 점수 <b class="${l ? 'w' : ''}">${l}</b></span><span>OVR <b>${A.ovr(c)}</b></span><button class="czb" data-bt="zero">초기화</button>${A.career ? '<button class="czb" data-bt="rand">무작위</button>' : ''}</div>${keys().map(k => `<div class="btr"><b>${A.KO[k]}${rec.includes(k) ? `<i>${A.career ? '부스트' : '추천'}</i>` : ''}</b><button class="czb" data-bt="r" data-k="${k}" data-v="-1" aria-label="${A.KO[k]} 내리기"${c.r[k] <= 26 ? ' disabled' : ''}>−</button><input type="range" data-btr="${k}" min="26" max="58" value="${c.r[k]}" aria-label="${A.KO[k]}" aria-valuetext="${A.disp(c.r[k])}"><button class="czb" data-bt="r" data-k="${k}" data-v="1" aria-label="${A.KO[k]} 올리기"${c.r[k] >= 58 || l <= 0 ? ' disabled' : ''}>＋</button><output>${A.disp(c.r[k])}</output></div>`).join('')}`; },
     tf: () => `<h2>훈련 부스트</h2><div class="btl">${keys().map(k => `<button class="${c.tf.includes(k) ? 'on' : ''}" data-bt="tf" data-v="${k}" aria-pressed="${c.tf.includes(k)}"><b>${A.KO[k]}</b><small>지금 ${A.disp(c.r[k])}</small></button>`).join('')}</div>`,
-    dir: () => `<h2>희망 유형</h2>${seg('dir', (pit() ? ['구위', '제구', '변화구', '이닝이터', '밸런스'] : ['교타', '장타', '출루', '기동', '수비', '밸런스']).map(x => [x, x]), c.dir)}<h2>중학교 배경</h2><div class="btl">${A.bg.map(([k, t, s]) => `<button class="${(c.bg || 'none') === k ? 'on' : ''}" data-bt="bg" data-v="${k}" aria-pressed="${(c.bg || 'none') === k}"><b>${esc(t)}</b><small>스카우트 관심 ${s}</small></button>`).join('')}</div>`,
+    dir: () => `<h2>희망 유형</h2>${seg('dir', (pit() ? ['구위', '제구', '변화구', '이닝이터', '밸런스'] : ['교타', '장타', '출루', '기동', '수비', '밸런스']).map(x => [x, x]), c.dir)}<h2>중학교 배경</h2><div class="btl">${A.bg.map(([k, t, s, p]) => `<button class="${(c.bg || 'none') === k ? 'on' : ''}" data-bt="bg" data-v="${k}" aria-pressed="${(c.bg || 'none') === k}"><b>${esc(t)}</b><small>능력치 ${p > 0 ? '+' + p : p} · 스카우트 ${s}</small></button>`).join('')}</div>`,
     set: () => `<h2>주전 경쟁</h2>${seg('diff', Object.entries(A.DIFF).map(([k, x]) => [k, x.n]), c.diff || 'norm')}<h2>경기에서 고르는 횟수</h2>${seg('pace', Object.entries(A.PACE).filter(([k]) => k !== 'custom').map(([k, x]) => [k, x.n]), c.pace || 'full')}`,
   };
   const card = x => `<button class="${c.school === x.n ? 'on' : ''}" data-bt="school" data-v="${esc(x.n)}" aria-pressed="${c.school === x.n}"><canvas data-sc="${esc(x.n)}" width="72" height="96"></canvas><span><b>${esc(x.n)} <i>${esc(x.type)}</i></b><small>${esc(x.f)}</small><small class="d">고려할 점: ${esc(x.w)}</small><em>전국 전력 ${x.nat}위 / ${x.of} · 예상 보직 ${x.role}</em><em>같은 포지션 ${x.cnt}명 · 훈련 시설 ${x.fac}</em><em>감독 육성 ${x.youth} · 스카우트 ${x.sc}</em></span></button>`;
@@ -660,8 +665,8 @@
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-bt]'); if (!b || !c) return; const k = b.dataset.bt, v = b.dataset.v, y = $('cover').scrollTop;
     if (A.career && ['pos', 'tf', 'zero', 'rand'].includes(k)) A[{ pos: 'setPos', tf: 'focus', zero: 'zero', rand: 'rand' }[k]](v);
-    else if (k === 'pos') { const was = pit(); c.pos = v; if (was !== pit()) { for (const q of A.BAT.concat(A.PIT)) c.r[q] = A.CR0; c.dir = '밸런스'; } }
-    else if (k === 'r') { const q = b.dataset.k, d = +v; if (d < 0 || left() > 0) c.r[q] = Math.max(26, Math.min(58, c.r[q] + d)); } else if (k === 'zero') { for (const q of A.BAT.concat(A.PIT)) c.r[q] = A.CR0; } else if (['region', 'dir', 'bg', 'diff', 'pace', 'school'].includes(k)) c[k] = v; else return;
+    else if (k === 'pos') { const was = pit(); c.pos = v; if (was !== pit()) { for (const q of A.BAT.concat(A.PIT)) c.r[q] = A.CR0; c.dir = '밸런스'; fit(0); } }
+    else if (k === 'r') { const q = b.dataset.k, d = +v; if (d < 0 || left() > 0) c.r[q] = Math.max(26, Math.min(58, c.r[q] + d)); } else if (k === 'zero') { for (const q of A.BAT.concat(A.PIT)) c.r[q] = A.CR0; fit(0); } else if (['region', 'dir', 'bg', 'diff', 'pace', 'school'].includes(k)) { const p0 = A.career ? 0 : sum0() - A.CR0 * 6; c[k] = v; if (k === 'bg') fit(p0); } else return;
     Custom.opts(); $('cover').scrollTop = y; const f = document.querySelector(`[data-bt="${k}"]${b.dataset.k ? `[data-k="${b.dataset.k}"]` : ''}${v != null ? `[data-v="${CSS.escape(v)}"]` : ''}`); if (f) f.focus({ preventScroll: true });
   });
   document.addEventListener('input', e => {

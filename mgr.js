@@ -427,7 +427,7 @@ const Mgr = (() => {
   const CTR = { cut: 5 };
   const ctOf = (lg, p) => L.ctAny(lg.G.w, lg, p.id);
   function ctrList(lg) {
-    const fo = faOpenIds(lg), y = lg.year, fa = new Set(((lg.G.w.lfa || {}).who || []).filter(x => String(lg.G.w.lfa.y) === String(y)).map(x => x.id)); return lg.own.concat(Object.keys(lg.cards)).map(id => who(lg, id)).filter(p => p && !p.foreign && !p.filler && !p.ret && !fo.has(p.id) && !fa.has(p.id)).map(p => [p, ctOf(lg, p)]).filter(([, c]) => c && c.y1 != null && c.y1 <= y).sort((a, b) => ov(b[0]) - ov(a[0]) || (a[0].id < b[0].id ? -1 : 1));
+    const fo = faOpenIds(lg), y = lg.year, fa = new Set(((lg.G.w.lfa || {}).who || []).filter(x => String(lg.G.w.lfa.y) === String(y)).map(x => x.id)); return lg.own.concat(Object.keys(lg.cards)).map(id => who(lg, id)).filter(p => p && !p.foreign && !p.filler && !p.ret && !fo.has(p.id) && !fa.has(p.id)).map(p => [p, ctOf(lg, p)]).filter(([, c]) => c && c.y1 != null && (c.due != null ? c.due : c.y1) <= y).sort((a, b) => ov(b[0]) - ov(a[0]) || (a[0].id < b[0].id ? -1 : 1));
   }
   function ctrRec(lg, A) {   // 운영팀 추천
     const by = {}; for (const [p] of A) { const a = kage(p); by[p.id] = a >= 35 ? 1 : a >= 30 || ov(p) < 60 ? 2 : 3; if (by[p.id] === 2 && ov(p) < 60) by[p.id] = 1; }
