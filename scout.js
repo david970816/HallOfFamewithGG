@@ -8,7 +8,7 @@
 window.Sct = (() => {
   const M = Modes, L = Life.LG, T = M._t, MAXR = 3, DAY = '09-17';
   const LV = {
-    h: { n: '고교', len: 26, s: '03-20', e: '09-10', up: 13, T: ['덕수고', '경남고', '광주일고', '휘문고', '부산고', '대구고', '충암고', '장충고', '배재고', '서울고', '천안북일고', '유신고', '인천고', '강릉고', '세광고', '마산용마고', '경북고', '선린인터넷고', '야탑고', '대전고', '청주고', '군산상고', '포항제철고', '상원고'], c: [72, 48, 24], ov: [65, 17], pot: [0, 6], gem: 0.02, step: 3.5, age: 19 },
+    h: { n: '고교', len: 26, s: '03-20', e: '09-10', up: 13, T: ['덕수고', '경남고', '광주일고', '휘문고', '부산고', '대구고', '충암고', '장충고', '배재고', '서울고', '천안북일고', '유신고', '인천고', '강릉고', '세광고', '마산용마고', '경북고', '선린인터넷고', '야탑고', '대전고', '청주고', '군산상고', '포항제철고', '상원고'], c: [84, 48, 24], ov: [65, 17], pot: [0, 6], gem: 0.02, step: 3.5, age: 19 },
     c: { n: '대학', len: 22, s: '03-25', e: '10-20', up: 9, T: ['연세대', '고려대', '성균관대', '한양대', '동국대', '경희대', '홍익대', '중앙대'], c: [24, 16], ov: [66, 16], pot: [-2, 4], gem: 0.02, step: 2, age: 23 },
     i: { n: '독립리그', len: 40, s: '03-30', e: '10-10', up: 9, T: ['연천 미라클', '성남 맥파이스', '가평 웨일스', '용인 드래곤즈', '화성 코리요', '수원 파인이그스'], c: [48], ov: [61, 17], pot: [-8, 3], gem: 0.035, step: 1 },
   }, POOL = ['SP', 'SP', 'SP', 'RP', 'RP', 'C', 'SS', '2B', '3B', '1B', 'CF', 'LF', 'RF'], PB = ['con', 'pow', 'eye', 'spd', 'def', 'arm'], PP = ['vel', 'ctl', 'stf', 'brk', 'sta', 'men'], KO = { con: '컨택', pow: '파워', eye: '선구안', spd: '주력', def: '수비', arm: '어깨', vel: '구속', ctl: '제구', stf: '구위', brk: '변화구', sta: '체력', men: '멘탈' };
@@ -62,18 +62,20 @@ window.Sct = (() => {
     });
   }
   // ---------- 드래프트 ----------
-  const val = (lg, p) => ov(p) + ((p.pot || 60) - 62) * 0.12 + (u01(lg, `v|${lg.year}|${p.id}`) - 0.5) * 7;   // 구단들이 보는 값어치: 지금 실력이 먼저, 잠재력은 흐릿하게
+  const val = (lg, p) => ov(p) + Math.max(0, (p.pot || 60) - ov(p)) * L.DR.up * clamp((27 - p.age) / 8, 0.15, 1) + (p.age >= 22 ? 1 : 0) + (u01(lg, `v|${lg.year}|${p.id}`) - 0.5) * 6;   // 스카우트들의 평균적인 값어치 (구단마다의 판단은 L.drEye)
   function board(lg) { const S = st(lg), g = new Set(S.got.map(x => x.p.id)); return ['h', 'c', 'i'].flatMap(k => list(lg, k)).filter(p => last(p) && !S.no[p.id] && !g.has(p.id)).map(p => [p, val(lg, p)]).sort((a, b) => b[1] - a[1]); }
   const vRound = o => o >= 85 ? 0 : o >= 78 ? 1 : 2;
   function draft(lg, order, N, want) {
-    const S = st(lg), y = lg.year, B = board(lg), rk = new Map(B.map((x, i) => [x[0].id, i])), nt = order.length, out = [], me = order.indexOf(lg.my), left = new Set(B.map(x => x[0].id)), byId = new Map(B.map(x => [x[0].id, x[0]])), ask = S.dr.filter(id => left.has(id)), note = [], R = T.makeRng(T.hash(`${lg.seed}|amd|${y}`)), VR = {};
+    const S = st(lg), y = lg.year, B = board(lg), rk = new Map(B.map((x, i) => [x[0].id, i])), nt = order.length, out = [], me = order.indexOf(lg.my), left = new Set(B.map(x => x[0].id)), byId = new Map(B.map(x => [x[0].id, x[0]])), ask = S.dr.filter(id => left.has(id)), note = [], VR = {};
+    // 구단 판단 (2026-12-31 사용자 요청): 성향 · 잠재력과 나이 · 부족한 자리. 인생모드와 같은 규칙이다. 우리 구단은 스카우트팀의 눈이 좋을수록 정확하다
+    const w9 = lg.G.w, ND = JSON.parse(JSON.stringify(L.clubNeeds(lg, w9.date))), EV = {}, eye9 = H.eye(lg); for (const t of order) { const z = L.drLean(w9, t); EV[t] = new Map(B.map(([p]) => [p.id, L.drEye(w9, t, { id: p.id, r: p.r, pos: p.pos, age: p.age, o: ov(p), pot: p.pot || ov(p) }, y, z, t === lg.my ? clamp(1.3 - eye9 * 0.15, 0.5, 1.2) : 1) - (p.alv === "i" ? 4 : 0)])); }
     for (const q of lg.G.vq || []) if (q.k === 'dr' && !q.ok) { const c = H.card(q.c); if (!c) continue; let r = vRound(c.ovr); while (VR[r] && r < N - 1) r++; if (!VR[r]) VR[r] = q; }
     for (let r = 0; r < N; r++) for (let i = 0; i < nt; i++) {
       const no = r * nt + i, tid = order[i]; let p = null;
       if (i === me && VR[r]) { const q = VR[r], c = H.card(q.c), n = M.startCard(c, q.age); q.ok = 1; out.push({ t: tid, vc: 1, p: { id: 'v:' + q.c, name: c.name, pos: c.pos === 'CL' ? 'RP' : c.pos, r: Object.assign({}, n.r), age: q.age, bats: n.bats, throws: n.throws, pot: c.ovr } }); note.push(`${c.name} (보관함 선수) — ${r + 1}라운드에 지명했다`); continue; }
-      if (i === me) { const a = ask.filter(id => left.has(id)), nx = r + 1 < N ? no + nt : -1; let k = a.find(id => nx < 0 || rk.get(id) <= nx + 3); if (!k && a.length >= N - r) k = a[0]; if (k) p = byId.get(k); else if (r === 0 && want) { const z = B.find(x => left.has(x[0].id) && x[0].pos === want); if (z) p = z[0]; } }
-      if (!p) { let bv = -1e9; let c = 0; for (const [q, v] of B) { if (!left.has(q.id)) continue; if (i === me && ask.indexOf(q.id) >= 0) continue; const x = v + (R() - 0.5) * 4; if (x > bv) { bv = x; p = q; } if (++c >= 8) break; } }
-      if (!p) p = B.map(x => x[0]).find(q => left.has(q.id)); if (!p) continue; left.delete(p.id); const q = JSON.parse(JSON.stringify(p)); q.rookie = y + 1; q.fr0 = q.asc; delete q.agr; out.push({ t: tid, p: q });
+      if (i === me) { const a = ask.filter(id => left.has(id)), nx = r + 1 < N ? no + nt : -1; let k = a.find(id => nx < 0 || rk.get(id) <= nx + 5); if (!k && a.length >= N - r) k = a[0]; if (k) p = byId.get(k); else if (r === 0 && want) { const z = B.find(x => left.has(x[0].id) && x[0].pos === want); if (z) p = z[0]; } }
+      if (!p) { let bv = -1e9; const nw = L.drNeedW(r + 1); for (const [q] of B) { if (!left.has(q.id)) continue; if (i === me && ask.indexOf(q.id) >= 0) continue; const x = EV[tid].get(q.id) + (ND[tid][L.grpOf(q.pos)] - 50) / 50 * nw; if (x > bv) { bv = x; p = q; } } }
+      if (!p) p = B.map(x => x[0]).find(q => left.has(q.id)); if (!p) continue; left.delete(p.id); L.drFill(ND[tid], L.grpOf(p.pos)); const q = JSON.parse(JSON.stringify(p)); q.rookie = y + 1; q.fr0 = q.asc; delete q.agr; out.push({ t: tid, p: q });
     }
     for (const id of ask) { const i = out.findIndex(x => x.p.id === id), p = byId.get(id); note.push(i < 0 ? `${p.name} (${p.asc}) — 뽑지 않았고 다른 구단도 지명하지 않았다. 육성선수로 부탁할 수 있다` : out[i].t === lg.my ? `${p.name} (${p.asc}) — ${Math.floor(i / nt) + 1}라운드에 지명했다` : `${p.name} (${p.asc}) — ${tn(lg, out[i].t)}이(가) ${Math.floor(i / nt) + 1}라운드에 먼저 데려갔다`); }
     const d9 = lg.G.w.date, keep = []; for (const e of S.dev) { const i = out.findIndex(x => x.p.id === e.id); if (i >= 0) { const p = out[i].p; note.push(`${p.name} (${p.asc}) — 육성선수로 부탁하셨지만 ${out[i].t === lg.my ? '우리가' : tn(lg, out[i].t) + '이(가)'} 드래프트에서 지명했다`); } else { if (!e.d) e.d = L.addDays(d9, 4); keep.push(e); } }
@@ -138,23 +140,32 @@ window.Sct = (() => {
   function newYear(lg) { const S = st(lg); for (const id in S.no) if (S.no[id] < lg.year - 5) delete S.no[id]; S.fav = S.fav.filter(id => (lg.players[id] && !lg.players[id].ret && lg.own.indexOf(id) < 0) || get(lg, id)); }
   // ---------- 보관함 선수 ----------
   const vLeft = lg => { const r = M.vaultRoom(lg); return Math.max(0, Math.min(r.ymax, r.max - r.n) - (lg.G.vq || []).length); };
+  // 첫해 (2026-12-31 사용자 요청): 부르면 1월까지 기다리지 않고 바로 퓨처스에 합류한다. 드래프트는 개막 전까지(지난가을 지명으로 친다), 육성선수는 7월 31일까지
+  const vNow = (lg, k) => { const c = lg.cur || {}; return !lg.G.out && !lg.G.end && lg.year === lg.G.y0 && c.phase === 'reg' && (k === 'dr' ? !c.day : lg.G.w.date.slice(5) <= '07-31') && M.vaultRoom(lg).left > 0; };
+  function vPut(lg, vv, q) {
+    lg.vjoin = 1; try { const p = M.activateCard(lg, vv, q.c, q.age); if (!p) return null; const id = 'v:' + q.c; (lg.G.ct || (lg.G.ct = {}))[id] = [lg.year, lg.year + 2, 0, '입단 계약']; lg.farm = (lg.farm || []).filter(x => x !== id).concat([id]); return p; } finally { delete lg.vjoin; }
+  }
   function vJoin(lg, vv) {   // 새해: 부탁해 둔 보관함 선수가 퓨처스로 들어온다
-    const Q = lg.G.vq || [], out = []; if (lg.G.out || !Q.length) return out; lg.vjoin = 1; try { for (const q of Q) { const p = M.activateCard(lg, vv, q.c, q.age); if (!p) continue; const id = 'v:' + q.c; (lg.G.ct || (lg.G.ct = {}))[id] = [lg.year, lg.year + 2, 0, '입단 계약']; lg.farm = (lg.farm || []).filter(x => x !== id).concat([id]); out.push([p, q.k]); } } finally { delete lg.vjoin; } lg.G.vq = []; return out;
+    const Q = lg.G.vq || [], out = []; if (lg.G.out || !Q.length) return out; for (const q of Q) { const p = vPut(lg, vv, q); if (p) out.push([p, q.k]); } lg.G.vq = []; return out;
   }
   const vT = q => q.k === 'dr' ? q.ok ? '드래프트 지명 완료' : '드래프트 지명 부탁' : '육성선수 입단 부탁';
   function vBox(lg, V) {   // [스카우트] 맨 아래 (2026-12-23 사용자 요청)
-    const F = M.freshCards(lg, V, true), Q = lg.G.vq || [], r = M.vaultRoom(lg), n = vLeft(lg); if (!F.length) return '';
-    return `<div class="panel"><div class="row" style="align-items:center"><h3 style="margin:0">🗂️ 보관함 선수 부르기</h3><span class="tiny muted" style="margin-left:8px">${F.length}명</span></div><div class="tiny muted" style="margin:4px 0 6px">누르면 육성선수로 데려올지, 신인 드래프트에서 뽑을지 고른다. 다음 1월에 퓨처스로 합류한다. 한 해 ${r.ymax}명, 모두 ${r.max}명까지다 (지금 ${r.n}명 · ${n ? `${n}명 더 부를 수 있다` : '더 부를 수 없다'}).</div>
+    const F = M.freshCards(lg, V, true), Q = lg.G.vq || [], r = M.vaultRoom(lg), nw = vNow(lg, 'dev') ? r.left : 0, n = nw || vLeft(lg); if (!F.length) return '';
+    return `<div class="panel"><div class="row" style="align-items:center"><h3 style="margin:0">🗂️ 보관함 선수 부르기</h3><span class="tiny muted" style="margin-left:8px">${F.length}명</span></div><div class="tiny muted" style="margin:4px 0 6px">한 해 ${r.ymax}명, 모두 ${r.max}명까지다 (지금 ${r.n}명 · ${nw ? `${n}명은 바로 합류한다` : n ? `${n}명 더 부를 수 있다` : '더 부를 수 없다'}).</div>
       ${F.map(p => { const q = Q.find(x => 'v:' + x.c === p.id); return `<button class="btn m-cpr${q ? ' on' : ''}" data-act="m-vq" data-k="open" data-v="${esc(p.id.slice(2))}" style="width:100%;margin-top:5px" ${!q && !n ? 'disabled' : ''}>${H.fc(p.id, lg.club.color)}<span><b>${esc(p.name)}</b><span class="tiny muted"> ${esc(pko(p))} · 최고 OVR ${p.ovr}</span>${q ? `<br><span class="tiny"><b>${vT(q)}</b> · ${q.age}세 · 1월 합류</span>` : ''}</span><i>${q ? '✓' : '+'}</i></button>`; }).join('')}</div>`;
   }
   function vSheet(lg, c, k) {
-    const q = (lg.G.vq || []).find(x => x.c === c.id), dn = done(lg), a0 = M.MB.age.startMin, ages = Array.from({ length: (k === 'dr' ? 24 : M.MB.age.startMax) - a0 + 1 }, (_, i) => a0 + i), id = esc(c.id);
+    const q = (lg.G.vq || []).find(x => x.c === c.id), nw = vNow(lg, k), dn = done(lg), a0 = M.MB.age.startMin, ages = Array.from({ length: (k === 'dr' ? 24 : M.MB.age.startMax) - a0 + 1 }, (_, i) => a0 + i), id = esc(c.id);
     return `<h3>${esc(c.name)} · 보관함 선수 부르기</h3>${q ? `<div class="small" style="margin:8px 0"><b>${vT(q)}</b> · ${q.age}세로 다음 1월에 합류한다.</div>${q.ok ? '' : `<button class="btn block" data-act="m-vq" data-k="off" data-v="${id}">부탁 거두기</button>`}` : `<div class="seg" style="margin:8px 0">${[['dev', '육성선수로'], ['dr', '드래프트에서']].map(([v, t]) => `<button class="${k === v ? 'on' : ''}" data-act="m-vq" data-k="way" data-o="${v}" data-v="${id}">${t}</button>`).join('')}</div>
-      <div class="small muted" style="margin-bottom:8px">${k === 'dr' ? `${dT(lg)} 드래프트에서 구단이 지명한다. 우리 지명권을 하나 쓰는 대신 신인으로 이름을 알린다. 24세까지만 된다.` : '지명권을 쓰지 않고 구단이 따로 계약한다. 20~30세 중에 고른다.'} 최고 OVR ${c.ovr}. 합류한 뒤에는 나이를 바꿀 수 없다.</div>
+      <div class="small" style="margin:0 0 8px">${nw ? '바로 합류' : k === 'dr' && dn ? '' : k === 'dr' ? `${dT(lg)} 지명 · 다음 1월 합류` : '다음 1월 합류'}</div>
       ${k === 'dr' && dn ? '<div class="small">올해 드래프트는 끝났다. 육성선수로 부를 수 있다.</div>' : `<div class="x-agebtns x-agebtns-11">${ages.map(a => `<button class="x-agebtn" data-act="m-vq" data-k="go" data-o="${k}" data-a="${a}" data-v="${id}"><b class="num">${a}세</b><span class="tiny">OVR ${M.startPreview(c, a).ovr}</span></button>`).join('')}</div>`}`}<button class="btn small block" data-act="m-close" style="margin-top:12px">닫기</button>`;
   }
   function vClick(lg, k, c, o, a) {   // 돌려주는 값: 다음에 보여 줄 창 종류(글) 또는 { msg }
     const Q = lg.G.vq || (lg.G.vq = []); if (k === 'off') { lg.G.vq = Q.filter(q => q.c !== c.id || q.ok); return { msg: `${c.name} 부탁을 거뒀다` }; } if (k !== 'go') return k === 'way' ? o : 'dev';
+    if (!Q.some(q => q.c === c.id) && vNow(lg, o) && !(o === 'dr' && a > 24)) {
+      const p = vPut(lg, ModesUI._i.vault(), { c: c.id, age: a, k: o }); if (!p) return { msg: '지금은 데려올 수 없다' }; H.joined(lg); const how = o === 'dr' ? `${lg.year} 신인 드래프트 ${vRound(c.ovr) + 1}라운드 지명` : '육성선수';
+      const m = H.say(lg, { cat: '구단', from: '운영팀', title: `🗂️ ${p.name} 선수가 합류했습니다`, body: `${how} · ${pko(p)} · ${p.age}세 · OVR ${ov(p)}\n퓨처스에서 시작합니다. [선수단]에서 1군으로 올릴 수 있습니다.` }); m.mg1 = 1; m.go = 'team'; m.gt = '선수단 보러 가기 ›'; return { msg: `${p.name} 선수가 ${o === "dr" ? how + "으로" : how + "로"} 합류했다` };
+    }
     if (Q.some(q => q.c === c.id) || !vLeft(lg)) return { msg: '더 부를 수 없다' }; if (o === 'dr' && (done(lg) || a > 24)) return { msg: '드래프트로는 부를 수 없다' }; Q.push({ c: c.id, age: a, k: o }); return { msg: o === 'dr' ? `${dT(lg)} 드래프트에서 ${c.name} 선수를 뽑아 달라고 부탁했다. 다음 1월에 합류한다` : `${c.name} 선수를 육성선수로 데려와 달라고 부탁했다. 다음 1월에 합류한다` };
   }
   // ---------- 화면 ----------
@@ -164,7 +175,7 @@ window.Sct = (() => {
     return `<button class="ml-row am-row" data-act="m-l-pl" data-v="${esc(p.id)}">${H.fc(p.id, pro ? '#3d4a5c' : '#5b7d4e', 34)}<span><b>${f ? '★ ' : ''}${esc(p.name)}</b> <span class="tiny muted">${esc(pro || p.asc)} · ${pro ? `${L.kAge(p.age)}세` : grT(p)} · ${esc(pko(p))}</span>${ln ? `<span class="tiny muted" style="display:block">${esc(ln)}</span>` : ''}${s ? `<i class="tiny">${esc(s.t)}</i>` : ''}</span><span class="am-o"><b class="num">${ov(p)}</b><span class="tiny">${r ? L.starH(r.s) : '잠재력 ?'}</span></span></button>`;
   }
   const TB = [['me', '관심'], ['h', '고교'], ['c', '대학'], ['i', '독립리그'], ['f', '외국인'], ['tm', '스카우트팀']];
-  const view = (lg, V) => view0(lg, V) + vBox(lg, ModesUI._i.vault());
+  const view = (lg, V) => { const b = vBox(lg, ModesUI._i.vault()); return vNow(lg, 'dev') ? b + view0(lg, V) : view0(lg, V) + b; };   // 바로 데려올 수 있을 때는 맨 위에
   function view0(lg, V) {
     const t = V.sc || 'me', S = st(lg), seg = `<div class="seg l-lseg">${TB.map(([k, n]) => `<button class="${t === k ? 'on' : ''}" data-act="m-am" data-k="tab" data-v="${k}">${n}</button>`).join('')}</div>`; if (t === 'tm') return seg + H.box(lg); if (t === 'f') return seg + H.market(lg);
     if (t === 'me') {

@@ -1467,20 +1467,62 @@
     const r = me.r;
     let s = ((me.avatar || 7) * 2654435761) >>> 0;
     const rnd = () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
-    const pool = PITCH_POOL.slice();
+    const pool = PITCH_POOL.slice(); if (me.ars2) pool.push(['써클체인지업', 'ctl', -3]);   // 하던 선수의 구종이 바뀌지 않게 새 선수에게만
     for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
     const n = Math.min(5, 1 + (r.brk >= 45) + (r.brk >= 58) + (r.brk >= 70) + (r.stf >= 72));
     const grade = v => v >= 80 ? 'S' : v >= 72 ? 'A' : v >= 64 ? 'B' : v >= 55 ? 'C' : v >= 46 ? 'D' : 'E';
     const fb = Math.round(r.vel * 0.6 + r.stf * 0.4);
     const out = [{ name: '포심 패스트볼', v: fb, g: grade(fb), velo: Sim.velo(r.vel) }];
     pool.slice(0, n).forEach((p, i) => { const v = Math.round(r[p[1]] * 0.6 + r.brk * 0.4 + p[2] - i * 1.5 + (rnd() * 8 - 4)); out.push({ name: p[0], v, g: grade(v) }); });
+    ((me.plab && me.plab.h) || []).forEach(t => { const v = Math.round(r.brk - 4); out.push({ name: t, v, g: grade(v) }); });   // 훈련으로 배운 히든 구종
+    out.forEach(p => { const L = plOf(me, p.name); if (L.m) { p.v = Math.min(99, p.v + L.m * PLAB.up.m); p.g = grade(p.v); } if (p.velo && L.v) p.velo = Sim.velo(r.vel + L.v * PLAB.up.v); });
     return out;
   }
   function pitchPanel(st) {
     const me = st.me;
     if (me.role !== 'P' && !me.twoWay) return '';
-    const ars = arsenal(me);
-    return `<div class="panel"><h3>구사 구종 <span class="tiny muted">${ars.length}개 · 변화구 능력이 오르면 새 구종이 열린다</span></h3><div class="pitches">${ars.map(p => `<div class="pitch"><span class="pn">${esc(p.name)}${p.velo ? ` <i class="tiny muted">${p.velo}km/h</i>` : ''}</span><span class="pa-trk"><span class="cur" style="width:${Math.max(5, Math.min(100, p.v))}%"></span></span><b class="pg g-${p.g}">${p.g}</b></div>`).join('')}</div></div>`;
+    const ars = arsenal(me), n = plLeft(me), LP = window.Life && Life.pl;
+    return `<div class="panel"><h3>구사 구종 <span class="tiny muted">${ars.length}개 · 변화구 능력이 오르면 새 구종이 열린다</span></h3><div class="pitches">${ars.map(p => { const L = plOf(me, p.name), k = (L.v || 0) + (L.c || 0) + (L.m || 0); return `<div class="pitch"><span class="pn">${esc(p.name)}${LP ? ' ' + LP.tag(plNm(p.name)) : ''}${p.velo ? ` <i class="tiny muted">${p.velo}km/h</i>` : ''}${k ? ` <i class="pl-lv">+${k}</i>` : ''}</span><span class="pa-trk"><span class="cur" style="width:${Math.max(5, Math.min(100, p.v))}%"></span></span><b class="pg g-${p.g}">${p.g}</b></div>`; }).join('')}</div>${st.done || !LP ? '' : `<button class="btn block" data-act="plab" data-k="open" style="margin-top:12px">구종 훈련 · 남은 ${n}번</button>`}</div>`;
+  }
+  // ---------- 구종 훈련 (앱 web/pitch-lab.js 에서 옮김, 2026-12-31 사용자 요청) ----------
+  //   시즌마다 훈련 3번 (나이로 센다 — 하던 선수도 지난 시즌 몫을 받는다). 구종의 구속 · 제구 · 움직임을 6단계까지, 휘는 방향은 모양만. 히든 구종은 변화구 능력이 되면 훈련 3번으로 배운다
+  //   저장: me.plab = { u 쓴 훈련, n 구종 수(히든 빼고), h 배운 히든 구종, p: { 구종: { v, c, m 단계, d 방향 } } }. 시즌 성적에는 sim.js plabAvg, 직접 경기에는 cgPit
+  const PLAB = { per: 3, learn: 3, max: 6, cost: [1, 1, 1, 2, 2, 3], up: { v: 1.2, c: 2, m: 2 } };
+  const plNm = s => String(s).split(' ')[0], plOf = (me, t) => (me.plab && me.plab.p[plNm(t)]) || {}, plLeft = me => PLAB.per * Math.max(1, me.age - 16) - ((me.plab && me.plab.u) || 0);
+  const plHids = me => Object.keys(Life.pl.PITCH).filter(t => Life.pl.hid(t) && ((me.plab && me.plab.h) || []).indexOf(t) < 0);
+  const plSave = (me, t) => { const l = me.plab || (me.plab = { u: 0, n: 1, p: {} }); l.n = arsenal(me).length - (l.h || []).length; return l.p[t] || (l.p[t] = {}); };
+  function plShow() {
+    const st = App.st, me = st.me, LP = Life.pl, ars = arsenal(me), names = ars.map(p => plNm(p.name)), hs = plHids(me), n = plLeft(me); if (names.indexOf(App.plT) < 0 && hs.indexOf(App.plT) < 0) App.plT = names[0];
+    const t = App.plT, btn = (k, v2, on, tx, dis) => `<button class="${on}" data-act="plab" data-k="${k}" data-v="${v2}" ${dis ? 'disabled' : ''}>${tx}</button>`, close = '<button class="btn block" data-act="inv-close" style="margin-top:12px">닫기</button>';
+    const head = `<div class="row"><b style="font-size:17px">구종 훈련</b><span class="spacer"></span><span class="small">남은 훈련 <b class="num">${n}번</b></span></div><div class="pl-tabs">${names.map(x => btn('pick', x, x === t ? 'on' : '', x)).join('')}${hs.map(x => btn('pick', x, 'hid' + (x === t ? ' on' : ''), `${x} ${LP.tag(x)}`)).join('')}</div>`;
+    let body;
+    if (hs.indexOf(t) >= 0) {
+      const need = LP.hid(t), b = Sim.disp(me.r.brk), ok = b >= need;
+      body = `<div class="pl-hid"><b>${esc(t)}</b> ${LP.tag(t)}<div class="small">${esc(LP.desc(t))}</div><div class="small">변화구 능력치 <b class="num">${need}</b> 이상이면 배울 수 있다 · 지금 <b class="num">${b}</b></div></div>${btn('learn', t, 'btn go block', !ok ? `변화구 ${need - b} 더 필요` : n < PLAB.learn ? `훈련 ${PLAB.learn}번 필요 · ${n}번 남음` : `배우기 · 훈련 ${PLAB.learn}번`, !ok || n < PLAB.learn)}`;
+    } else {
+      const q = ars[names.indexOf(t)], L = plOf(me, t), pic = LP.draw(t, plMag(q.v), L.d || '', me.throws === 'L' ? -1 : 1, [1, 1]), h = Math.round(Math.abs(pic.b[0]) * 25), z = Math.round(pic.b[1] * 25);
+      const km = Math.round(Sim.velo(Math.min(99, me.r.vel + (L.v || 0) * PLAB.up.v)) * LP.PV[t][0]), ct = Sim.disp(Math.min(99, me.r.ctl + (L.c || 0) * PLAB.up.c));
+      const row = (k, ko, val) => { const l = L[k] || 0, c = PLAB.cost[l], end = l >= PLAB.max; return `<div class="pl-row"><span class="pl-k">${ko}</span><b class="num">${val}</b><span class="pl-dots" role="img" aria-label="${PLAB.max}단계 중 ${l}단계">${Array.from({ length: PLAB.max }, (_, i) => `<i class="${i < l ? 'on' : ''}"></i>`).join('')}</span>${btn('buy', k, 'btn small', end ? '최고' : `훈련 ${c}번`, end || n < c)}</div>`; };
+      body = `<div class="pl-main">${pic.svg}<div class="pl-cm small"><b>${t}</b><span>${LP.tag(t)}</span><span>옆으로 ${h}cm</span><span>${t === '포심' ? z > 0 ? `위로 ${z}cm` : '곧게 온다' : `직구보다 ${Math.abs(z)}cm 아래`}</span><span class="tiny muted">점선은 휘지 않을 때</span></div></div>
+        ${row('v', '구속', `${km}km`)}${row('c', '제구', ct)}${row('m', LP.PITCH[t] === 'F' ? '구위' : '움직임', `${q.v} ${q.g}`)}
+        <div class="pl-h">휘는 방향 <span class="tiny muted">공의 모양만 바뀐다</span></div><div class="seg pl-dir">${(t === '포심' ? [['', '기본'], ['down', '떠오르게'], ['side', '옆으로'], ['late', '늦게']] : [['', '기본'], ['side', '옆으로'], ['down', '아래로'], ['late', '늦게']]).map(([k, ko]) => btn('dir', k, (L.d || '') === k ? 'on' : '', ko)).join('')}</div>`;
+    }
+    const html = head + body + close, box = $modal.querySelector('.sheet.pl'); if (box) box.innerHTML = html; else $modal.innerHTML = `<div class="overlay" data-act="inv-close"><div class="sheet pl">${html}</div></div>`;   // 열려 있으면 안쪽만 바꾼다
+  }
+  function plClick(k, v) {
+    const st = App.st, me = st && st.me; if (!me || st.done || !window.Life || !Life.pl) return; const t = App.plT;
+    if (k === 'pick') App.plT = v;
+    else if (k === 'dir') { const L = plSave(me, t); if (v) L.d = v; else delete L.d; save(); }
+    else if (k === 'buy') { const l = plOf(me, t)[v] || 0, c = PLAB.cost[l]; if (['v', 'c', 'm'].indexOf(v) < 0 || l >= PLAB.max || plLeft(me) < c) return; plSave(me, t)[v] = l + 1; me.plab.u += c; save(); }
+    else if (k === 'learn') { if (plHids(me).indexOf(t) < 0 || Sim.disp(me.r.brk) < Life.pl.hid(t) || plLeft(me) < PLAB.learn) return; plSave(me, t); (me.plab.h || (me.plab.h = [])).push(t); me.plab.u += PLAB.learn; save(); }
+    plShow();
+  }
+  // 직접 경기로 넘기는 구종: dv 그 구종에만 붙는 구속 · m 휘는 크기 · d 방향 · q 성능 (내 구종 평균과 견준다)
+  const plMag = v => 0.7 + Math.max(20, Math.min(99, v)) / 100 * 0.6;
+  function cgPit(me) {
+    const a = Sim.plabAvg(me) || { v: 0 }, b0 = Sim.velo(me.r.vel + a.v * 0.5), o = {};
+    for (const p of arsenal(me)) { const t = plNm(p.name), L = plOf(me, t); o[t] = { dv: Sim.velo(me.r.vel + (L.v || 0) * PLAB.up.v) - b0, m: plMag(p.v), d: L.d || '', q: p.v }; }
+    return o;
   }
 
   // ---------- 대회별 기록 (시즌별 + 합계) ----------
@@ -1910,7 +1952,7 @@
     let pos = p.pos === 'CL' ? 'RP' : p.pos; if (pos === 'OF') pos = ['CF', 'RF', 'LF'][(+String(p.id).replace(/\D/g, '') || 0) % 3];
     return { id: tag + p.id, name: p.name, pos, role: p.role === 'P' ? 'P' : 'B', r: Object.assign({}, p.r), age: p.age, foreign: p.foreign };
   }
-  function cgMe(st) { const me = st.me; return { id: CME, name: me.name, num: me.num, pos: me.pos === 'OF' ? 'CF' : me.pos === 'CL' ? 'RP' : me.pos, role: me.role === 'P' ? 'P' : 'B', r: Sim.effR(me), bats: me.bats, throws: me.throws, age: me.age, closer: !!me.flags.closer }; }
+  function cgMe(st) { const me = st.me; return { id: CME, name: me.name, num: me.num, pos: me.pos === 'OF' ? 'CF' : me.pos === 'CL' ? 'RP' : me.pos, role: me.role === 'P' ? 'P' : 'B', r: Sim.effR(me), bats: me.bats, throws: me.throws, age: me.age, closer: !!me.flags.closer, pit9: me.role === 'P' ? cgPit(me) : undefined }; }
   // 팀 한쪽: 자동 라인업 + 나 (타자면 내 자리, 선발 차례면 선발, 불펜이면 불펜 앞쪽)
   function cgSide(tid, pool, meP, o) {
     const T = Modes._t, P = id => pool.find(p => p.id === id), lu = Modes.autoLineup(pool, 5);
@@ -2191,6 +2233,7 @@
       ${f.hof && f.hof.in ? `<div class="panel reveal hof-panel"><div class="hof-title">명예의 전당 헌액</div><div class="small">${esc(f.name)}의 이름이 명예의 전당에 새겨졌다.</div><div class="stamps" style="justify-content:center">${f.hof.why.map(w => `<span class="stamp gold">${esc(w)}</span>`).join('')}</div><button class="btn small" data-act="hof-replay" style="margin-top:10px">헌액식 다시 보기</button></div>`
         : `<div class="panel reveal small muted" style="text-align:center">명예의 전당 헌액 기준에는 닿지 못했다.${f.hof && f.hof.why && f.hof.why.length ? `<div style="margin-top:6px">달성한 기준 ${f.hof.why.length}개 · 헌액에는 ${f.hof.need || 2}개 이상 필요</div><div class="stamps" style="justify-content:center">${f.hof.why.map(w => `<span class="stamp">${esc(w)}</span>`).join('')}</div>` : ''}</div>`}
       ${retNumPanel(st)}
+      ${(st.hist || []).some(h => h.lvl === '1군' || h.lvl === '2군') ? `<div style="text-align:center;margin:0 0 12px"><button class="btn small" data-act="bye-replay">${ensureRetNum(st) ? '은퇴식 · 영구결번식' : '은퇴식'} 다시 보기</button></div>` : ''}
       ${recLine(st)}
       ${window.ModesUI ? ModesUI.retirePanel(st) : ''}
       <div class="panel reveal" id="share-src">
@@ -2365,6 +2408,18 @@
         <div class="hof-kicker">${esc(o.k || 'CHAMPIONS')}</div><div class="tro-big">${esc(o.t)}</div><div class="tro-sub">${esc(o.sub)}</div><div class="tro-msg">${esc(o.msg)}</div><button class="btn go" data-act="trophy-ok">계속</button></div></div>`;
     const cv = $modal.querySelector('.tro-scene'); if (cv) playChamp(cv, { color: o.color || '#1f3a68', seed: o.seed || 1, medal: 0 });
   }
+  // 은퇴 장면 순서 (2026-12-31): 은퇴식 → 명예의 전당 헌액식 → 영구결번식. 프로에서 뛴 선수만 은퇴식을 연다
+  function byeCard(k, next) {
+    const st = App.st, f = st.final, me = st.me, r = k === 'CN' ? ensureRetNum(st) : null, H = (st.hist || []).filter(h => (h.lvl === '1군' || h.lvl === '2군') && (!r || h.teamId === r.teamId)); if (!H.length || (k === 'CN' && !r)) return false;
+    const sum = x => H.reduce((a, h) => { const b = h[x]; if (b && !b.fut) for (const i in b) if (typeof b[i] === 'number') a[i] = (a[i] || 0) + b[i]; return a; }, {});
+    Bye.show({ k, name: f.name, num: r ? r.num : me.num, team: r ? r.team : f.mainTeamName || '', color: TEAMCOLOR(r ? r.teamId : f.mainTeam), seed: me.avatar || 1, line: Bye.line(H.length, r ? sum('bat') : f.bat || {}, r ? sum('pit') : f.pit || {}, me.role === 'P'), next }); return true;
+  }
+  function retireShow() {
+    const st = App.st, f = st.final, end = k => () => { st[k] = true; save(); window.scrollTo(0, 0); retireShow(); };
+    if (!st._byeSeen && byeCard('CR', end('_byeSeen'))) return;
+    if (f.hof && f.hof.in && !st._hofSeen) { showHof(); return; }
+    if (f.hof && f.hof.in && ensureRetNum(st) && !st._retSeen) byeCard('CN', end('_retSeen'));
+  }
   // 23차: 명예의 전당 헌액식 (은퇴 결산 첫 진입 때 한 번, '다시 보기'로 재생)
   function showHof() {
     const st = App.st, f = st.final, me = st.me;
@@ -2402,20 +2457,6 @@
       ${showP ? `<div class="season-sum">${box(`${pit.W || 0}-${pit.L || 0}`, '승-패')}${box(f2(Sim.ERA(pit)), 'ERA')}${box(pit.HLD || 0, '홀드')}${box(pit.SV || 0, '세이브')}</div>` : ''}
       <div class="small" style="text-align:center">${esc(rn.team)}의 ${rn.num}번은 이제 누구도 달 수 없다.</div>
     </div>`;
-  }
-  // 65차: 영구결번식 — 헌액식 바로 다음. 구단 색 유니폼 뒷면 + 등번호
-  function showRetNum() {
-    const st = App.st, f = st.final, me = st.me, rn = ensureRetNum(st); if (!rn) return;
-    const col = TEAMCOLOR(rn.teamId) || '#1f2d55';
-    $modal.innerHTML = `<div class="hof-overlay ret-overlay" data-act="ret-ok">
-      <div class="hof-box">
-        <div class="hof-kicker">RETIRED NUMBER</div>
-        <div class="ret-jersey" style="--team:${col}"><span class="ret-jname">${esc(f.name)}</span><b class="ret-jnum">${rn.num}</b></div>
-        <div class="hof-big">영구결번</div>
-        <div class="hof-name">${esc(rn.team)} · 등번호 <span class="num">#${rn.num}</span></div>
-        <div class="hof-msg">이제 ${esc(rn.team)}에서 ${rn.num}번은 누구도 달 수 없다.<br>${esc(f.name)}의 등번호가 홈구장에 영원히 걸렸다.</div>
-        <button class="btn go" data-act="ret-ok">계속</button>
-      </div></div>`;
   }
   // 52차: 은퇴 결산의 순위 한 줄 — 순위에 들었을 때만 보여 준다 (못 들면 아무 문구 없음)
   function rankLine(st) {
@@ -2910,7 +2951,7 @@
     if (/^l-/.test(App.view) && window.Life) Life.after();   // 인생모드: 시상 애니메이션은 모달을 지운 뒤에 띄운다
     if (App.view === 'home' && App.noticePop) noticeModal();   // 51차: 홈이 다시 그려져도 공지 팝업 유지
     if (!troOpen && (App.view === 'post' || App.view === 'result' || App.view === 'intl')) maybeTrophy();
-    if (App.view === 'retire' && App.st && App.st.final && App.st.final.hof && App.st.final.hof.in && !App.st._hofSeen) showHof();
+    if (App.view === 'retire' && App.st && App.st.final && !Bye.on()) retireShow();
   }
   // 진행 단계 수 — 이번 업데이트 이후 만든 선수만, 단계마다 한 번씩
   function milestones(st) {
@@ -3182,6 +3223,7 @@
       case 'tab': App.tab = v; render(); break;
       // 68차: 투자 (상점에서 투자만 남김)
       case 'inv-open': showInvest(); break;
+      case 'plab': plClick(el.dataset.k, v || ''); break;
       case 'inv-close': if (e.target.closest('.sheet') && !e.target.closest('[data-act="inv-close"].btn')) break; $modal.innerHTML = ''; render(); break;
       // 69차: 특별 관리 (동결건조 캡슐 · 바이오닉 관절 등, 커리어 한 번)
       case 'perk-open': showPerks(); break;
@@ -3260,11 +3302,12 @@
       case 'reccard-save': if (App._recCard) cardImage(App._recCard); break;
       case 'reccard-close': if (el.classList.contains('card-overlay') && e.target.closest('.card-box')) break; $modal.innerHTML = ''; break;
       case 'hof-ok': if (e.target.closest('.hof-box') && !e.target.closest('[data-act="hof-ok"].btn')) break; App.st._hofSeen = true; save(); $modal.innerHTML = ''; window.scrollTo(0, 0);
-        if (ensureRetNum(App.st) && !App.st._retSeen) showRetNum();   // 65차: 헌액식 다음 영구결번식
+        retireShow();   // 헌액식 다음 영구결번식
         break;
-      case 'ret-ok': if (e.target.closest('.hof-box') && !e.target.closest('[data-act="ret-ok"].btn')) break; App.st._retSeen = true; save(); $modal.innerHTML = ''; window.scrollTo(0, 0); break;
+      case 'bye-ok': Bye.ok(e); break;
+      case 'bye-replay': byeCard('CR', ensureRetNum(App.st) ? () => byeCard('CN') : null); break;
       case 'hof-replay': showHof(); break;
-      case 'trophy-ok': if (e.target.closest('.tro-box') && !e.target.closest('[data-act="trophy-ok"].btn')) break; $modal.innerHTML = ''; App.troView = null; if (App.view === 'result') maybeTrophy(); break;   // 시상식 뒤 우승컵 (있으면)
+      case 'trophy-ok': if (e.target.closest('.tro-box') && !e.target.closest('[data-act="trophy-ok"].btn')) break; $modal.innerHTML = ''; App.troView = null; if (App.view === 'result') maybeTrophy(); if (App.troThen) { const f = App.troThen; App.troThen = null; f(); } break;   // 시상식 뒤 우승컵 (있으면)
       case 'intl-skip': if (App.intlAsk == null && App.intlShown < App.intlRes.games.length) { clearTimeout(App.intlT); App.intlInn = 0; App.intlShown++; intlReveal(); } break;   // 빌드 104: 한 번에 다 넘기지 않고 지금 경기만 (결승 직접 하기 물음은 그대로 나온다)
       case 'cg-ps-play': cgPostPlay(); break;
       case 'cd-go': case 'cd-next': case 'cd-mine': case 'cd-all': case 'cd-done': cdClick(act); break;

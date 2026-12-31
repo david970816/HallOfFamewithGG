@@ -258,9 +258,9 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
   function velo(v) {
     const d = clamp(dispRaw(v), 20, 99);   // disp()와 같은 눈금 (반올림 전). 67차: 완만해진 화면 눈금 기준
     // 65차: 구간별 — 70=150, 80=160, 90=165, 99=170 (40=135, 20=127)
-    const P = [[20, 125], [40, 132], [55, 139], [65, 143], [73, 146], [80, 149], [88, 153], [95, 157], [99, 160]];   // 154차 (사용자 요청): KBO 투수 중간값(73)이 146km · 99가 160km. 예전 70=150 · 80=160 · 90=165 · 99=170은 KBO 투수 27%가 160km 이상이었다 [기본값 M9]
+    const P = [[20, 118], [70, 143], [83, 150], [90, 155], [95, 160], [99, 167]];   // 2026-12-31 (사용자 요청): 앱과 같게 — 73 = 145km · 83 = 150 · 95 = 160 · 99 = 167. 예전 70=150 · 80=160 · 90=165 · 99=170은 KBO 투수 27%가 160km 이상이었다 [기본값 M9]
     for (let i = 1; i < P.length; i++) if (d <= P[i][0]) { const [a, x] = P[i - 1], [b, y] = P[i]; return Math.round(x + (y - x) * (d - a) / (b - a)); }
-    return 160;
+    return 167;
   }
 
   function baseRuns(H, TB, HR, BB, outs) {
@@ -689,7 +689,9 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
   const roleOn = me => !!(me.contract && me.contract.role) || me.role1 === 1;   // 빌드 130: 계약에 넣은 주전 보장 · 빌드 132: 단년계약의 역할 me.role1 (1 주전 보장, -1 보장 없이 경쟁, 그해만)
   function trustB(me) { return clamp(Math.trunc((me.trust - 50) / 10), -5, 5) + (roleOn(me) ? 8 : me.role1 === -1 ? -4 : 0); }
   function peakBoost(me) { const p = me.peak; return p && me.age >= p.from && me.age < p.from + p.len ? p.boost * (me.role === 'P' ? BAL.peak.pitMult : 1) : 0; }
-  function effR(me, extra) { const e = {}; const f = me.stage === 'pro' ? (me.form || 0) + peakBoost(me) - (me.lvPen || 0) : 0; for (const k of ALL) e[k] = me.r[k] + (me.tmp[k] || 0) + (extra || 0) + f; return e; }
+  function effR(me, extra) { const e = {}; const f = me.stage === 'pro' ? (me.form || 0) + peakBoost(me) - (me.lvPen || 0) : 0; for (const k of ALL) e[k] = me.r[k] + (me.tmp[k] || 0) + (extra || 0) + f; const L = plabAvg(me); if (L) { e.vel += L.v * 0.5; e.ctl += L.c * 0.6; e.stf += L.m * 0.4; e.brk += L.m * 0.4; } return e; }
+  // 구종 훈련 (ui.js PLAB, 2026-12-31): 구종마다 올린 단계의 평균만큼 시즌 성적에 조금 더한다
+  function plabAvg(me) { if (!me.plab) return null; const P = Object.values(me.plab.p), n = Math.max(3, me.plab.n || 0), s = k => P.reduce((a, x) => a + (x[k] || 0), 0) / n; return { v: s('v'), c: s('c'), m: s('m') }; }
   function addR(me, k, d) { me.r[k] = clamp(me.r[k] + d, 20, 99); }
   function lowestKey(me) { let lk = null, lv = 999; for (const k of mainKeys(me)) if (me.r[k] < lv) { lv = me.r[k]; lk = k; } return lk; }
   function avgKeys(r, keys) { return keys.reduce((a, k) => a + r[k], 0) / keys.length; }
@@ -727,7 +729,7 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
       name: setup.name || '홍길동', num: setup.num || 1, bats: setup.bats || 'R', throws: setup.throws || 'R', role: setup.role,
       pos: OF_POS.indexOf(setup.pos) >= 0 ? 'OF' : setup.pos, ofPos: OF_POS.indexOf(setup.pos) >= 0 ? setup.pos : setup.pos === 'OF' ? 'CF' : null,
       age: 17, r: Object.assign({}, setup.r), school: setup.school || 'mid', hometown: setup.hometown || R.pick(DATA.teams).id, hsName: setup.hsName || null,
-      avatar: setup.avatar || (seed % 9973),
+      avatar: setup.avatar || (seed % 9973), ars2: 1,
       trainFocus: (setup.trainFocus || []).slice(0, 2), tfChanges: BAL.focusChange.times, tf2: null,
       stage: 'hs', grade: 1, team: null, lvl: 2, care: 0, trust: 50, pop: 0, dur: R.int(50, 85), bigInj: 0,
       twoWay: false, twOffered: false, focus: 1, svc: 0, faAt: null, contract: null, salary: 0, earnings: 0, draft: null, debut: null, origin: 'hs',
@@ -3902,7 +3904,7 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
 
   return { josa,
     BAL, LABEL, POSNAME, BAT, PIT, ALL, GROUP,
-    newGame, makeCandidates, playSeason, pendingItem, choose, voluntaryRetire, careerScore, effR, intlOpp: INTL_OPP,
+    newGame, makeCandidates, playSeason, pendingItem, choose, voluntaryRetire, careerScore, effR, plabAvg, intlOpp: INTL_OPP,
     view, debug, interest, draftRange, man, teamName, velo, ovrAt, valAt, expWAR, scoreParts, mainKeys, oppKeys, LCFG, cfgOf, leagueList, myLeagueId, findTeam,
     AVG, OBP, SLG, OPS, wOBA, lgWOBA, wRCp, wRCsum, LGW0, ERA, IP, ipTxt, rate3, posName, hofGoals, salaryLeverage, optTxt, offerList, offerOpen, offerCalc, signOffer, faGrade, AGENCY, fmtBatShort, fmtPitShort,
     PROF, OPT, disp, dispD, campReady, campKeys, campLeft, campChance, doCamp, canPost, requestPosting, canReturnKBO, requestKboReturn, changeFocus, shopState, shopBuy, _internal: { batRates, pitRates, batExp, pitExp, ERA_SCALE, FORM0, batWAR, pitWAR, defLine },
