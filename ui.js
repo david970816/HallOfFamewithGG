@@ -1245,7 +1245,7 @@
             ${hof && st.final && ensureRetNum(st) ? `<div class="card-retnum">영구결번 #${st.final.retNum.num}</div>` : ''}
           </div>
           <div class="card-name"><span class="no num">${me.num}</span><h2>${esc(me.name)}</h2></div>
-          <div class="card-sub">${esc(team)} · ${sub}${me.role === 'P' ? ` · 최고 ${v.velo}km/h` : ''}</div>
+          <div class="card-sub">${esc(team)} · ${sub}${me.role === 'P' ? ` · 최고 ${Sim.velo(me.shown.vel + (plOf(me, '포심').v || 0) * PLAB.up.v)}km/h` : ''}</div>
           ${troph.length ? `<canvas id="card-troph" class="card-troph" width="340" height="104" aria-label="우승 기록: ${esc(troph.map(([k, n]) => `${TROPHY.find(t => t[0] === k)[1]} ${n}회`).join(', '))}"></canvas>` : ''}
           ${barsHTML(me.shown, keys, '', lastChg(st))}
           ${me.twoWay ? `<div class="card-sub tiny" style="padding-top:6px">${me.role === 'P' ? '타자' : '투수'} 능력</div>${barsHTML(me.shown, opp, 'opp', lastChg(st))}` : ''}
@@ -1473,7 +1473,7 @@
     const grade = v => v >= 80 ? 'S' : v >= 72 ? 'A' : v >= 64 ? 'B' : v >= 55 ? 'C' : v >= 46 ? 'D' : 'E';
     const fb = Math.round(r.vel * 0.6 + r.stf * 0.4);
     const out = [{ name: '포심 패스트볼', v: fb, g: grade(fb), velo: Sim.velo(r.vel) }];
-    pool.slice(0, n).forEach((p, i) => { const v = Math.round(r[p[1]] * 0.6 + r.brk * 0.4 + p[2] - i * 1.5 + (rnd() * 8 - 4)); out.push({ name: p[0], v, g: grade(v) }); });
+    pool.forEach((p, i) => { const v = Math.round(r[p[1]] * 0.6 + r.brk * 0.4 + p[2] - i * 1.5 + (rnd() * 8 - 4)), L = plOf(me, p[0]); if (i < n || L.v || L.c || L.m) out.push({ name: p[0], v, g: grade(v) }); });   // 훈련한 구종은 나이가 들어 능력치가 떨어져도 남는다 (2027-01-01)
     ((me.plab && me.plab.h) || []).forEach(t => { const v = Math.round(r.brk - 4); out.push({ name: t, v, g: grade(v) }); });   // 훈련으로 배운 히든 구종
     out.forEach(p => { const L = plOf(me, p.name); if (L.m) { p.v = Math.min(99, p.v + L.m * PLAB.up.m); p.g = grade(p.v); } if (p.velo && L.v) p.velo = Sim.velo(r.vel + L.v * PLAB.up.v); });
     return out;
