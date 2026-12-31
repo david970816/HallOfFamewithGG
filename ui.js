@@ -1928,7 +1928,7 @@
         <div class="small">${seriesHead(st, r)}</div>
         <div class="ps-score num">${a} - ${b}${r.adv ? ' <span class="tiny muted">(어드밴티지 포함)</span>' : ''}</div>
         ${games ? `<div class="games">${games}</div>` : ''}
-        ${done ? `<div class="ps-res"><b>${esc(Sim.teamName(st, r.win))}</b> 시리즈 승리 (${Math.max(a, b)}-${Math.min(a, b)})${r.win === myT ? ' · 다음 라운드로!' : r.lose === myT ? ' · 우리 팀의 가을은 여기까지' : ''}</div>` : ''}
+        ${done ? `<div class="ps-res"><b>${esc(Sim.teamName(st, r.win))}</b> 시리즈 승리 (${Math.max(a, b)}-${Math.min(a, b)})${r.win === myT ? (i === post.rounds.length - 1 ? ' · 우승!' : ' · 다음 라운드로!') : r.lose === myT ? ' · 우리 팀의 가을은 여기까지' : ''}</div>` : ''}
         ${myTxt}
         ${!done && !ps.playing ? (i === ps.idx && (r.hi === myT || r.lo === myT) && myLine && cgCanPlay() && r.games[ps.shown || 0] && r.games[ps.shown || 0].k != null ? `<div class="row" style="gap:6px;margin-top:10px"><button class="btn go" style="flex:1" data-act="cg-ps-play">⚾ ${(ps.shown || 0) + 1}차전 직접 하기</button><button class="btn" style="flex:1" data-act="ps-play">${ps.shown ? '나머지 결과 보기' : '결과만 보기'} ▶</button></div><div class="tiny muted" style="margin-top:4px">직접 하면 내 타석·내 투구를 인생모드처럼 공 하나씩 고른다. 그 경기 결과가 시리즈에 들어간다</div>` : `<button class="btn go block" data-act="ps-play" style="margin-top:10px">${esc(r.name)} ${ps.shown ? '나머지 ' : ''}진행 ▶</button>`) : ''}
       </div>`;

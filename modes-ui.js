@@ -564,7 +564,7 @@ const ModesUI = (function () {
         <div class="ps-name">${esc(r.name)}</div><div class="small">${tag(r.hi)} vs ${tag(r.lo)}</div>
         <div class="ps-score num">${a} - ${b}${r.adv ? ' <span class="tiny muted">(어드밴티지 포함)</span>' : ''}</div>
         ${games ? `<div class="games">${games}</div>` : ''}
-        ${done ? `<div class="ps-res"><b>${esc(tn(r.winner))}</b> 시리즈 승리 (${Math.max(a, b)}-${Math.min(a, b)})${r.winner === myId ? ' · 다음 라운드로!' : mine ? ' · 우리 팀의 가을은 여기까지' : ''}</div>` : ''}</div>`;
+        ${done ? `<div class="ps-res"><b>${esc(tn(r.winner))}</b> 시리즈 승리 (${Math.max(a, b)}-${Math.min(a, b)})${r.winner === myId ? (i === P.rounds.length - 1 ? ' · 우승!' : ' · 다음 라운드로!') : mine ? ' · 우리 팀의 가을은 여기까지' : ''}</div>` : ''}</div>`;
     }).join('');
   }
   // 경기를 한 경기씩 공개 (원작 psPlay처럼 0.65초 간격). chain이면 다음 라운드까지 이어서
@@ -2642,7 +2642,7 @@ const ModesUI = (function () {
         <div class="x-mu-vs">VS</div>
         <div class="x-mu-p r"><div><div class="tiny muted">투수 · ${esc(tn(def))}</div><b>${esc(pp ? pp.name : '')}</b><div class="tiny">${pp ? `${handTxt(pp, true)} · ${ipT({ outs: PL.outs })}이닝 ${PL.K}K · <b>${PL.NP || 0}구</b>` : ''}</div></div>${pp ? face(pp, def) : ''}</div></div>`;
     // 중계
-    const logs = hid && w.exS && w.exS.logs != null ? w.exS.logs : v.log.slice(-14).reverse().map(e => `<div class="x-pbp ${e.kind}"><span class="x-pbp-i">${e.inn}${e.half ? '말' : '초'}</span>${esc(e.txt)}</div>`).join('');
+    const logs = hid && w.exS && w.exS.logs != null ? w.exS.logs : v.log.slice(-14).reverse().map(e => `<div class="x-pbp ${e.kind}"><span class="x-pbp-i">${e.inn}${e.half ? '말' : '초'}</span>${esc(e.kind === 'inn' ? e.txt.replace(/— .+? 공격/, `— ${tn(e.half ? 1 : 0)} 공격`) : e.txt)}</div>`).join('');
     const sp = k => `<button class="btn small ${w.speed === k ? 'on' : ''}" data-act="x-w-speed" data-v="${k}">${{ slow: '느리게', normal: '보통', fast: '빠르게' }[k]}</button>`;
     const tacTxt = { steal: '도루', bunt: '번트', hitrun: '히트앤런', ibb: '고의사구', in: '전진수비' }[v.tac()];
     const ctrl = done && w.ext ? `<button class="btn go block" data-act="x-w-exit">결과 반영하고 돌아가기 ▶</button>` : done ? `<div class="row" style="gap:8px"><button class="btn go" data-act="x-w-exit" data-v="box" style="flex:1">박스스코어</button><button class="btn" data-act="x-w-exit" style="flex:1">진행으로 돌아가기</button></div>`
