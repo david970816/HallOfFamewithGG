@@ -2217,7 +2217,7 @@ const ModesUI = (function () {
     // 하이라이트 조건 (한 경기 평균 약 7번): 4회부터 3점 차 이내 득점권 / 7회부터 2점 차 이내 주자 있음 / 8회부터 3점 차 이내 주자 있음
     const inn = v.inn, gap = Math.abs(v.score[my] - v.score[1 - my]), diff = v.score[my] - v.score[1 - my];
     const b = v.base, risp = !!(b[1] || b[2]), on = risp || !!b[0], bx = v.batter();
-    if (!bx || v.outs >= 3) return null;
+    if (!bx || v.over || v.outs >= 3) return null;
     const sit = `${inn}회${v.half ? '말' : '초'} ${v.outs}사 ${on ? [b[0] && '1', b[1] && '2', b[2] && '3'].filter(Boolean).join('·') + '루' : '주자 없음'} · ${diff > 0 ? `${diff}점 앞섬` : diff < 0 ? `${-diff}점 뒤짐` : '동점'}`;
     const hot = (risp && inn >= 4 && gap <= 3) || (on && inn >= 7 && gap <= 2) || (on && inn >= 8 && gap <= 3);
     if (v.half === my) { if (hot) return { off: true, sit }; }
@@ -2758,7 +2758,7 @@ const ModesUI = (function () {
   const PP_KO = { B: '볼', S: '스트라이크', W: '헛스윙', F: '파울', X: '타격' };
   function ctlNow(w) {
     const v = w.g.v, my = v.mine, C = w.ctl; if (!C || C.off || my < 0 || v.done || !w.hl) return null;
-    const bx = v.batter(); if (!bx || v.outs >= 3) return null;
+    const bx = v.batter(); if (!bx || v.over || v.outs >= 3) return null;
     const off = v.half === my, pc = v.cur[my], b = v.base, diff = v.score[my] - v.score[1 - my], gap = Math.abs(diff), inn = v.inn, risp = !!(b[1] || b[2]), on = risp || !!b[0];
     if (C.skip === `${v.inn}|${v.half}`) return null;   // 이번 이닝 맡기기
     if (C.mode === 'hl') {   // 승부처만 (한 경기 몇 번): 6회부터 2점 차 이내 득점권 · 8회부터 1점 차 이내 주자 · 9회부터 1점 차 이내
@@ -3858,7 +3858,7 @@ const ModesUI = (function () {
   function rkHot() {
     const lg = RK.lg, g = RK.g, J = g.J, pp = RK.pp, hl = () => rkSet(lg).hl; RK.hot = 0; RK.pp = null; X.mode = 'on';
     mgOpen({ g, lg, d: RK.dn,
-      next(w, f) { const k = g.v.log.length; RK.key = k; const d = Mgr.eng.decide(lg, g.v, RK, hl()) || (f && !g.v.done && g.v.outs < 3 && g.v.batter() ? Mgr.eng.cardOf(g.v, 0) : null); J.hot = d ? { d, at: k } : null; rkSave(); return d; },
+      next(w, f) { const k = g.v.log.length; RK.key = k; const d = Mgr.eng.decide(lg, g.v, RK, hl()) || (f && !g.v.done && !g.v.over && g.v.outs < 3 && g.v.batter() ? Mgr.eng.cardOf(g.v, 0) : null); J.hot = d ? { d, at: k } : null; rkSave(); return d; },
       off() { RK.off = true; },
       hold(w) { RK.w = w; RK.on = 0; G().App.view = 'x-online'; X.mode = 'on'; X.tab = 'bat'; rkFlush(); G().render(); window.scrollTo(0, 0); },
       back() { J.hot = null; G().App.view = 'x-online'; X.mode = 'on'; X.tab = 'bat'; if (g.v.done) { rkEnd(); if (!(RK.ser && lg.on.ser)) { rkStop(); return; } } G().render(); window.scrollTo(0, 0); rkGo(); } });
@@ -3958,7 +3958,7 @@ const ModesUI = (function () {
   // 장면이 끝났다: 이어지는 승부처가 있으면 바로, 없으면 점수판으로
   function mgStep(w) {
     if (!w.mg || w.play || w.card || w.g.v.done) return false; const again = w.stl; w.stl = 0;
-    if (again && w.g.v.outs < 3) { const d = w.mg.next(w, 1); if (d) { mgShow(w, d); w.note = w.stN; G().render(); return true; } }   // 도루 장면 뒤: 바뀐 주자로 다시 지시
+    if (again && !w.g.v.over && w.g.v.outs < 3) { const d = w.mg.next(w, 1); if (d) { mgShow(w, d); w.note = w.stN; G().render(); return true; } }   // 도루 장면 뒤: 바뀐 주자로 다시 지시
     if (!w.g.v.log.slice(w.mgAt).some(e => e.pa || e.kind === 'inn')) return false;
     const d = w.mg.next(w); if (d) { mgShow(w, d); G().render(); return true; }
     if (w.mg.all && w.mg.all()) { w.mgAt = w.g.v.log.length; return false; }   // 모두 진행: 이 화면 그대로 다음 타석

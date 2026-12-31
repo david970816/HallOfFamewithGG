@@ -2025,16 +2025,16 @@
     const kor = inningSplit(g.score[0], r.year * 31 + idx * 7 + 1), opp = inningSplit(g.score[1], r.year * 31 + idx * 7 + 2);
     const cell = (arr, i) => i < inn ? arr[i] : '';
     const sum = arr => arr.slice(0, inn).reduce((x, y) => x + y, 0);
-    return `<div class="live-game"><div class="live-head"><b>${esc(g.stage)}</b> · vs ${esc(g.opp)} <span class="live-dot">●</span> <span class="tiny">${inn}회 진행 중</span></div>
+    return `<div class="live-game"><div class="live-head"><b>${esc(g.stage)}</b> · vs ${esc(g.opp)} <span class="live-dot" style="animation-delay:-${Date.now() % 1000}ms">●</span> <span class="tiny">${inn}회 진행 중</span></div>
       <table class="linescore"><tr><th></th>${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => `<th class="${i === inn ? 'cur' : ''}">${i}</th>`).join('')}<th>R</th></tr>
       <tr><td>대한민국</td>${kor.map((v, i) => `<td class="${i === inn - 1 ? 'cur' : ''}">${cell(kor, i)}</td>`).join('')}<td><b>${sum(kor)}</b></td></tr>
       <tr><td>${esc(g.opp)}</td>${opp.map((v, i) => `<td class="${i === inn - 1 ? 'cur' : ''}">${cell(opp, i)}</td>`).join('')}<td><b>${sum(opp)}</b></td></tr></table></div>`;
   }
   function viewIntl() {
-    const r = App.intlRes, n = App.intlShown, all = n >= r.games.length, me = App.st.me;
+    const r = App.intlRes, n = App.intlShown, all = n >= r.games.length, me = App.st.me, nk = `${r.year}${r.id}${n}`, fresh = App.intlNew !== nk; App.intlNew = nk;   // 회마다 다시 그려도 앞 경기 결과의 등장 효과는 한 번만 (깜빡임 방지)
     const ask = App.intlAsk === n && !all ? r.games[n] : null;
     const live = ask ? `<div class="cg-ask"><div class="tiny muted">${esc(r.name)}</div><b class="cg-ask-t">🏆 ${esc(ask.stage)} · 대한민국 vs ${esc(ask.opp)}</b><div class="small" style="margin:6px 0 10px">이 경기를 직접 할까? 내 타석·내 투구를 인생모드처럼 공 하나씩 고른다. 결과가 그대로 대회 결과가 된다.</div><div class="row" style="gap:6px"><button class="btn go" style="flex:1" data-act="cg-intl-play">⚾ 직접 한다</button><button class="btn" style="flex:1" data-act="cg-intl-no">결과만 보기</button></div></div>` : !all ? liveGame(r, n, App.intlInn || 0) : '';
-    const games = r.games.slice(0, n).map((g, i) => `<div class="game ${i === n - 1 && !all ? 'new' : ''}"><span class="tiny muted">${esc(g.stage)}</span><span class="${g.win ? 'w' : ''}">대한민국 ${g.score[0]}</span><span class="muted">:</span><span class="${g.win ? '' : 'w'}">${g.score[1]} ${esc(g.opp)}</span></div><div class="tiny muted intl-me">${esc(me.name)}: ${esc(g.me)}${g.hl ? ` <b class="intl-hl ${/난타|침묵/.test(g.hl) ? 'bad' : ''}">${esc(g.hl)}</b>` : ''}</div>`).join('');
+    const games = r.games.slice(0, n).map((g, i) => `<div class="game ${i === n - 1 && !all && fresh ? 'new' : ''}"><span class="tiny muted">${esc(g.stage)}</span><span class="${g.win ? 'w' : ''}">대한민국 ${g.score[0]}</span><span class="muted">:</span><span class="${g.win ? '' : 'w'}">${g.score[1]} ${esc(g.opp)}</span></div><div class="tiny muted intl-me">${esc(me.name)}: ${esc(g.me)}${g.hl ? ` <b class="intl-hl ${/난타|침묵/.test(g.hl) ? 'bad' : ''}">${esc(g.hl)}</b>` : ''}</div>`).join('');
     const tot = [r.bat ? Sim.fmtBatShort(r.bat).replace(/ OPS.*/, '') + ` (${r.bat.PA}타석)` : '', r.pit ? `${ip(r.pit)}이닝 평균자책점 ${f2(Sim.ERA(r.pit))} ${r.pit.K}K` : ''].filter(Boolean).join(' / ');
     return `
       <div class="topbar"><span class="title">${r.year} ${esc(r.name)}</span><span class="spacer"></span>${all || ask ? '' : '<button class="btn small" data-act="intl-skip">이 경기 스킵 ⏭</button>'}</div>
@@ -2048,7 +2048,7 @@
     { const n = App.intlShown, gm = App.intlRes.games[n], C = App.cg; if (!App.intlInn && gm && CG_FIN.indexOf(gm.stage) >= 0 && C && C.calls.some(c => c.tid === App.intlRes.id) && !(C.asked[App.intlRes.id + n]) && cgCanPlay()) { C.asked[App.intlRes.id + n] = 1; App.intlAsk = n; render(); return; } }   // 결승: 직접 할지 먼저 묻는다
     // 이닝을 하나씩 진행하고, 9회가 끝나야 그 경기 결과를 확정한다
     App.intlInn = (App.intlInn || 0) + 1;
-    if (App.intlInn > 9) { App.intlInn = 0; App.intlShown++; render(); intlNext(800); return; }
+    if (App.intlInn > 9) { App.intlInn = 0; App.intlShown++; render(); if (App.intlShown < App.intlRes.games.length) intlNext(800); return; }
     render(); intlNext(App.intlInn === 9 ? 700 : 280);
   }
   // 빌드 104 (사용자 요청): 타이머는 하나만 — 한 경기 스킵이 진행 중인 타이머와 겹치지 않게

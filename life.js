@@ -8678,9 +8678,10 @@ const Life = (() => {
         outs: Math.min(3, ev ? ev.pa.outs : v.outs), field, pl, basePl: v.base, batterId: bp ? bp.id : null, innTxt: `${(ev || v).inn}회${(ev ? ev.half : v.half) ? '말' : '초'}`, batterName: ev ? '' : bp ? bp.name : '' });
       key = A && A.r ? 'f' : '';
     }
+    if (A && A.r && A.hit && el >= lvCapT(A)) key += 'c';
     if (A && A.r && A.shown !== key) { A.shown = key; const box = document.getElementById('l-pinfo'); if (box) box.innerHTML = lvInfo(st, L); const pn9 = lvPPn(L), e1 = document.getElementById('l-npb'), e2 = document.getElementById('l-cntb'); if (pn9 != null) { if (e1) e1.textContent = +e1.dataset.b + pn9; if (e2) { const c9 = lvCnt(A.r.pit, pn9); e2.textContent = `${c9.b}-${c9.s}`; } } }
     if (!L.anim && L.infoA) { L.infoA = false; rerender(); }   // 장면이 끝나면 숨겨 둔 결과를 보여 준다
-    if (L.anim && L.anim.r) L.infoA = true;
+    if (L.anim && (L.anim.r || L.anim.steal || L.anim.fd)) L.infoA = true;
     L.raf = requestAnimationFrame(lvLoop);
   }
   // 고르는 카드 안 존 미니맵 (37-8 · 31-7): 타석이면 내 존, 등판이면 내 피안타 존 · 고른 코스는 테두리로
@@ -8712,15 +8713,16 @@ const Life = (() => {
   const DZ_ON = { BB: 1, IBB: 1, HBP: 1 };   // 볼넷·사구로 끝난 공은 볼 색
   const DZ_LEG = r => `<div class="l-dzleg tiny"><i class="B"></i>볼 <i class="S"></i>스트라이크 <i class="O"></i>아웃 <i class="H"></i>안타 · 숫자 = 몇 번째 ${r === 'p' ? '상대 타자' : '타석'}</div>`;
   const ZP_CAP = `<div class="tiny muted l-zcap">투수 피안타율 (나 · 최근 1년)<br>위 그림 존 = 타자 핫/콜드존</div>`;   // 157차 (사용자 요청)
+  const lvCapT = A => A.preT + (!A.hit ? LV_A.PM * 0.55 : A.play ? A.cut + A.play.tCap * 1000 : A.cam === 'field' ? (A.dur - A.preT) * 0.8 : LV_A.BC);   // 결과를 글로 보여 줄 때: 삼진·볼넷은 마지막 공이 들어온 뒤, 친 공은 그림에 결과가 뜰 때 (빌드 137)
   function lvInfo(st, L) {
     if (L.anim && L.anim.oth) {   // 모두 진행: 다른 선수 타석은 던진 공 목록만
-      const A = L.anim, el = (performance.now() - A.start) * A.f, P = A.r.pit, n = Math.min(P.length, Math.floor(el / LV_A.PP) + ((el % LV_A.PP) / LV_A.PM > 0.55 ? 1 : 0)), done = el >= A.preT + (A.hit ? 0 : LV_A.PM * 0.55), G0 = window.ModesUI && window.ModesUI.gfx, cap = done && G0 ? G0.capOf ? G0.capOf(A.ev.pa) : G0.CAPTION[A.r.a] || '' : '';
+      const A = L.anim, el = (performance.now() - A.start) * A.f, P = A.r.pit, n = Math.min(P.length, Math.floor(el / LV_A.PP) + ((el % LV_A.PP) / LV_A.PM > 0.55 ? 1 : 0)), done = el >= lvCapT(A), G0 = window.ModesUI && window.ModesUI.gfx, cap = done && G0 ? G0.capOf ? G0.capOf(A.ev.pa) : G0.CAPTION[A.r.a] || '' : '';
       return `<div class="l-pl small"><div class="tiny muted">타자 ${esc(L.pn(A.r.b))} · 투수 ${esc(L.pn(A.r.p))}</div>${P.slice(0, Math.max(0, n)).map((q, j) => `<div><b class="num">${j + 1}</b> ${esc(q.t)} <span class="num">${q.v}</span> · ${j === P.length - 1 && done && q.k === 'X' ? esc(cap) : PV_KO[q.k]}</div>`).join('')}${done && cap ? `<div class="l-pcap">${esc(cap)}</div>` : ''}</div>`;
     }
     const A = L.anim && L.anim.r ? L.anim : L.lastA, role = A ? A.role : isP(st.me.pos) ? 'p' : 'b';
     if (!A) return `<div class="l-pz">${znSvg(st, role, 'y1', 'avg', [])}${role === "p" ? ZP_CAP : ""}</div><div class="l-pl tiny muted">${role === 'b' ? '내 존' : '내 피안타 존'} · 최근 1년 타율<br>빨강 = 리그 평균보다 높다 · 파랑 = 낮다<br>내 타석·등판은 공 하나하나 보여 준다</div>`;
     const el = L.anim === A ? performance.now() - A.start : 1e9, P = A.r.pit, n = Math.min(P.length, L.anim === A ? Math.floor(el / LV_A.PP) + ((el % LV_A.PP) / LV_A.PM > 0.55 ? 1 : 0) : P.length);
-    const done = L.anim !== A || el >= A.preT + (A.hit ? 0 : LV_A.PM * 0.55), G0 = window.ModesUI && window.ModesUI.gfx, cap = done ? ((G0 && G0.capOf && A.ev && A.ev.pa && A.ev.pa.a ? G0.capOf(A.ev.pa) : G0 && G0.CAPTION[A.r.a]) || A.r.a) : '';
+    const done = L.anim !== A || el >= lvCapT(A), G0 = window.ModesUI && window.ModesUI.gfx, cap = done ? ((G0 && G0.capOf && A.ev && A.ev.pa && A.ev.pa.a ? G0.capOf(A.ev.pa) : G0 && G0.CAPTION[A.r.a]) || A.r.a) : '';
     const who = A.role === 'b' ? `내 타석 · 투수 ${esc(L.pn(A.r.p))}` : `내 등판 · 타자 ${esc(L.pn(A.r.b))}`;
     const rows = P.slice(0, Math.max(0, n)).map((q, j) => `<div><b class="num">${j + 1}</b> ${esc(q.t)} <span class="num">${q.v}</span>${q.g === 1 ? (A.role === 'b' ? ' 🎯' : ' 👀') : ''} · ${j === P.length - 1 && done && q.k === 'X' ? esc(cap) : PV_KO[q.k]}${q.st ? " (주자 도루)" : ""}${q.a ? " · <b class=\"l-miss\">실투</b>" : ""}</div>`).join('');
     { const D = lvDayPits(L, A, Math.max(0, n), done, A.role); return `<div class="l-pz${A.role === 'p' ? ' big' : ''}">${znSvg(st, A.role, 'y1', 'avg', D.pits)}${A.role === "p" ? ZP_CAP : ""}</div><div class="l-pl small"><div class="tiny muted">${who}</div>${rows}${done && cap ? `<div class="l-pcap">${esc(cap)}</div>` : ''}<div class="tiny muted" style="margin-top:4px">존: 오늘 ${A.role === 'p' ? `상대한 타자 ${D.n}명에게 던진` : `내 ${D.n}타석`} 공 ${D.pits.length}개</div>${DZ_LEG(A.role)}</div>`; }
@@ -9140,7 +9142,7 @@ const Life = (() => {
   // 지금 내 선택이 걸린 순간인가 (라이브·자동 공용)
   function needOf(v, runAsk) {
     if (v.done) return null;
-    const my = v.mine, bx = v.batter(); if (!bx || v.outs >= 3) return null;
+    const my = v.mine, bx = v.batter(); if (!bx || v.over || v.outs >= 3) return null;
     if (v.half === my && bx.p.id === 'ME') { const BL = v.bat[my].get('ME'); const pc = v.cur[1 - my]; return { kind: 'bat', key: 'b' + (BL ? BL.PA : 0), opp: pc && pc.p ? pc.p.name : '', oppId: pc && pc.p ? pc.p.id : null }; }
     if (runAsk && v.half === my && v.outs < 2) {   // 8-7: 내가 1·2루 주자이고 다음 루가 비었을 때
       const b = v.base, i = b[0] && b[0].id === 'ME' && !b[1] ? 0 : b[1] && b[1].id === 'ME' && !b[2] ? 1 : -1;
@@ -9374,7 +9376,7 @@ const Life = (() => {
   }
   function liveNeedOld(L) {
     const v = L.g.v; if (v.done) return null;
-    const my = v.mine, bx = v.batter(); if (!bx || v.outs >= 3) return null;
+    const my = v.mine, bx = v.batter(); if (!bx || v.over || v.outs >= 3) return null;
     if (v.half === my && bx.p.id === 'ME') { const BL = v.bat[my].get('ME'); const key = 'b' + (BL ? BL.PA : 0); return L.done[key] ? null : { kind: 'bat', key }; }
     const pc = v.cur && v.cur[my]; if (v.half !== my && pc && pc.p && pc.p.id === 'ME') {
       const BL = v.bat[v.half].get(bx.p.id), key = 'p' + bx.p.id + '-' + (BL ? BL.PA : 0);
@@ -9397,12 +9399,20 @@ const Life = (() => {
     return null;
   }
   function liveStop(L) { L.run = false; clearTimeout(L.timer); L.timer = null; if (!L.rp && !L.end) lvMark(L); }
+  // 빌드 137 (사용자 요청): 장면을 보는 동안 점수판·상황 띠에 결과가 먼저 보이지 않게, 한 걸음 가기 전 값을 적어 둔다
+  const lvSnap = v => ({ score: v.score.slice(), H: [v.H(0), v.H(1)], E: v.E.slice(), BB: [v.BB(0), v.BB(1)], inn: v.inn, half: v.half, outs: v.outs, base: v.base.map(Boolean) });
+  function lvPre(L) {   // 지금 장면이 시작될 때의 상황 (장면이 없으면 null)
+    const A = L.anim, h = L.hs; if (!A || !h || L.end || !(A.r || A.steal || A.fd) || A.ev.pp) return null;
+    const e = A.ev, pa = e.pa, o = Object.assign({}, h); if (!pa) return o;
+    const made = pa.before.concat([pa.b]).filter(id => id && pa.after.indexOf(id) < 0 && pa.sc.indexOf(id) < 0).length;
+    o.inn = e.inn; o.half = e.half; o.outs = Math.max(0, Math.min(3, pa.outs) - made); o.base = pa.before.map(Boolean); return o;
+  }
   function liveTick() {
     const L = UI.live; if (!L || !L.run || L.end) return;
     if (L.round && roundCheck(L.round, L.g.v) === 'pulled') { L.round = null; L.autoP = 0; liveStop(L); UI.msg = '교체됐다 — 넘기기를 끝냈다'; rerender(); return; }   // D02
     if (liveAsk(L)) { L.qk = false; rerender(); return; }
     const quick = lvQuick(L);
-    PA_ST = load(); const n0 = L.g.v.log.length, r = L.g.it.next(); boostUndo(L);
+    PA_ST = load(); L.hs = lvSnap(L.g.v); const n0 = L.g.v.log.length, r = L.g.it.next(); boostUndo(L);
     const pe = L.g.v.log.slice(n0).filter(e => e.pa).pop(), seen = L.pp ? L.pp.shown || 0 : 0; if (pe) L.bcHold = null; if (pe || L.g.v.log.slice(n0).some(e => e.kind === "sb" || e.kind === "cs" || e.kind === "po")) L.hlWait = false; if (pe && pe.pa.b === 'ME') { L.lookNow = null; L.pp = null; } if (pe && pe.pa.p === 'ME') { L.pfNow = null; L.pp = null; } if (L.qk && pe && pe.pa.b !== "ME" && pe.pa.p !== "ME") { L.qk = false; L.qkEnd = false; }   // 165차: 결과만 띄우며 넘기는 건 내 타석·내 등판 타석만. 나 없는 타석은 평소처럼 경기장 장면
     if (pe && L.qk) L.anim = { ev: pe, start: performance.now(), dur: LV_A.QK, qk: true }; else if (pe) { lvAnim(load(), L, pe); if (L.anim && L.anim.r && !L.anim.oth) { L.lastA = L.anim; if (seen && (pe.pa.b === 'ME' || pe.pa.p === 'ME')) { const k = Math.min(seen, L.anim.r.pit.length - 1); L.anim.start -= k * LV_A.PP; } } }
     else if (!L.qk && L.g.v.pendPA && L.pp) lvAnimPP(load(), L);
@@ -10296,13 +10306,17 @@ const Life = (() => {
   }
   // ---------- 경기 화면 (S06 · 37-8) ----------
   function viewGame(st, L) {
-    const v = L.g.v, sides = v.sides, my = v.mine, tn = t => L.tn(sides[t].tid), off = v.half, def = 1 - off, done = v.done || !!L.end;
+    const v = L.g.v, H0 = lvPre(L), vs = H0 || { score: v.score, H: [v.H(0), v.H(1)], E: v.E, BB: [v.BB(0), v.BB(1)], inn: v.inn, outs: v.outs, base: v.base }, sides = v.sides, my = v.mine, tn = t => L.tn(sides[t].tid), off = H0 ? H0.half : v.half, def = 1 - off, done = (v.done || !!L.end) && !H0;   // H0: 장면을 보는 동안에는 그 장면 앞 상황
     const n = Math.max(9, v.line[0].length, v.line[1].length);
-    const cell = (t, i) => { const r = v.line[t][i]; if (r != null) return r; if (!done && i === v.inn - 1 && t === off) return v.score[t] - v.line[t].reduce((a, b) => a + b, 0); return ''; };
+    const cell = (t, i) => {
+      if (H0 && (i > vs.inn - 1 || (i === vs.inn - 1 && t > off))) return '';   // 아직 오지 않은 이닝
+      if (!done && i === vs.inn - 1 && t === off) return vs.score[t] - v.line[t].slice(0, i).reduce((a, b) => a + b, 0);
+      const r = v.line[t][i]; return r != null ? r : '';
+    };
     const atk = L.anim && L.anim.ev && L.anim.ev.half != null ? L.anim.ev.half : off;   // 장면을 보는 동안에는 그 장면의 공격 팀
-    const sb = `<div class="tbl-scroll"><table class="lg x-line x-wline"><tr><th></th>${Array.from({ length: n }, (_, i) => `<th class="${!done && i === v.inn - 1 ? 'now' : ''}">${i + 1}</th>`).join('')}<th>R</th><th>H</th><th>E</th><th>B</th></tr>${[0, 1].map(t => `<tr class="${t === my ? 'me' : ''}${!done && t === atk ? ' atk' : ''}"><td>${esc(tn(t))}</td>${Array.from({ length: n }, (_, i) => `<td>${cell(t, i)}</td>`).join('')}<td><b>${v.score[t]}</b></td><td>${v.H(t)}</td><td>${v.E[t]}</td><td>${v.BB(t)}</td></tr>`).join('')}</table></div>`;
-    const bs = v.base, diff = v.score[my] - v.score[1 - my];
-    const sit = done ? '경기 종료' : `${v.inn}회${off ? '말' : '초'} ${v.outs}사 ${bs.some(Boolean) ? [bs[0] && '1', bs[1] && '2', bs[2] && '3'].filter(Boolean).join('·') + '루' : '주자 없음'} · ${diff > 0 ? `${diff}점 앞섬` : diff < 0 ? `${-diff}점 뒤짐` : '동점'}`;
+    const sb = `<div class="tbl-scroll"><table class="lg x-line x-wline"><tr><th></th>${Array.from({ length: n }, (_, i) => `<th class="${!done && i === vs.inn - 1 ? 'now' : ''}">${i + 1}</th>`).join('')}<th>R</th><th>H</th><th>E</th><th>B</th></tr>${[0, 1].map(t => `<tr class="${t === my ? 'me' : ''}${!done && t === atk ? ' atk' : ''}"><td>${esc(tn(t))}</td>${Array.from({ length: n }, (_, i) => `<td>${cell(t, i)}</td>`).join('')}<td><b>${vs.score[t]}</b></td><td>${vs.H[t]}</td><td>${vs.E[t]}</td><td>${vs.BB[t]}</td></tr>`).join('')}</table></div>`;
+    const bs = vs.base, diff = vs.score[my] - vs.score[1 - my];
+    const sit = done ? '경기 종료' : `${vs.inn}회${off ? '말' : '초'} ${vs.outs}사 ${bs.some(Boolean) ? [bs[0] && '1', bs[1] && '2', bs[2] && '3'].filter(Boolean).join('·') + '루' : '주자 없음'} · ${diff > 0 ? `${diff}점 앞섬` : diff < 0 ? `${-diff}점 뒤짐` : '동점'}`;
     const dia = `<svg class="x-dia l-dia" viewBox="0 0 160 120"><path d="M80 105 L140 55 L80 15 L20 55 Z" class="ln"/>${[[0, 140, 55], [1, 80, 15], [2, 20, 55]].map(([i, x, y]) => `<rect x="${x - 9}" y="${y - 9}" width="18" height="18" transform="rotate(45 ${x} ${y})" class="${bs[i] ? 'on' : ''}"/>`).join('')}<rect x="74" y="99" width="12" height="12" class="home"/></svg>`;
     const bx = (v.pendPA && (x => x ? { p: x } : null)((v.order[off] || []).map(x => x.p).find(p => p && p.id === (v.pendPA.bid || 'ME')))) || v.batter(), bp = bx && bx.p, pst = v.cur && v.cur[def], pp = pst && pst.p, BL = bp && v.bat[off].get(bp.id), PL = pst && pst.line;
     const mu = done ? '' : `<div class="x-mu"><div class="x-mu-p"><div><div class="tiny muted">타자 · ${esc(tn(off))}</div><b>${esc(bp ? bp.name : '')}${bp && bp.id === 'ME' ? ' (나)' : ''}</b><div class="tiny">${BL ? `오늘 ${BL.AB}타수 ${BL.H}안타` : ''}</div></div></div><div class="x-mu-vs">VS</div><div class="x-mu-p r"><div><div class="tiny muted">투수 · ${esc(tn(def))}</div><b>${esc(pp ? pp.name : '')}${pp && pp.id === 'ME' ? ' (나)' : ''}</b><div class="tiny">${PL ? `${ipTxt(PL.outs)}이닝 · ${PL.NP || 0}구 · ${PL.K}K` : ''}</div></div></div></div>`;

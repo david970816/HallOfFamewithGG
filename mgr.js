@@ -820,11 +820,11 @@ const Mgr = (() => {
   }
   // 승부처인가: 경기가 중요할수록 일찍부터, 더 자주
   function decide(lg, v, R0, hl) {
-    const d = decide0(lg, v, R0, hl); if (d || R0) return d; const R9 = Mgr._t.R(), h = lg.G.set.hl; if (!R9 || R9.off || v.done || v.outs >= 3 || v.mine < 0 || !v.batter()) return d;
+    const d = decide0(lg, v, R0, hl); if (d || R0) return d; const R9 = Mgr._t.R(), h = lg.G.set.hl; if (!R9 || R9.off || v.done || v.over || v.outs >= 3 || v.mine < 0 || !v.batter()) return d;
     if (!runAsk(lg, v, R9, h)) return null; const c = cardOf(v, 0); c.run = 1; return c;
   }
   function decide0(lg, v, R0, hl) {   // R0 · hl: 랭킹전에서 쓸 때 (진행 상태 · 멈추기 설정)
-    const R = R0 || Mgr._t.R(); hl = hl || lg.G.set.hl; const my = v.mine, max = HL[hl][1][R.imp]; if (R.off || !max || v.done || v.outs >= 3 || my < 0) return null; const bx = v.batter(); if (!bx) return null; if (hl === 'every') return cardOf(v, 0);
+    const R = R0 || Mgr._t.R(); hl = hl || lg.G.set.hl; const my = v.mine, max = HL[hl][1][R.imp]; if (R.off || !max || v.done || v.over || v.outs >= 3 || my < 0) return null; const bx = v.batter(); if (!bx) return null; if (hl === 'every') return cardOf(v, 0);
     const inn = v.inn, diff = v.score[my] - v.score[1 - my], gap = Math.abs(diff), b = v.base, risp = !!(b[1] || b[2]), on = risp || !!b[0], imp = R.imp, late = max - R.n <= 1;
     const hot = late ? (inn >= 8 && gap <= 1 && risp) || (inn >= 9 && gap <= 1 && on) : imp === 2 ? (risp && inn >= 4 && gap <= 3) || (on && inn >= 7 && gap <= 2) || (inn >= 9 && gap <= 1) : imp === 1 ? (risp && inn >= 6 && gap <= 2) || (on && inn >= 8 && gap <= 2) : (risp && inn >= 7 && gap <= 2) || (on && inn >= 9 && gap <= 1);
     if (hot && R.n < max) R.n++;
@@ -852,7 +852,7 @@ const Mgr = (() => {
     let mark = at, cur = R.dn; R.hot = 0; R.fs = 0; R.pp = null; if (!J.hot && R.dn) J.hot = { d: R.dn, at };
     ModesUI.mgOpen({ g, lg, d: R.dn,
       all: () => allOn(lg), ask() { R.ask = R.ask ? 0 : 1; }, asked: () => !!(R && R.ask), skip() { R.fs = 1; },
-      next(w, f) { if (cur) own(w, mark); mark = g.v.log.length; const k = g.v.log.length; R.key = k; let d = decide(lg, g.v); if (!d && (R.ask || f) && !g.v.done && g.v.outs < 3 && g.v.batter()) d = cardOf(g.v, 0); if (d) R.ask = 0; cur = d; J.hot = d ? { d, at: k } : null; jSave(); return d; },
+      next(w, f) { if (cur) own(w, mark); mark = g.v.log.length; const k = g.v.log.length; R.key = k; let d = decide(lg, g.v); if (!d && (R.ask || f) && !g.v.done && !g.v.over && g.v.outs < 3 && g.v.batter()) d = cardOf(g.v, 0); if (d) R.ask = 0; cur = d; J.hot = d ? { d, at: k } : null; jSave(); return d; },
       off() { R.off = true; },
       hold(w) { R.w = w; R.pause = 1; R.on = 0; GG().App.view = 'x-league'; X.mode = 'lg'; V.tab = 'home'; V.page = null; save(true); GG().render(); window.scrollTo(0, 0); },   // 경기 도중 나가기
       fin(w) { ModesUI.mgFin(w); if (cur && g.v.log.length > mark) own(null, mark); },

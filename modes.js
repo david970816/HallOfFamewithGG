@@ -486,7 +486,7 @@ const Modes = (function () {
         return { p, from: f, ok: Math.min(0.95, r.sbS * Math.max(0.75, Math.min(1.2, 1 - arm * MB.arm.sbS)) * (f === 1 ? 0.85 : 1)), a: r.sbA };
       },
       willPull: () => {   // 다음 걸음에 내 선수를 빼려 하는가 (작전을 묻기 전에 먼저 본다)
-        if (!ctl.ask || v.done || half > 1 || outs >= 3) return false;
+        if (!ctl.ask || v.done || v.over || half > 1 || outs >= 3) return false;
         if (half !== mine) { const c = cur[mine]; return !!(c && c.p.id === 'ME' && c.role === 'SP' && pullWhy(mine, inn, false) && pickReliever(mine, inn)); }
         const i = idx[mine] % 9; if (!stMe(i) || keepMe) return false; phF = phPick(mine, i, inn, base); return !!phF;
       },
@@ -675,7 +675,7 @@ const Modes = (function () {
             if (FZ && FZ.p && ['GO', 'FO', 'SF', 'DP', 'FC', 'E'].indexOf(an) >= 0) { const q = fdOf(FZ.p.id); q[0]++; if (an === 'E') q[1]++; else if (FZ.sp) q[2]++; } if (gun) fdOf(gun.f)[5]++;   // 수비 기록
             const fz = FZ ? { th: Math.round(FZ.th), ty: FZ.ty, k: FZ.k, D: Math.round(FZ.D || 0), f: FZ.p ? FZ.p.id : null, sp: FZ.sp || undefined, et: FZ.et, oh: gun ? gun.id : undefined, ok: gun ? gun.k : undefined, of: gun ? gun.f : undefined, cr: esc1 ? 1 : undefined } : esc1 ? { cr: 1, x: 1 } : undefined;
             say(txt, { kind: kind === 'HR' ? 'hr' : scored ? 'run' : kind === 'K' ? 'k' : 'pa', t: off, pa: { a: an, before, after: base.slice(), b: bx.p.id, p: pst.p.id, sc: scIds, outs, np: npa, pit: pitSeq || undefined, fz } });   // pa: 관전 애니메이션용
-            if (scored && half === 1 && inn >= regInn && score[1] > score[0]) { walkoff = true; say('끝내기!', { kind: 'end' }); yield v; break; }
+            if (scored && half === 1 && inn >= regInn && score[1] > score[0]) { walkoff = true; v.over = true; say('끝내기!', { kind: 'end' }); yield v; break; }
             yield v;
           }
           line[off].push(runs);
