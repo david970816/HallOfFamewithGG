@@ -708,12 +708,15 @@ const Life = (() => {
     if (!mg) return true;
     trainDay(st); reqDaily(st); mgrInitiative(st);
     const imp = hsImportant(st, mg), lu9 = P => { if (!natOut(st)) luMailP(st, P, { d, cat: H.col ? '대학' : '고교', from: '야구부 감독', label: `${mg.tour}${mg.rn ? ' ' + mg.rn : ''}` }); };
-    if (o && o.stop && !natOut(st) && !sitWhy(st, d) && !(st.pend && st.pend.skip) && (o.stop === 'all' || imp)) { const P = hsPrep(st); lu9(P); st.pend = { date: d, kind: 'hs', title: `${mg.tour}${mg.rn ? ' ' + mg.rn : ''}`, a: P.away.name, h: P.home.name, role: P.role, why: P.why, start: P.start, imp }; return 'game'; }
+    if (o && o.stop && !natOut(st) && !sitWhy(st, d) && !(st.pend && st.pend.skip) && gsStop(st, o.stop, imp || (mg.ko && mg.rn === '8강' ? mg.rn : ''), d)) { const P = hsPrep(st); lu9(P); st.pend = { date: d, kind: 'hs', title: `${mg.tour}${mg.rn ? ' ' + mg.rn : ''}`, a: P.away.name, h: P.home.name, role: P.role, why: P.why, start: P.start, imp }; return 'game'; }
     const P = hsPrep(st), g0 = M.createGame(P.id, P.seed, P.away, P.home, { mine: P.mi, rules: P.rules }), rec = [];
     lu9(P); autoDrive(st, g0, rec); hsAfter(st, P, g0.v.box); reviewFrom(st, g0, rec, P.oppName, mg.tour);
     st.pend = null; delete st.lvJ;
     return true;
   }
+  // 2027-01-01 (사용자 요청): 경기 진행 범위 — all 모든 경기 · big 주요 경기 · wk 일주일에 한 경기 (프로 정규시즌은 M.pickGame)
+  const GS = { all: '모든 경기', big: '주요 경기', wk: '일주일에 한 경기' }, gsOf = st => GS[setOf(st).gs] ? setOf(st).gs : 'all';
+  function gsStop(st, k, imp, d) { if (k === 'all' || st.gsD === d) return true; if (!imp && !(k === 'wk' && st.gsK !== weekKey(d))) return false; if (k !== 'imp') { st.gsD = d; st.gsK = weekKey(d); } return true; }
   function hsImportant(st, g) { const H = st.hs; if (g.rule === 'prac') return ''; return H.i === 0 ? '시즌 첫 경기' : g.ko && g.rn === '결승' ? '결승' : g.ko && g.rn === '준결승' ? '준결승' : ''; }
   function hsYearEnd(st) {
     const H = st.hs, me = st.me;
@@ -907,7 +910,7 @@ const Life = (() => {
         st.date = mg.date > st.date ? mg.date : st.date;
         const imp = mg.rn === '결승' || mg.rn === '동메달전' || mg.rn === '준결승' ? mg.rn : '';
         const lu9 = P => luMailP(st, P, { d: mg.date, cat: '대표팀', from: '대표팀 감독', label: `${c.n} ${mg.rn}` });
-        if (o && o.stop && !(st.pend && st.pend.skip) && (o.stop === 'all' || imp)) { const P = natPrep(st, mg); lu9(P); st.pend = { date: mg.date, kind: 'natl', title: `${c.n} ${mg.rn}`, a: P.away.name, h: P.home.name, role: P.role, why: P.why, start: P.start, imp }; return 'game'; }
+        if (o && o.stop && !(st.pend && st.pend.skip) && gsStop(st, o.stop, '대표팀', mg.date)) { const P = natPrep(st, mg); lu9(P); st.pend = { date: mg.date, kind: 'natl', title: `${c.n} ${mg.rn}`, a: P.away.name, h: P.home.name, role: P.role, why: P.why, start: P.start, imp }; return 'game'; }
         const P = natPrep(st, mg), g0 = M.createGame(P.id, P.seed, P.away, P.home, { mine: P.mi, rules: P.rules }), rec = [];
         lu9(P); autoDrive(st, g0, rec); natAfter(st, P, g0.v.box); reviewFrom(st, g0, rec, P.oppName, c.n); st.pend = null;
       }
@@ -5210,7 +5213,7 @@ const Life = (() => {
     setLineup(st);
     const plays = (cur.sched[cur.day] || []).some(([a, h]) => a === lg.my || h === lg.my);
     const imp = plays && proImportant(st);
-    if (plays && st.lvl === 'kbo' && stop && !natOut(st) && !sitWhy(st) && (stop === 'all' || imp)) {
+    if (plays && st.lvl === 'kbo' && stop && !natOut(st) && !sitWhy(st) && (stop === 'all' || imp || (stop !== 'imp' && M.pickGame(lg, stop, lg.lineup && lg.lineup.sp.indexOf('ME') >= 0 && !lg.lineup.bat.some(x => x.id === 'ME') ? !!(st.use && st.use.start) : undefined)))) {
       const m = cur.sched[cur.day].find(([a, h]) => a === lg.my || h === lg.my);
       st.pend = { date: st.date, kind: 'kbo', title: `정규시즌 ${cur.day + 1}번째 날`, a: tName(st, m[0]), h: tName(st, m[1]), role: proRole(st), why: proRole(st) === FT_REST ? '' : st.use && st.use.why, start: !!(st.use && st.use.start), imp };
       luMail(st, m);
@@ -6095,6 +6098,7 @@ const Life = (() => {
     const cust = S.pace === 'custom' ? `<div class="small" style="margin-top:6px">타격 ${seg('cust.bat', S.cust.bat, LV3)} 투구·포수 ${seg('cust.pit', S.cust.pit, LV3)} 가을야구 ${seg('cust.post', S.cust.post, { same: '정규시즌과 같게', full: PACE.full.n, clutch: PACE.clutch.n, fast: PACE.fast.n })}</div>` : '';
     const lg = S.log.slice(-3).reverse().map(x => `<div class="tiny muted">${mdTxt(x.date || st.date)} ${x.k === 'diff' ? '난이도' : x.k === 'pace' ? '경기 진행' : x.k === 'show' ? '경기 보기' : '직접 설정'}: ${x.k === 'show' ? `${SHOW[x.from || 'hl'].n} → ${SHOW[x.to].n}` : `${esc(String((DIFF[x.from] || PACE[x.from] || {}).n || LV3[x.from] || x.from))} → ${esc(String((DIFF[x.to] || PACE[x.to] || {}).n || LV3[x.to] || x.to))}`}</div>`).join('');
     return `<div class="panel small"><h3>🎚 난이도·경기 진행</h3>
+      <div><b>어느 경기를 직접 할까?</b></div>${gsSeg(st)}<div style="height:8px"></div>
       <div><b>주전 경쟁을 얼마나 어렵게 할까?</b></div>${seg('diff', S.diff, DIFF)}<div class="tiny muted">${esc(DIFF[S.diff].d)}</div>
       <div style="margin-top:8px"><b>경기를 어디까지 보여 줄까?</b></div>${seg('show', S.show || 'hl', SHOW)}<div class="tiny muted">${esc(SHOW[S.show || 'hl'].d)}</div>
       <div style="margin-top:8px"><b>경기에서 얼마나 자주 선택할까?</b></div>${seg('pace', S.pace, PACE)}<div class="tiny muted">${esc(PACE[S.pace].d)}</div>${cust}
@@ -9463,6 +9467,13 @@ const Life = (() => {
     return ok;
   }
   if (typeof window !== 'undefined') { const keep = () => { const L = UI.live; if (L && !L.end && !L.rp) lvMark(L); }; window.addEventListener('pagehide', keep); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') keep(); }); }
+  // 이기면 우승 · 메달이 정해지는 경기 (프로 한국시리즈는 watchPost가 적어 준다)
+  function champOf(st, L) {
+    if (L.kind === 'natl') { const c0 = st.natl.cur, mg = c0.games.find(x => !x.sc && x.mine), gold = /^(ag|ol|og)/i.test(c0.k) || /아시안|올림픽/.test(c0.n); return !mg ? null : mg.rn === '동메달전' ? { t: '동메달!', s: `${c0.y} ${c0.n}`, medal: 3, kor: 1 } : mg.rn === '결승' ? { t: gold ? '금메달!' : '우승!', s: `${c0.y} ${c0.n}`, medal: gold ? 1 : 0, kor: 1 } : null; }
+    if (L.kind === 'hs') { const g = hsNext(st); return g && g.ko && g.rn === '결승' ? { t: '우승!', s: `${st.hs.year} ${g.tour}`, medal: 0 } : null; }
+    return L.g.champ || null;
+  }
+  const fsCols = (st, L) => L.g.v.sides.map((s, i) => L.kind === 'natl' ? (i === L.g.v.mine ? '#1d4ed8' : '#b91c1c') : i === L.g.v.mine ? teamColor(st) : (L.kind === 'hs' ? window.DotSchool && DotSchool(L.tn(s.tid)) : G().TEAMCOLOR(s.tid)) || '#3d4a5c');   // [원정, 홈] 색
   function liveStart(quiet) {
     const st = load(); if (!st || !st.pend) return false; PA_ST = st; const had = lvHas(st);
     let L; const askOn = !lvHas(st) || !!st.lvJ.pa;   // 예전 빌드에서 하던 경기는 예전 방식으로 이어 간다 (교체를 묻지 않음)
@@ -9484,12 +9495,16 @@ const Life = (() => {
     }
     Object.assign(L, { picks: [], done: {}, autoP: 0, ask: null, run: false, end: null, credit0: st.credit, title: st.pend.title, date: st.pend.date });
     L.g.v.ctl.auto = true;   // 나는 선수다: 교체는 감독(AI)이 한다
+    { const c = champOf(st, L); L.cup = c && Object.assign({ color: teamColor(st), seed: st.me.avatar || 1 }, c); }
     L.g.v.ctl.ask = askOn;   // 빌드 101: 선발로 나온 나를 뺄 때는 먼저 말한다
     L.jkey = lvKey(st); if (st.lvJ && st.lvJ.key !== L.jkey) delete st.lvJ;
     UI.live = L; UI.page = 'game';
     if (lvHas(st)) lvReplay(L, st.lvJ);
     if (quiet) return true;
     if (L.st0 == null) L.st0 = !L.g.v.log.some(e => e.pa) && lvIn(L.g.v);
+    if (!had && !scOnly()) {   // 경기 전 인사가 끝나면 시작한다
+      rerender(); window.scrollTo(0, 0); G().fieldScene(G().fsHi(L.g.v, L.g.v.sides.map(s => L.tn(s.tid)), fsCols(st, L), st.me.avatar || 1), () => { if (UI.live !== L || L.end || L.run) return; if (!liveAsk(L) && lvQuick(L)) liveGo(); rerender(); }); return true;
+    }
     if (!liveAsk(L) && (had || lvQuick(L))) liveGo();   // 벤치·불펜 대기, 점수만 보기: 바로 흘러간다 · 하던 경기를 다시 열면 바로 이어진다 (2026-12-23)
     rerender(); window.scrollTo(0, 0); return true;
   }
@@ -9605,7 +9620,7 @@ const Life = (() => {
   }
   // 경기 끝 (또는 스킵): 남은 경기를 한 번에 계산하고 기록·크레딧·소식을 처리한다
   function liveEnd(L) {
-    if (L.end) return; liveStop(L); L.g.v.ctl.ask = false; if (!L.g.v.done) trUndo(L); if (L.pp) { L.pp.wait = false; L.pp.until = null; } L.g.v.pendPA = null;
+    if (L.end) return; const full = L.g.v.done; liveStop(L); L.g.v.ctl.ask = false; if (!L.g.v.done) trUndo(L); if (L.pp) { L.pp.wait = false; L.pp.until = null; } L.g.v.pendPA = null;
     const st = load(), g = L.g, r0 = (st.recent || [])[0], rv0 = st.review;
     boostUndo(L);
     if (L.kind === 'natl') { if (!g.v.done) autoDrive(st, g, L.picks); natAfter(st, L.P, g.v.box); natStage(st); }
@@ -9617,7 +9632,8 @@ const Life = (() => {
     const one = {}; T.addBox(one, box);
     L.end = { sc, res: box.win == null ? '무승부' : (my === 0 ? box.a : box.h) === box.win ? '승리' : '패배', line: one.ME ? statLine(one.ME) : '출전 없음', credit: r2(st.credit - L.credit0), rv: !!st.review && st.review !== rv0 };   // rv: 내가 나온 경기만 복기가 있다
     save();
-    setTimeout(() => { const r = (st.recent || [])[0]; if (UI.live === L && UI.page === 'game' && r && r !== r0) resPop(st, r, L); }, 0);   // 2026-12-29 (사용자 요청): 직접 한 경기도 끝나면 스킵처럼 결과 창을 띄운다 (화면을 다시 그린 다음에)
+    const pop = () => { const r = (st.recent || [])[0]; if (UI.live === L && UI.page === 'game' && r && r !== r0) resPop(st, r, L); };
+    setTimeout(() => { if (full && L.end.res === '승리' && UI.live === L && UI.page === 'game' && (L.cup || !scOnly())) { if (L.cup) G().cupScene(L.cup, pop); else G().fieldScene(G().fsWin(v, v.sides.map(s => L.tn(s.tid)), fsCols(st, L), st.me.avatar || 1), pop); } else pop(); }, 0);   // 2026-12-29 (사용자 요청): 직접 한 경기도 끝나면 스킵처럼 결과 창을 띄운다 (화면을 다시 그린 다음에)
   }
   function liveBox(L, box, extra) { const MU = window.ModesUI; if (MU && MU.boxSheet) MU.boxSheet(box, L.tn, L.pn, `${L.date ? dTxt(L.date) : ''} · ${L.title || ''}`, extra); }
   // 박스스코어 덧붙임 (37-9): 득점 상황 표 · 내 타석(등판)을 공 하나하나
@@ -9664,7 +9680,8 @@ const Life = (() => {
     const mEnd = mode === "week" ? addDays(st.date, 7) : svcRun ? addDays(st.date, 182) : null;
     const newImp = () => { if ((st.awPend || []).length > aw0) return true; for (const m of st.mail) if (!m.lu && !seen0.has(m.id)) { if (stopMail(m)) return true; seen0.add(m.id); } return false; };   // 36-1 빠른 시즌: 경기를 열지 않고 저장 계획으로 처리
     if (skG && auto) UI.skPop = 1;
-    const stopGame = paceFast(st) || (skG && mode !== 'day') ? false : mode === "day" || mode === "game" || mode === "mine" || auto ? "all" : mode === 'news' ? 'imp' : false;
+    const gs = auto && !skG && !paceFast(st) ? gsOf(st) : 'all';   // 경기 진행 범위: 고른 경기에서만 멈추고 나머지는 계획대로 넘긴다
+    const stopGame = gs !== 'all' ? gs : paceFast(st) || (skG && mode !== 'day') ? false : mode === "day" || mode === "game" || mode === "mine" || auto ? "all" : mode === 'news' ? 'imp' : false;
     const s0 = sumStart(st), lp0 = st.lastPlay;   // 다음 소식까지는 중요 경기(8-1)에서만
     UI.busy = true; UI.res = null; st.halt = false; loading(true, st.date);
     const startWk = st.wk, t0 = Date.now(), rec0 = (st.recent || [])[0]; st.newIndiv = 0; let steps = 0;
@@ -9678,7 +9695,7 @@ const Life = (() => {
         { const mu = st.drHold || st.pend ? null : mustNext(st); if (mu) UI.art = mu.id; }   // 빌드 98: 결산·목표·시상식은 바로 열어 준다
         rerender(); window.scrollTo(0, 0);
         if (pop && !(st.awPend || []).length) resPop(st, r);
-        if (!(st.awPend || []).length && mode !== "day" && mode !== "game" && !auto && (!needOpen(st) || Object.keys(RUN || {}).length)) sumShow(st, s0); RUN = null;
+        if (!(st.awPend || []).length && mode !== "day" && mode !== "game" && (!auto || gs !== 'all') && (!needOpen(st) || Object.keys(RUN || {}).length)) sumShow(st, s0); RUN = null;
       }, Math.max(0, 650 - (Date.now() - t0)));
     };
     const tick = () => {
@@ -9689,7 +9706,8 @@ const Life = (() => {
         if (svcRun) { if (!inSvc(st) || st.date >= mEnd || needOpen(st) || st.phase === 'retired' || steps > 2000) return finish(); continue; }
         if (newImp()) return finish();
         if (mode === "week" && st.date >= mEnd) return finish();
-        if (auto && !fastA && r === true && st.phase === "pro" && st.lvl === "fut") return finish();
+        if (gs !== 'all') { if (r === true && st.phase === 'pro' && st.lg.cur.phase === 'reg' && dayDiff(s0.date, st.date) >= (gs === 'wk' && st.lvl === 'fut' ? 7 : 30)) return finish(); }   // 고른 경기가 오래 없어도 한 달(퓨처스는 일주일)에 한 번은 멈춘다
+        else if (auto && !fastA && r === true && st.phase === "pro" && st.lvl === "fut") return finish();
         if (fastA && st.lastPlay !== lp0) return finish();
         if (mode === "mine" && r === "game") { if (probeMine()) { save(); loading(false); UI.busy = false; UI.page = 'game'; rerender(); window.scrollTo(0, 0); return; } continue; }
         if (mode === 'mine' && st.lastPlay !== lp0) return finish();
@@ -9751,15 +9769,14 @@ const Life = (() => {
     return `<div class="l-top"><button class="l-back" data-act="home">‹ 골글</button><b class="l-brand">골글 인생모드</b><span class="spacer"></span>${st.phase === 'pro' ? '<button class="l-rt" data-act="l-retq">은퇴하기</button>' : ''}<button class="l-date" data-act="l-tab" data-v="cal">${st.date ? `${mdTxt(st.date)} (${WD[toD(st.date).getUTCDay()]})` : ''} ▾</button></div>`;
   }
   function progBar(st) {
-    const need = needOpen(st), L = UI.live && !UI.live.end ? UI.live : null;
+    const sk = !!setOf(st).sk, need = needOpen(st), L = UI.live && !UI.live.end ? UI.live : null;
     let main;
     if (need) main = `<button class="btn go l-play" data-act="l-need">✉ 답할 연락 ${st.mail.filter(isNeed).length}건 — 답해야 진행된다</button>`;
     else if (st.drHold) main = `<button class="btn go l-play" data-act="l-run">📣 신인 드래프트 지명식 보기</button>`;
     else if (L) main = `<button class="btn go l-play" data-act="l-live-open">▶ 경기 이어서</button>`;
     else if (st.pend) main = `<button class="btn go l-play" data-act="l-live">${lvHas(st) ? "▶ 하던 경기 이어서" : "▶ 경기 시작"}</button><button class="btn l-skip" data-act="l-skip">경기 스킵</button>`;
-    else main = `<button class="btn go l-play" data-act="l-run">▶ 진행 <span class="l-play-m">${inSvc(st) && UI.mode === 'auto' ? (dayDiff(st.date, st.svc.until) <= 182 ? '전역까지' : '약 반년') : MODES[UI.mode].n}</span></button>`;
-    const sk = !!setOf(st).sk;
-    return `<div class="l-prog">${main}<button class="btn l-mode" data-act="l-modes" ${need ? 'disabled' : ''}>▾</button></div>${st.phase === 'retired' ? '' : `<button class="m-sk${sk ? ' on' : ''}" data-act="l-sk"><i></i><b>경기도 스킵</b><span>${sk ? '켜짐 · 경기 화면 없이 넘기고 결과를 보여 준다' : '꺼짐 · 내 경기 날마다 멈추고 직접 뛴다'}</span></button>`}`;
+    else main = `<button class="btn go l-play" data-act="l-run">▶ 진행 <span class="l-play-m">${inSvc(st) && UI.mode === 'auto' ? (dayDiff(st.date, st.svc.until) <= 182 ? '전역까지' : '약 반년') : UI.mode === 'auto' && !sk && gsOf(st) !== 'all' ? GS[gsOf(st)] : MODES[UI.mode].n}</span></button>`;
+    return `<div class="l-prog">${main}<button class="btn l-mode" data-act="l-modes" ${need ? 'disabled' : ''}>▾</button></div>${st.phase === 'retired' ? '' : `<button class="m-sk${sk ? ' on' : ''}" data-act="l-sk"><i></i><b>경기도 스킵</b><span>${sk ? '켜짐 · 경기 화면 없이 넘기고 결과를 보여 준다' : gsOf(st) === 'all' ? '꺼짐 · 내 경기 날마다 멈추고 직접 뛴다' : `꺼짐 · 직접 할 경기: ${GS[gsOf(st)]}`}</span></button>`}`;
   }
   // 180차 (사용자 요청): 하단 메뉴 — 홈 / 라인업(전 경기준비) / 일정 / 리그 / 내 선수 / 설정 / 감독실 / 에이전트 / 상점
   // 184차 (사용자 요청): 일정은 KBO 메뉴 안으로(리그 / 일정), 성장·특성은 훈련실 메뉴로
@@ -9769,8 +9786,9 @@ const Life = (() => {
     const nd = st.mail.filter(isNeed).length, un = st.mail.filter(m => !m.read).length;
     return `<nav class="l-tabs l-tabs9">${TABS9.map(([k, i, n]) => `<button class="${(UI.tab === 'cal' || UI.tab === 'nat' ? 'league' : UI.tab) === k && !UI.art ? 'on' : ''}" data-act="l-tab" data-v="${k}"><span>${i}</span>${n}${k === 'home' && (nd || un) ? `<em class="${nd ? '' : 'soft'}">${(nd || un) > 99 ? '99+' : nd || un}</em>` : k === 'game' && st.pend ? '<em>!</em>' : ''}</button>`).join('')}</nav>`;
   }
+  const gsSeg = st => { const c = setOf(st).sk ? 'off' : gsOf(st); return `<div class="seg wrap l-gs">${Object.entries(Object.assign({}, GS, { off: '모두 스킵' })).map(([k, t]) => `<button class="${c === k ? 'on' : ''}" data-act="l-gs" data-v="${k}">${t}</button>`).join('')}</div><div class="tiny muted" style="margin-top:6px">주요 경기: 개막전 · 순위 다툼 · 대회 8강부터 · 대표팀 · 가을야구. [자동] 진행일 때 고른 경기에서만 멈추고 나머지는 계획대로 넘어간다.</div>`; };
   function modeSheet() {
-    G().$modal.innerHTML = `<div class="overlay" data-act="l-close"><div class="sheet l-sheet"><h3>진행 방식</h3>${Object.entries(MODES).map(([k, m]) => `<button class="l-mrow${UI.mode === k ? ' on' : ''}" data-act="l-mode" data-v="${k}"><b>${m.n}</b><span class="tiny muted">${m.d}</span></button>`).join('')}<div class="row" style="margin-top:6px;gap:6px"><input id="l-tdate" class="inp" type="date" value="${UI.target || addDays(load().date, 14)}" min="${addDays(load().date, 1)}"><span class="tiny muted">지정 날짜</span></div><div class="tiny muted" style="margin-top:8px">답이 필요한 연락이 오면 어느 방식이든 멈춘다.</div><button class="btn block" data-act="l-close" style="margin-top:10px">닫기</button></div></div>`;
+    G().$modal.innerHTML = `<div class="overlay" data-act="l-close"><div class="sheet l-sheet"><h3>진행 방식</h3>${Object.entries(MODES).map(([k, m]) => `<button class="l-mrow${UI.mode === k ? ' on' : ''}" data-act="l-mode" data-v="${k}"><b>${m.n}</b><span class="tiny muted">${m.d}</span></button>`).join('')}<h3 style="margin-top:12px">직접 할 경기</h3>${gsSeg(load())}<div class="row" style="margin-top:10px;gap:6px"><input id="l-tdate" class="inp" type="date" value="${UI.target || addDays(load().date, 14)}" min="${addDays(load().date, 1)}"><span class="tiny muted">지정 날짜</span></div><div class="tiny muted" style="margin-top:8px">답이 필요한 연락이 오면 어느 방식이든 멈춘다.</div><button class="btn block" data-act="l-close" style="margin-top:10px">닫기</button></div></div>`;
   }
 
   // ---------- 공통 계산 ----------
@@ -11122,6 +11140,7 @@ const Life = (() => {
       case 'l-mode': if (v === 'date') { const i = document.getElementById('l-tdate'); UI.target = i && i.value; if (!UI.target || UI.target <= st.date) { UI.msg = '오늘 뒤 날짜를 고르세요'; G().$modal.innerHTML = ''; rerender(); break; } } UI.mode = v; G().$modal.innerHTML = ''; rerender(); runProgress(v); break;
       case 'l-close': if (e.target === el || el.tagName === 'BUTTON') { G().$modal.innerHTML = ''; rerender(); } break;
       case 'l-skip': skipToday(); break;
+      case 'l-gs': { const S9 = setOf(st); if (v === 'off') S9.sk = 1; else if (GS[v]) { S9.sk = 0; S9.gs = v; } save(); rerender(); if (el.closest('.sheet')) modeSheet(); break; }
       case 'l-sk': { const S9 = setOf(st); S9.sk = S9.sk ? 0 : 1; save(); rerender(); break; }
       case 'l-live': liveStart(); break;
       case 'l-live-open': { const L = UI.live; if (!L) { liveStart(); break; } UI.page = 'game'; if (L && !L.end && !L.run && !L.ask) liveGo(); top(); break; }   // 2026-12-23 (사용자 요청): 나갔다 와도 멈춰 있지 않고 바로 이어진다

@@ -2039,3 +2039,6 @@ button .bar .lbl { text-decoration: none; }
 .l-plr { grid-template-columns:150px 1fr 24px; width:100%; padding:8px 0; border:0; border-bottom:1px solid var(--line); background:none; color:inherit; font:inherit; font-size:13px; text-align:left; cursor:pointer; } .l-plr .pn small { display:block; margin-top:2px; font-size:11px; font-weight:400; opacity:.7; } .l-plr .pn small.on { color:var(--green); opacity:1; font-weight:700; } .l-plst { margin:12px 0 4px; } .pl-row .l-pw { margin:0; }
 /* 은퇴 결산이 처음 그려질 때 옆으로 넘쳐 휴대폰 화면 폭이 넓어지던 것 막기 (2026-12-31) */
 #app { overflow-x: clip; }
+.seg.l-gs button { flex: 1 0 45%; }
+.tro-overlay.fs-now { background: rgba(15,20,32,.82); cursor: pointer; }
+.tro-overlay.fs-now .tro-big { animation-delay: .1s; } .tro-overlay.fs-now .tro-sub { animation-delay: .2s; }

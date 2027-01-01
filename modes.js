@@ -1898,6 +1898,25 @@ const Modes = (function () {
     let k = 0; while (cur.day + k < cur.sched.length && opp(cur.day + k) === o) k++;
     return k;
   }
+  // 2027-01-01 (사용자 요청): 경기 진행 범위. 주요 경기인지 (맞으면 이유, 아니면 '')
+  function keyGame(lg) {
+    const c = lg.cur; if (c.phase === 'post') return '포스트시즌'; if (c.phase !== 'reg') return ''; if (c.day === 0) return '개막전'; if (c.day === c.sched.length - 1) return '시즌 최종전';
+    const n = nextOpp(lg); if (!n || c.day < 30) return ''; const A = leagueStandings(lg), me = A.find(s => s.id === lg.my), o = A.find(s => s.id === n.opp); if (!me || !o) return '';
+    const gap = Math.abs((o.w - o.l - me.w + me.l) / 2), top = Math.min(me.rank, o.rank), p = (c.sched[c.day - 1] || []).find(g => g.indexOf(lg.my) >= 0), first = !p || p.indexOf(n.opp) < 0;
+    if (first && top === 1 && Math.max(me.rank, o.rank) <= 4 && gap <= 6) return '선두 다툼'; if (first && top <= 7 && Math.abs(me.rank - o.rank) === 1 && gap <= 2) return '순위 다툼';
+    return c.day >= 100 && top <= 5 && Math.abs(me.rank - o.rank) <= 2 && gap <= 3 && (first || c.day >= 130) ? '순위 다툼' : '';
+  }
+  // 일주일(여섯 경기)에 한 경기: 남은 경기 가운데 순위가 가장 가까운 상대와 처음 만나는 날. 그 주에 이미 했으면 cur.gsW 로 안다
+  function weekGame(lg) {
+    const c = lg.cur, w = Math.floor(c.day / 6); if (c.gsW === w) return false; const A = leagueStandings(lg), rk = id => (A.find(s => s.id === id) || { rank: 9 }).rank, me = rk(lg.my); let best = -1, bs = -1e9;
+    for (let d = c.day; d < Math.min(c.sched.length, w * 6 + 6); d++) { const g = (c.sched[d] || []).find(x => x.indexOf(lg.my) >= 0); if (!g) continue; const r = rk(g[0] === lg.my ? g[1] : g[0]), s = -Math.abs(r - me) * 2 - r; if (s > bs) { bs = s; best = d; } }
+    return best === c.day;
+  }
+  // 오늘 경기를 직접 할지. k: all 모두 · big 주요 경기 · wk 일주일에 한 경기. my 는 선발 투수처럼 내 차례가 정해져 있을 때 (그날이 내 차례인지)
+  function pickGame(lg, k, my) {
+    const c = lg.cur; if (!k || k === 'all' || c.phase === 'post' || c.gsD === c.day) return true; const q = my !== false && !!keyGame(lg) || (k === 'wk' && (my == null ? weekGame(lg) : my && c.gsW !== Math.floor(c.day / 6)));
+    if (q) { c.gsD = c.day; c.gsW = Math.floor(c.day / 6); } return q;
+  }
   const nextOpp = lg => { const cur = lg.cur, g = (cur.sched[cur.day] || []).find(([a, h]) => a === lg.my || h === lg.my); return g ? { opp: g[0] === lg.my ? g[1] : g[0], home: g[1] === lg.my } : null; };
   // 정규시즌 n경기(n일) 진행 — 한 경기 · 시리즈(3연전)
   function playLeagueDays(lg, n, stopHurt) { let k = 0; while (lg.cur.phase === 'reg' && k < n && !(stopHurt && myHurt(lg).length)) { playLeagueDay(lg); k++; } return k; }
@@ -1950,13 +1969,15 @@ const Modes = (function () {
     recordPost(lg, n, playGame(n.id, cur.sseed, away, home, { post: true }));
     return n;
   }
+  // 이기면 한국시리즈 우승인 내 경기인지
+  function ksPoint(lg) { const n = postNext(lg), r = n && n.mine && n.r; if (!r || r.key !== 'KS') return null; const i = r.hi === lg.my ? 0 : 1, t = lg.teams.find(x => x.id === lg.my); return seriesWins(r)[i] === r.need[i] - 1 ? { t: '한국시리즈 우승!', s: `${lg.year} ${lg.club && lg.club.name || t && t.name || ''}`, medal: 0 } : null; }
   // 포스트시즌 내 경기 관전 (watchDay와 같은 꼴)
   function watchPost(lg) {
     const n = postNext(lg); if (!n || !n.mine) return null;
     fillEmpty(lg);
     const cur = lg.cur, away = lineupSide(lg, n.a, lgLineupOf(lg, n.a), n.dk, { post: true }), home = lineupSide(lg, n.h, lgLineupOf(lg, n.h), n.dk, { post: true });
     const g = createGame(n.id, cur.sseed, away, home, { mine: n.a === lg.my ? 0 : 1, post: true });
-    g.id = n.id; g.day = n.dk; g.title = `${n.r.name} ${n.gi}차전`;
+    g.id = n.id; g.day = n.dk; g.title = `${n.r.name} ${n.gi}차전`; g.champ = ksPoint(lg);
     g.finish = () => { if (g.closed) return; let r; g.v.ctl.auto = true; if (!g.v.done) while (!(r = g.it.next()).done); g.closed = true; recordPost(lg, n, g.v.box); };
     return g;
   }
@@ -2942,7 +2963,7 @@ const Modes = (function () {
     devOf, devPx, devEnd, devYear, devFlash, devT, MB, lowerTo, capOf, BAT_POS, VAULT_POS, POS_KO, MONTHS, simPos, natural, bodyOf, strainOf, STR, dispOvr, ovrOf, effR, offPenalty,
     primeOf, cardFromCareer, ensureFillers, vaultCheck, vaultAdd, vaultRemove, cardPlayer, isBatter, isPitcher,
     ageCards, resetLives, retireCard, retireOwn, retireNum, legendLine, farmMove, inFarm, farmOn, futStandings, futRoster, seasonReport, leagueOffseason, hofInduct, cardLimited: limited, hofTotals, aiSeason, mgrGoal, mgrDone, clubInit, playF, MILE, startAgeOf, primeAgeOf, livesLeft, usesOf, cardUsable,
-    moOf, moAdd, moSet, slOn, slSet, moTxt, moGood, moWord, moIc, playGame, createGame, benchPitchers, setPAHook, handOf, watchDay, watchPost, playPostGame, postNext, postSkipOthers, myHurt, ptSlow, hurtFix, hurtSub, famOf, MPOS, isHurt, isNat, isCloser, ftOf, ftWord, bioOf, bioWord, spRest, spSubs, spPlan, schedFix, nextSp, canReorderRot, autoLineup, myAutoLineup, autoBench, BN_N, PB_N, bnN, clearMyLineup, fillEmpty, hasEmpty, bpN, spTurnAt, BP_N, BP_ROLE, bpOn, bpSync, bpInit, bpList, bpRole, pitRest, pitWhy, restNeed, REST_NP, condOf, tiredDrop, nowDay, benchPitchers, fitsSlot, myLineupFit, checkLineup, makeRosters,
+    moOf, moAdd, moSet, slOn, slSet, moTxt, moGood, moWord, moIc, playGame, createGame, benchPitchers, setPAHook, handOf, watchDay, watchPost, playPostGame, keyGame, pickGame, postNext, postSkipOthers, myHurt, ptSlow, hurtFix, hurtSub, famOf, MPOS, isHurt, isNat, isCloser, ftOf, ftWord, bioOf, bioWord, spRest, spSubs, spPlan, schedFix, nextSp, canReorderRot, autoLineup, myAutoLineup, autoBench, BN_N, PB_N, bnN, clearMyLineup, fillEmpty, hasEmpty, bpN, spTurnAt, BP_N, BP_ROLE, bpOn, bpSync, bpInit, bpList, bpRole, pitRest, pitWhy, restNeed, REST_NP, condOf, tiredDrop, nowDay, benchPitchers, fitsSlot, myLineupFit, checkLineup, makeRosters,
     gameDate, dateTxt, postDate,
     teamStats, newLeague, signCards, activateCard, startCard, onNoAge, onDropCard, freshCards, canSign, vaultRoom, signOpen, inPre, preNext, startPreview, renameKo, ownPlayers, myPool, lgPlayer, playLeagueDay, playLeagueDays, seriesLeft, nextOpp, playLeagueMonth, playLeagueAll, leagueStandings, leaguePostInit, playLeagueSeries, playLeaguePostAll, nextLeagueSeason, monthOf, seriesWins, leaders,
     seasonSummary, leagueSummary, awardsOf, USER_CLUBS,

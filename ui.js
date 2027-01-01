@@ -1981,8 +1981,9 @@
   function cgLine(box) { const S0 = {}; Modes._t.addBox(S0, box); const m = S0[CME]; return { bat: m && m.b.PA ? m.b : null, pit: m && (m.p.outs || m.p.BF) ? m.p : null }; }
   function cgRun(o) {   // o: { st, sides(원정·홈), names, colors, my, title, seed, rules, done(box) }
     const sides = o.sides, g = Modes.createGame('cg-' + o.seed, o.seed, sides[0], sides[1], { mine: o.my, rules: o.rules });
-    g.title = o.title; g.finish = () => { let n = 0; while (!g.v.done && n++ < 20000) g.it.next(); g.closed = true; };
-    ModesUI.extWatch({ g, lg: cgLg(o.st, sides, o.names, o.colors, o.my), ids: [CME], colors: o.colors, done: (box, tb, pk) => o.done(box, pk), quit: () => { App.view = o.back; render(); window.scrollTo(0, 0); } });
+    g.title = o.title; g.champ = o.champ ? Object.assign({ seed: o.st.me.avatar || 1 }, o.champ) : null; g.finish = () => { let n = 0; while (!g.v.done && n++ < 20000) g.it.next(); g.closed = true; };
+    const open = () => ModesUI.extWatch({ g, lg: cgLg(o.st, sides, o.names, o.colors, o.my), ids: [CME], colors: o.colors, done: (box, tb, pk) => o.done(box, pk), quit: () => { App.view = o.back; render(); window.scrollTo(0, 0); } });
+    fieldScene(fsHi(g.v, o.names, o.colors, o.st.me.avatar || 1), open);
   }
   function cgSeed(...a) { return Modes._t.hash(a.join('|')) >>> 0; }
   // 다시 계산: 시즌 시작 전 상태 → 시즌 → 이번 시즌 국가대표 소집 답을 같은 순서로
@@ -2005,7 +2006,7 @@
     const poolOf = tid => { const t = lg.teams.find(x => x.id === tid), ids = t && t.act && t.act.length ? t.act : Object.keys(lg.p).filter(id => lg.p[id].team === tid); return ids.map(id => lg.p[id]).filter(p => p && p.r).map(p => cgPl(p, 'c')); };
     const meP = cgMe(st), side = tid => { const pool = poolOf(tid); if (tid === myT) pool.push(meP); return cgSide(tid, pool, tid === myT ? meP : null, { gi, start: gi % 4 === 0 }); };
     const sides = [side(awayT), side(homeT)], my = homeT === myT ? 1 : 0, k = gm.k;
-    cgRun({ st, sides, my, names: [Sim.teamName(st, awayT), Sim.teamName(st, homeT)], colors: [TEAMCOLOR(awayT) || '#3d4a5c', TEAMCOLOR(homeT) || '#3d4a5c'], title: `${r.name} ${gi + 1}차전`, seed: cgSeed(st.seed, st.year, 'ps', k), rules: { maxInn: 30 }, back: 'post',
+    cgRun({ st, sides, my, names: [Sim.teamName(st, awayT), Sim.teamName(st, homeT)], colors: [TEAMCOLOR(awayT) || '#3d4a5c', TEAMCOLOR(homeT) || '#3d4a5c'], title: `${r.name} ${gi + 1}차전`, champ: ps.idx === post.rounds.length - 1 && (r.hi === myT ? r.adv || 0 : 0) + r.games.slice(0, gi).filter(x => x.win === myT).length === r.need - 1 ? { t: `${post.champName || '한국시리즈'} 우승!`, s: `${st.year} ${Sim.teamName(st, myT)}`, medal: 0 } : null, seed: cgSeed(st.seed, st.year, 'ps', k), rules: { maxInn: 30 }, back: 'post',
       done: (box, pk) => {
         if (box.win != null) { const L = cgLine(box), w = box.win, wi = sides[0].tid === w ? 0 : 1; App.cg.ps[k] = { w, runs: [box.sc[wi], box.sc[1 - wi]], ln: L }; cgRerun(); }
         const r2 = App.res.league.post.rounds[ps.idx];
@@ -2028,7 +2029,7 @@
     const opp = top('B', 13).concat(top('P', 13)).map(p => { const q = cgPl(p, 'o'); q.name = nm(); for (const k in q.r) q.r[k] = Math.min(99, q.r[k] * f); return q; });
     const sp = st.me.pos === 'SP' && (n === 1 || gm.stage !== '조별리그' && n % 2 === 0);
     const sides = [cgSide('KOR', kor, meP, { start: sp, gi: n }), cgSide('NATO', opp, null, { gi: n })];
-    cgRun({ st, sides, my: 0, names: ['대한민국', gm.opp], colors: ['#1d4ed8', '#b91c1c'], title: `${R0.name} ${gm.stage} · vs ${gm.opp}`, seed: cgSeed(st.seed, R0.id, gm.stage), rules: { tb: 10, maxInn: 30 }, back: 'intl',
+    cgRun({ st, sides, my: 0, names: ['대한민국', gm.opp], colors: ['#1d4ed8', '#b91c1c'], title: `${R0.name} ${gm.stage} · vs ${gm.opp}`, champ: gm.stage === '동메달 결정전' ? { t: '동메달!', s: `${R0.year} ${R0.name}`, medal: 3, kor: 1 } : gm.stage === '결승' ? { t: /아시안|올림픽/.test(R0.name) ? '금메달!' : '우승!', s: `${R0.year} ${R0.name}`, medal: /아시안|올림픽/.test(R0.name) ? 1 : 0, kor: 1 } : null, seed: cgSeed(st.seed, R0.id, gm.stage), rules: { tb: 10, maxInn: 30 }, back: 'intl',
       done: (box, pk) => {
         App.intlAsk = null;
         if (box.win != null) {
@@ -2312,12 +2313,9 @@
   }
   // 2026-12-22 (사용자 요청): 우승 장면 — 야간 경기장 그라운드에 팀 전체가 모여 우승컵을 든다. 금메달(올림픽·아시안게임)은 다 같이 메달을 들고 태극기를 흔든다
   //   132×88 픽셀, t = 초. o = { color 팀 색, seed 내 얼굴, medal 금메달이면 true, kor 국가대표 }
-  function drawChamp(ctx, t, o) {
-    const W = 132, H = 88, TC = o.color, DK = '#1b1b1b', WH = '#f4f1ea', G1 = '#f5c542', G2 = '#b8860b', G3 = '#fff3b0';
-    const [M1, M2, M3] = o.medal === 2 ? ['#d3dae3', '#7f8a99', '#ffffff'] : o.medal === 3 ? ['#d98a4e', '#8a5222', '#ffd2a8'] : [G1, G2, G3];   // 메달 색: 금 · 은 · 동
-    const rect = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); };
-    const ez = p => { p = Math.max(0, Math.min(1, p)); return 1 - (1 - p) * (1 - p); };
-    // 하늘 · 조명탑 · 관중석 · 펜스 · 잔디 · 마운드
+  // 하늘 · 조명탑 · 관중석 · 펜스 · 잔디 · 마운드 (우승 · 경기 전 인사 · 승리 장면이 같이 쓴다)
+  function nightField(rect, t, TC) {
+    const W = 132, H = 88;
     rect(0, 0, W, H, '#141d38'); rect(0, 12, W, 10, '#1c2850');
     for (const [x, y] of [[9, 4], [31, 8], [52, 3], [80, 7], [101, 3], [122, 9]]) if (Math.floor(t * 2 + x) % 5) rect(x, y, 1, 1, '#cfd8ff');
     for (const x of [14, 112]) { rect(x + 2, 10, 2, 18, '#5b6b8c'); rect(x - 2, 5, 10, 5, '#3d4a66'); for (let i = 0; i < 4; i++) { rect(x - 1 + i * 2 + (i > 1 ? 1 : 0), 6, 1, 1, '#fff8d8'); rect(x - 1 + i * 2 + (i > 1 ? 1 : 0), 8, 1, 1, '#fff8d8'); } }
@@ -2328,6 +2326,57 @@
     rect(0, 41, W, 6, '#1f5a3a'); rect(0, 41, W, 1, '#f2c94c');
     rect(0, 47, W, H - 47, '#3f9151'); for (let x = 0; x < W; x += 16) rect(x, 47, 8, H - 47, '#388549');
     for (let i = 0; i < 9; i++) rect(24 + Math.max(0, 7 - i * 2), 75 + i, 85 - Math.max(0, 7 - i * 2) * 2, 1, i % 4 === 3 ? '#b98350' : '#c9915a');
+  }
+  // 경기 전 인사 · 승리 (2027-01-01 사용자 요청). o = { k: 'hi' | 'win', cols [내 팀, 상대], home 내가 홈, walk 끝내기, seed }
+  const FS_LEN = { hi: 3.7, win: 4.4 };
+  function drawField(ctx, t, o) {
+    const W = 132, TC = o.cols[0], DK = '#1b1b1b', SK = ['#f1c9a5', '#e0ac85', '#c98e64', '#f1c9a5', '#a86f4c'];
+    const rect = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); }, ez = p => { p = Math.max(0, Math.min(1, p)); return 1 - (1 - p) * (1 - p); };
+    nightField(rect, t, TC);
+    // 사람 (x, 발 y). back 뒷모습 · bow 0-5 숙인 만큼 · a 'up' 만세, 'one' 한 팔
+    const man = (x, y, f) => {
+      x = Math.round(x); y = Math.round(y); const [c, home] = f.tm, J = home ? '#f4f1ea' : '#c3c9d3', P = home ? '#e4dfd2' : '#aeb5c1', cap = shade(c), run = f.run ? (Math.floor(t * 10 + x) % 2 ? 1 : 0) : -1, b = f.bow || 0, top = y - 14 + Math.round(b * 0.6);
+      rect(x - 3, y - 6, 3, run === 1 ? 5 : 6, P); rect(x + 1, y - 6, 3, run === 0 ? 5 : 6, P); rect(x - 3, y - (run === 1 ? 2 : 1), 3, 1, DK); rect(x + 1, y - (run === 0 ? 2 : 1), 3, 1, DK);
+      const head = () => { const h = y - 20 + b * (f.back ? 1.6 : 1.3); rect(x - 3, h, 7, 6, f.skin); rect(x - 3, h - 3, 7, 3, c); rect(x - 2, h - 4, 5, 1, c);
+        if (f.back) { rect(x - 3, h, 7, 3, '#1b1b1b'); } else if (b > 2) { rect(x - 3, h, 7, 2, c); rect(x - 4, h + 2, 9, 1, cap); } else { rect(x - 3, h + 1, 1, 2, '#1b1b1b'); rect(x + 3, h + 1, 1, 2, '#1b1b1b'); rect(x - 4, h, 9, 1, cap); rect(x, h - 2, 1, 1, '#ffffff'); rect(x - 1, h + 2, 1, 1, DK); rect(x + 2, h + 2, 1, 1, DK); if (f.a) { rect(x - 1, h + 4, 4, 1, '#ffffff'); rect(x, h + 5, 2, 1, '#9b4a3a'); } } };
+      if (f.back) head();   // 뒷모습: 숙이면 머리가 몸 앞으로 넘어가 가려진다
+      rect(x - 4, top, 9, y - 6 - top, J); rect(x - 4, y - 7, 9, 1, DK);
+      if (f.back) { const n = f.no; rect(x - 2, top + 2, n % 3 ? 2 : 1, 4, c); rect(x + 1, top + 2, n % 2 ? 2 : 1, 4, c); } else { rect(x, top, 1, y - 7 - top, c); rect(x + 2, top + 2, 2, 1, c); }
+      const L = f.a === 'up', R = L || f.a === 'one', arm = (ax, upArm) => { if (upArm) { rect(ax, y - 18, 2, 6, J); rect(ax, y - 18, 2, 1, c); rect(ax, y - 22, 2, 4, f.skin); } else { rect(ax, top, 2, 4, J); rect(ax, top + 4, 2, 3, f.skin); } };
+      arm(x - 6, L); arm(x + 5, R); if (!f.back) head();
+    };
+    const me = [TC, o.home], op = [o.cols[1], !o.home], sk = i => SK[(i * 3 + 1) % 5];
+    if (o.k === 'hi') {   // 두 줄로 마주 선다: 우리 팀은 정면, 상대는 등
+      rect(64, 72, 5, 2, '#f4f1ea');
+      const q = t - 1.35, bow = q < 0 || q > 1.3 ? 0 : Math.round(Math.min(1, Math.min(q, 1.3 - q) / 0.25) * 5), out = ez((t - 3) / 1.1);
+      const row = (y, tm, back, dir) => { for (let i = 0; i < 9; i++) { const x = 10 + i * 14, p = ez((t - i * 0.03) / 1), go = p < 1 || out > 0; man(x + dir * ((1 - p) * 120 + out * 26), y, { tm, back, skin: sk(i + (back ? 2 : 0)), no: i + 1, bow, run: go }); } };
+      row(66, me, 0, -1); row(87, op, 1, 1); return;
+    }
+    // 승리: 마운드(끝내기는 홈)로 달려와 뛴다
+    const P = [[15, 70], [33, 67], [50, 69], [82, 69], [99, 67], [117, 70], [26, 83], [44, 84], [88, 84], [106, 83]], hop = Math.round(Math.abs(Math.sin(t * 5)) * 4), my = SK[(o.seed || 1) % 5];
+    const mate = i => { const [x, y] = P[i], sd = x < 66 ? -1 : 1, p = ez((t - 0.05 * (i % 6)) / 1), h = p < 1 ? 0 : Math.round(Math.abs(Math.sin(t * 6.5 + i * 1.7)) * 4); man(x + sd * (1 - p) * 80, y - h, { tm: me, skin: sk(i), run: p < 1, a: p < 1 ? '' : i % 3 === 1 ? 'one' : 'up' }); };
+    for (let i = 0; i < 6; i++) mate(i); man(66, 82 - hop, { tm: me, skin: my, a: 'up' }); for (let i = 6; i < 10; i++) mate(i);
+    if (o.walk && t > 1.1) for (let i = 0; i < 16; i++) { const p = ((t - 1.1) * 1.5 + i * 0.13) % 1, s = i % 2 ? 1 : -1; rect(66 + s * (24 - p * 22) + (i % 3), 62 - Math.sin(p * Math.PI) * 16 + p * 4, i % 3 ? 1 : 2, 1, i % 4 ? '#a9ddff' : '#ffffff'); }   // 끝내기: 물 뿌리기
+  }
+  // 경기 화면 위에 잠깐 나왔다 사라진다. 누르면 바로 넘어간다. o 에 t 큰 글 · s 작은 글
+  function fieldScene(o, next) {
+    const old = document.getElementById('cup-now'); if (old) old.remove(); let end = false;
+    const el = document.createElement('div'), t0 = Date.now(); el.id = 'cup-now'; el.className = 'tro-overlay fs-now';
+    el.innerHTML = `<div class="tro-box"><canvas class="tro-scene" width="132" height="88" role="img" aria-label="${o.k === 'hi' ? '경기 전에 인사하는 두 팀' : '승리를 기뻐하는 선수들'}"></canvas><div class="tro-big">${esc(o.t)}</div>${o.s ? `<div class="tro-sub">${esc(o.s)}</div>` : ''}</div>`;
+    const fin = () => { if (end) return; end = true; clearTimeout(tm); el.remove(); if (next) next(); }, tm = setTimeout(fin, FS_LEN[o.k] * 1000);
+    el.onclick = e => { e.stopPropagation(); if (Date.now() - t0 >= 300) fin(); };
+    document.body.appendChild(el); playChamp(el.querySelector('.tro-scene'), Object.assign({ fs: 1 }, o));
+  }
+  //   경기 상태 v 에서 두 장면의 내용을 만든다. names · cols 는 [원정, 홈] 순서
+  const fsHi = (v, names, cols, seed) => ({ k: 'hi', t: `${names[0]} vs ${names[1]}`, cols: [cols[v.mine], cols[1 - v.mine]], home: v.mine === 1, seed });
+  const fsWin = (v, names, cols, seed) => { const e = v.log.filter(x => x.pa).pop(); return { k: 'win', t: `${names[v.mine]} 승리!`, s: `${names[0]} ${v.score[0]} : ${v.score[1]} ${names[1]}`, cols: [cols[v.mine], cols[1 - v.mine]], home: v.mine === 1, walk: v.mine === 1 && !!e && e.half === 1 && (e.pa.sc || []).length > 0, seed }; };
+  function drawChamp(ctx, t, o) {
+    const W = 132, H = 88, TC = o.color, DK = '#1b1b1b', WH = '#f4f1ea', G1 = '#f5c542', G2 = '#b8860b', G3 = '#fff3b0';
+    const [M1, M2, M3] = o.medal === 2 ? ['#d3dae3', '#7f8a99', '#ffffff'] : o.medal === 3 ? ['#d98a4e', '#8a5222', '#ffd2a8'] : [G1, G2, G3];   // 메달 색: 금 · 은 · 동
+    const rect = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); };
+    const ez = p => { p = Math.max(0, Math.min(1, p)); return 1 - (1 - p) * (1 - p); };
+    nightField(rect, t, TC);
+    const TS = o.toss ? 6 : 0, tossing = t < TS;   // 직접 이긴 우승 경기: 앞의 6초는 헹가래, 그 뒤에 우승컵
     // 불꽃놀이
     if (t > 1.3) for (let i = 0; i < 3; i++) { const p = ((t - 1.3) * 0.7 + i * 0.37) % 1, k = Math.floor((t - 1.3) * 0.7 + i * 0.37), cx = 26 + ((k * 47 + i * 41) % 80), cy = 9 + ((k * 5 + i * 7) % 9); if (p < 0.8) for (let a = 0; a < 10; a++) { const an = a * Math.PI / 5, r = 1 + p * 11; rect(cx + Math.cos(an) * r, cy + Math.sin(an) * r * 0.8 + p * p * 3, 1, 1, p > 0.6 ? '#8a7a4a' : [G1, '#ff8f7a', '#8fd0ff'][(k + i) % 3]); } }
     const skins = ['#f1c9a5', '#e0ac85', '#c98e64', '#f1c9a5', '#a86f4c'], dark = shade(TC);
@@ -2343,12 +2392,14 @@
       rect(x - 3, y - 20, 7, 6, f.skin); rect(x - 3, y - 19, 1, 2, f.hair); rect(x + 3, y - 19, 1, 2, f.hair);
       rect(x - 3, y - 23, 7, 3, TC); rect(x - 2, y - 24, 5, 1, TC); rect(x - 4, y - 20, 9, 1, dark); rect(x, y - 22, 1, 1, '#ffffff');
       rect(x - 1, y - 18, 1, 1, DK); rect(x + 2, y - 18, 1, 1, DK); rect(x - 1, y - 16, 4, 1, '#ffffff'); rect(x, y - 15, 2, 1, '#9b4a3a');
-      if (o.medal && t > 1) { rect(x - 2, y - 14, 1, 2, '#2f6fd0'); rect(x + 2, y - 14, 1, 2, '#d8402f'); if (!f.hold) { rect(x - 1, y - 12, 3, 3, M1); rect(x, y - 11, 1, 1, M3); } }
-      if (f.hold && t > 1) { const hx = x + 6, hy = y - 22; rect(hx - 2, hy - 1, 1, 3, '#2f6fd0'); rect(hx + 1, hy - 1, 1, 3, '#d8402f'); rect(hx - 2, hy - 6, 4, 6, M1); rect(hx - 3, hy - 5, 6, 4, M1); rect(hx - 1, hy - 4, 2, 2, M3); }
+      if (o.medal && t > 1 && !tossing) { rect(x - 2, y - 14, 1, 2, '#2f6fd0'); rect(x + 2, y - 14, 1, 2, '#d8402f'); if (!f.hold) { rect(x - 1, y - 12, 3, 3, M1); rect(x, y - 11, 1, 1, M3); } }
+      if (f.hold && t > 1 && !tossing) { const hx = x + 6, hy = y - 22; rect(hx - 2, hy - 1, 1, 3, '#2f6fd0'); rect(hx + 1, hy - 1, 1, 3, '#d8402f'); rect(hx - 2, hy - 6, 4, 6, M1); rect(hx - 3, hy - 5, 6, 4, M1); rect(hx - 1, hy - 4, 2, 2, M3); }
     };
     // 태극기 (국가대표): 깃대를 든 동료
     const flag = (x, y) => { rect(x, y - 22, 1, 26, '#d9b26b'); for (let i = 0; i < 24; i++) { const w = Math.round(Math.sin(t * 6 - i * 0.45) * 1.4), X = x + 1 + i, Y = y - 22 + w; rect(X, Y, 1, 15, '#ffffff'); const d = i - 11.5; for (let j = 0; j < 15; j++) { const e = j - 7; if (d * d + e * e < 18) rect(X, Y + j, 1, 1, e < Math.sin(d * 0.75) * 1.6 ? '#cd2e3a' : '#0047a0'); }
       if ((i >= 3 && i <= 5) || (i >= 18 && i <= 20)) for (const j of [2, 4, 10, 12]) rect(X, Y + j, 1, 1, DK); } };
+    if (tossing) { drawToss({ rect, man, flag, ez, skins, t, o, TC, DK, WH, G1 }); return; }
+    if (TS) t = t - TS + 0.95;   // 헹가래 뒤에는 이미 모여 있다
     // 등장: 양쪽에서 달려와 모인다 → 1.1초에 번쩍
     const mate = (i, x, y, late) => { const side = x < 66 ? -1 : 1, p = ez((t - late) / 0.9), here = p >= 1, hop = here ? Math.abs(Math.sin(t * 6.5 + i * 1.7)) * 3 : 0; man(x + side * (1 - p) * 80, y - Math.round(hop), { skin: skins[(i * 3 + 1) % 5], hair: '#1b1b1b', run: !here, a: !here ? '' : o.medal ? 'one' : i % 3 === 1 ? 'one' : 'up', hold: o.medal && here }); };
     if (o.kor) { const p = ez(t / 0.9); flag(2 - (1 - p) * 40, 52); flag(104 + (1 - p) * 40, 52); }   // 관중석 앞에서 뒤쪽으로
@@ -2374,12 +2425,37 @@
     // 꽃가루
     if (t > 1.1) for (let i = 0; i < 46; i++) { const sp = 14 + (i * 7) % 13, y = ((t - 1.1) * sp + i * 23) % (H + 30) - 30 , y2 = (t - 1.1) * sp < 30 && y > (t - 1.1) * sp * 3 ? -9 : y; rect((i * 29 + Math.sin(t * 2 + i) * 4 + W) % W, y2, i % 3 ? 1 : 2, 1, [G1, '#ffffff', '#ff8f7a', '#8fb3ff', TC][i % 5]); }
   }
+  // 헹가래 (앞 6초): 달려와 모인다 → 세 번 던져 올린다 → 내려놓고 제자리로
+  function drawToss(k) {
+    const { rect, man, flag, ez, skins, t, o, TC, DK, WH, G1 } = k, IN = 1, N = 3, ONE = 1.4, END = IN + N * ONE, back = ez((t - END) / 0.7);
+    let s = ((o.seed || 1) * 9301 + 49297) % 233280; const rnd = () => (s = (s * 9301 + 49297) % 233280) / 233280;   // 얼굴은 우승컵 장면과 같게
+    const mySkin = ['#f1c9a5', '#e0ac85', '#c98e64', '#a86f4c'][Math.floor(rnd() * 4)], myHair = ['#1b1b1b', '#3b2618', '#5a3a22'][Math.floor(rnd() * 3)];
+    const on = t > IN && t < END, q = on ? ((t - IN) % ONE) / ONE : 0, air = Math.max(0, Math.min(1, (q - 0.18) / 0.64)), up = on ? Math.sin(Math.PI * air) * 25 : 0, push = on && (q < 0.34 || q > 0.8);
+    if (o.kor) { const p = ez(t / 0.9); flag(2 - (1 - p) * 40, 52); flag(104 + (1 - p) * 40, 52); }
+    // [우승컵 장면 자리 x, y, 헹가래 자리 x, y]
+    const P = [[17, 71, 23, 69], [36, 69, 41, 67], [53, 70, 54, 69], [80, 70, 78, 69], [97, 69, 91, 67], [115, 71, 109, 69], [27, 82, 33, 82], [46, 81, 50, 84], [88, 81, 82, 84], [107, 82, 99, 82]];
+    const mate = i => { const [fx, fy, hx, hy] = P[i], side = fx < 66 ? -1 : 1, p = ez((t - 0.05 * (i % 6)) / 0.9), near = i !== 0 && i !== 5 && i !== 6 && i !== 9, x = hx + (fx - hx) * back + side * (1 - p) * 80, y = hy + (fy - hy) * back;
+      man(x, y - (near ? (push ? 1 : 0) : Math.round(Math.abs(Math.sin(t * 6.5 + i * 1.7)) * 3 * p)), { skin: skins[(i * 3 + 1) % 5], hair: '#1b1b1b', run: p < 1, a: p < 1 ? '' : near && back > 0.5 ? 'one' : 'up' }); };
+    for (let i = 0; i < 6; i++) mate(i);
+    if (t < IN || t >= END) { const p = ez(t / 0.8); man(66, 84 + (1 - p) * 10, { skin: mySkin, hair: myHair, a: t < IN ? 'up' : '' }); }
+    else {   // 누운 몸: 머리 왼쪽, 팔다리를 벌리고 오르내린다
+      const X = 66, y = Math.round(53 - up), w = up > 8 ? 1 : 0;
+      rect(X - 13, y - 4, 10, 8, DK); rect(X - 4, y - 4, 11, 8, DK); rect(X + 5, y - 4 - w, 8, 5, DK); rect(X + 5, y + w, 8, 4, DK); rect(X - 3, y - 10 - w, 4, 8, DK); rect(X + 1, y + 2, 4, 8 + w, DK);   // 관중석 앞에서도 또렷하게
+      rect(X - 3, y - 3, 9, 6, WH); rect(X + 5, y - 3, 1, 6, DK); rect(X + 1, y - 3, 1, 6, TC);
+      rect(X + 6, y - 3 - w, 6, 3, '#e4dfd2'); rect(X + 6, y + 1 + w, 6, 2, '#e4dfd2'); rect(X + 12, y - 4 - w, 2, 3, DK); rect(X + 12, y + 1 + w, 2, 3, DK);
+      rect(X - 9, y - 3, 6, 6, mySkin); rect(X - 12, y - 3, 3, 6, TC); rect(X - 9, y - 4, 1, 5, TC); rect(X - 7, y - 3, 2, 1, myHair); rect(X - 7, y - 1, 1, 1, DK); rect(X - 5, y - 2, 1, 2, '#ffffff');
+      rect(X - 2, y - 7 - w, 2, 4, WH); rect(X - 2, y - 9 - w, 2, 2, mySkin); rect(X + 2, y + 3, 2, 3 + w, WH); rect(X + 2, y + 6 + w, 2, 2, mySkin);
+      if (up > 15) for (const d of [-16, 18]) { rect(X + d, y - 2, 2, 1, G1); rect(X + d, y + 2, 2, 1, G1); }
+    }
+    for (let i = 6; i < 10; i++) mate(i);
+    if (t > 0.8) for (let i = 0; i < 26; i++) { const y = (t - 0.8) * (14 + (i * 7) % 13) - (i * 23) % 60; if (y > 0) rect((i * 29 + Math.sin(t * 2 + i) * 4 + 132) % 132, y % 92, i % 3 ? 1 : 2, 1, [G1, '#ffffff', '#ff8f7a', '#8fb3ff', TC][i % 5]); }
+  }
   // 움직임을 줄인 기기에서는 다 모인 장면 한 장만
   function playChamp(cv, o) {
-    const ctx = cv.getContext('2d'), still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (still) { drawChamp(ctx, 3.1, o); return; }
-    const t0 = performance.now(); drawChamp(ctx, 0, o);
-    const tick = now => { if (!cv.isConnected) return; drawChamp(ctx, Math.max(0, (now - t0) / 1000), o); requestAnimationFrame(tick); };
+    const draw = o.fs ? drawField : drawChamp, ctx = cv.getContext('2d'), still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (still) { draw(ctx, o.fs ? (o.k === 'hi' ? 2 : 2.2) : o.toss ? 8.2 : 3.1, o); return; }
+    const t0 = performance.now(); draw(ctx, 0, o);
+    const tick = now => { if (!cv.isConnected) return; draw(ctx, Math.max(0, (now - t0) / 1000), o); requestAnimationFrame(tick); };
     requestAnimationFrame(tick);
   }
   function maybeTrophy() {
@@ -2404,6 +2480,15 @@
       </div></div>`;
     const kor = App.view === 'intl', cv = $modal.querySelector('.tro-scene');
     if (cv) playChamp(cv, { color: kor ? '#1d4ed8' : (me.team && TEAMCOLOR(me.team)) || '#1f3a68', seed: me.avatar || 1, medal: t.medal || 0, kor });
+  }
+  // 우승·메달이 걸린 경기를 직접 이긴 순간 (2027-01-01 사용자 요청): 헹가래 → 우승컵. 누르면 넘어간다. 시즌 뒤의 우승 장면은 그대로 또 나온다
+  //   o: { t 큰 글, s 작은 글, medal 0 우승컵 · 1 금 · 3 동, kor, color, seed }
+  function cupScene(o, next) {
+    const old = document.getElementById('cup-now'); if (old) old.remove();
+    const el = document.createElement('div'), t0 = Date.now(); el.id = 'cup-now'; el.className = 'tro-overlay';
+    el.innerHTML = `<div class="tro-box"><canvas class="tro-scene" width="132" height="88" role="img" aria-label="${o.medal ? '헹가래를 하고 메달을 든 선수들' : '헹가래를 하고 우승컵을 든 선수들'}"></canvas><div class="hof-kicker">${o.medal === 3 ? 'BRONZE MEDAL' : 'CHAMPIONS'}</div><div class="tro-big">${esc(o.t)}</div><div class="tro-sub">${esc(o.s)}</div><button class="btn go">계속</button></div>`;
+    el.onclick = e => { e.stopPropagation(); if (Date.now() - t0 < 500) return; el.remove(); if (next) next(); };
+    document.body.appendChild(el); playChamp(el.querySelector('.tro-scene'), { color: o.kor ? '#1d4ed8' : o.color || '#1f3a68', seed: o.seed || 1, medal: o.medal || 0, kor: o.kor, toss: 1 });
   }
   // 감독 리그모드 우승 장면 (커리어 모드와 같은 그림). o: { t 큰 글, sub 작은 글, msg, color, seed }
   function champScene(o) {
@@ -3199,7 +3284,7 @@
     return `<div class="panel"><h3>저장</h3><div class="small">진행 상황은 이 브라우저에 자동으로 저장된다. 공간을 아끼려고 압축해서 담는다.</div><div class="row l-stat" style="gap:8px"><div class="l-bar${p > 85 ? ' red' : ''}"><i style="width:${p}%"></i></div><b class="num">${p}%</b></div><div class="tiny muted">저장 공간 약 5MB 중 ${mb(a)} 사용</div>
       <div class="sv-g">${SAVE_G.map(([t], i) => `<div class="${t === cur ? 'me' : ''}"><span>${t}</span><div class="l-bar"><i style="width:${N[i] ? Math.max(1, Math.round(N[i] / MAX * 100)) : 0}%"></i></div><b class="num">${mb(N[i])}</b></div>`).join('')}</div>${N[0] ? `<div class="sv-tip${p >= 70 ? ' warn' : ''}">${p >= 70 ? '⚠️ <b>저장 공간이 얼마 남지 않았다.</b> ' : '💡 저장 공간이 부족하면 '}진행 중인 커리어모드를 은퇴까지 마무리하자. 커리어모드가 쓰던 ${mb(N[0])}가 비워진다. 은퇴한 선수는 선수보관함에 남길 수 있다.</div>` : p >= 70 ? '<div class="sv-tip warn">⚠️ <b>저장 공간이 얼마 남지 않았다.</b> 하지 않는 모드를 마무리하면 공간이 비워진다.</div>' : ''}</div>`;
   }
-  window.GG = { crMk, saveBox, _pk: { Pk, PK, packNow, packStr }, App, champScene, award: awardNow, store, $modal, render, save, armed, drawAvatar, TEAMCOLOR, cardData, standingsHTML, recTable, teamRoster, awardsHTML, barsHTML, cardBg, lbFetch, sbAuth, LB_ON, LOCALHOST, openCard, cardAw: a => sortAw(mergeAw(a.filter(awKeep))), cardTrophy: trophyList };   // lbFetch·LB_ON·LOCALHOST: 단장모드 온라인 서버용
+  window.GG = { crMk, saveBox, _pk: { Pk, PK, packNow, packStr }, App, champScene, cupScene, fieldScene, fsHi, fsWin, award: awardNow, store, $modal, render, save, armed, drawAvatar, TEAMCOLOR, cardData, standingsHTML, recTable, teamRoster, awardsHTML, barsHTML, cardBg, lbFetch, sbAuth, LB_ON, LOCALHOST, openCard, cardAw: a => sortAw(mergeAw(a.filter(awKeep))), cardTrophy: trophyList };   // lbFetch·LB_ON·LOCALHOST: 단장모드 온라인 서버용
   document.addEventListener('click', e => {
     const el = e.target.closest('[data-act]');
     if (!el) return;

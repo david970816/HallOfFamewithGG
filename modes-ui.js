@@ -2132,9 +2132,12 @@ const ModesUI = (function () {
     if (st.cnt) txt(c, `${st.cnt.b}B ${st.cnt.s}S`, 8, 196, 11, '#fde68a', 'left');
   }
   // 애니메이션 루프 (관전 화면 캔버스가 있을 때만)
+  // 이기면 우승·메달인 경기를 직접 이겼으면 마지막 장면 뒤에 헹가래 (경기 스킵이면 없음)
+  function cupGo(w) { const g = w.g, v = g.v, my = v.mine; if (g.cup || !v.done || w.anim || w.replay || w.live || (w.ctl && w.ctl.off) || !(v.score[my] > v.score[1 - my])) return; g.cup = 1; if (g.champ) G().cupScene(Object.assign({ color: w.colors[my] }, g.champ)); else G().fieldScene(G().fsWin(v, v.sides.map(s => lgTeamName(w.lg, s.tid)), w.colors)); }
   function pitchLoop() {
     const w = X.watch, cv = document.getElementById('x-pcv');
     if (!w || !cv) { if (w) w.raf = null; return; }
+    cupGo(w);
     const c = cv.getContext('2d'), v = w.g.v, A = w.anim;
     // 73차: 폰에서 앱을 내렸다 오거나 메모리가 모자라면 브라우저가 캔버스 그림을 지운다 → 미리 그려 둔 배경·얼굴을 다시 만들고, 화면 캔버스도 새로
     if (gfxLost()) gfxReset();
@@ -2184,6 +2187,7 @@ const ModesUI = (function () {
     { const U = lg.club.uni || UNI_DEF, myHome = g.v.sides[1].tid === lg.my, us = uniSide(U, myHome ? "home" : "away"), col = kitCols(U, myHome ? 'home' : 'away') || uniCols(us.id, lg.club.color, us.pat, us.acc); X.uniMap = { [lg.club.color + 'H']: col, [lg.club.color + 'A']: col }; palCache.clear(); }   // 내 구단 유니폼 (홈·원정)
     const tc = tid => tid === lg.my ? lg.club.color : tid === M.OPP ? ((lg.on.ser && lg.on.ser.snap.club.color) || '#3d4a5c') : ((lg.teams.find(x => x.id === tid) || {}).color || "#3d4a5c");
     X.watch = { g, lg, speed: "normal", paused: false, alerts: true, hl: true, card: null, cardKey: -1, inHL: false, quick: false, timer: null, alertTxt: "", colors: [tc(g.v.sides[0].tid), tc(g.v.sides[1].tid)], seen: 0, anim: null, raf: null, ctl: X.mode === 'on' && window.Life && Life.pjExt ? { mode: 'hl' } : null };   // 빌드 103 (사용자 요청): 랭킹전은 자동으로 가다가 하이라이트 타석만 직접 (공마다)
+    if (!g.v.log.some(e => e.pa)) { const w = X.watch; w.paused = true; G().fieldScene(G().fsHi(g.v, g.v.sides.map(s => lgTeamName(lg, s.tid)), w.colors), () => { if (X.watch !== w) return; w.paused = false; G().render(); }); }   // 경기 전 인사
     if (X.watch.ctl) g.v.ctl.auto = true;   // 직접 승부 모드: 평소 교체는 감독 AI (직접 승부 카드에서 내가 바꿀 수도 있다)
     G().App.view = 'x-watch'; G().render(); window.scrollTo(0, 0);
   }
