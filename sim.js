@@ -2473,6 +2473,11 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
       // 마무리: 지난 시즌 ERA가 좋거나, 불펜 능력이 팀 최고 불펜 투수와 비슷하면
       else if (clOK && me.pos === 'RP' && !me.flags.closer && (ls.cl || 0) < 2 && (eraGood || valAt(e, 'RP') >= topRP - O.clVal) && R.chance(O.toCL)) { queue(st, 'toCL'); me.flags.clOfferYear = st.year; }
     }
+    // 지명타자 전환 제안 (2027-01-01 사용자 요청, 앱에서 옮김): 서른이 넘었거나 수비가 약해진 타자. 커리어에 두 번까지, 3년 간격
+    if (!leaving && !abroadOK && me.role === 'B' && !me.twoWay && team && me.pos !== 'DH' && (me.flags.dhN || 0) < 2 && (me.flags.dhYear || 0) <= st.year - 3) {
+      const old = me.age >= 34 && me.r.def < 55 || me.age >= 31 && me.r.def < 45, weak = me.age >= 25 && me.r.def < 34;
+      if ((old || weak) && Math.max(me.r.con, me.r.pow) >= 55 && R.chance(old ? 0.5 : 0.35)) { me.flags.dhN = (me.flags.dhN || 0) + 1; me.flags.dhYear = st.year; queue(st, 'toDH'); }
+    }
     // 31차: 구단 주도 트레이드 — KBO 입단 후 2시즌 안에 주전을 못 잡으면 70% 확률로 다른 구단, 3시즌 안에 못 잡으면 약팀으로
     if (!me.abroad && cfgOf(st.lg).id === 'KBO') {
       me.proSeasons = (me.proSeasons || 0) + 1;
@@ -3639,6 +3644,8 @@ releaseNoFirst: 3, starterSegs: 3, devGap: 6,
       res: (st, me, i) => { if (i === 0) { me.pos = 'RP'; story(st, `${me.age}세, 선발에서 불펜으로 전환.`); return '한 이닝에 모든 걸 쏟아붓는 법을 배운다.'; } if (R.chance(0.4)) { me.trust -= 6; return '"그럼 캠프에서 증명해라." 감독의 목소리가 차가웠다.'; } return '"한 시즌 더 지켜보지."'; } },
     { id: 'toCL', forced: true, cat: '보직', who: '감독', text: '"9회를 맡길 투수가 필요하다. 네가 마무리를 해라."', ch: ['마무리를 맡는다', '지금 보직이 편하다'], safe: 0,
       res: (st, me, i) => { if (i === 0) { me.flags.closer = true; me.pop += 3; story(st, `${me.age}세, 팀의 마무리 투수가 됐다.`); return '등장 음악을 고르는 데 하루가 걸렸다.'; } return '"알았다. 대신 셋업은 확실히 막아줘."'; } },
+    { id: 'toDH', forced: true, cat: '포지션', who: '감독', text: (st, me) => me.age >= 31 ? '"방망이는 아직 살아 있다. 이제 글러브는 내려놓고 지명타자로 뛰는 게 어떻겠나?"' : '"방망이는 좋은데 수비가 걱정이다. 지명타자로 타격에만 집중해 볼래?"', ch: ['지명타자로 전환한다', '수비를 계속한다'], safe: 1,
+      res: (st, me, i) => { if (i === 0) { me.pos = 'DH'; me.care += 1; story(st, `${me.age}세, 지명타자로 전환.`); return '글러브 대신 배트 두 자루를 챙겼다.'; } if (me.r.def < 40) me.trust -= 4; return '"그럼 수비 훈련부터 다시 하자."'; } },
     { id: 'toC', cat: '포지션', who: '감독', cond: (st, me) => me.stage === 'pro' && me.role === 'B' && me.pos !== 'C' && me.r.arm >= 65 && me.lastSeason && !me.lastSeason.starter, text: '"어깨가 좋은데 포수 해볼 생각 없냐? 포수는 늘 부족하다."', ch: ['포수 전향을 수락', '거절한다'], safe: 1,
       res: (st, me, i) => { if (i === 0) { me.pos = 'C'; me.flags.catcher = true; me.care -= 1; story(st, `${me.age}세, 포수 마스크를 썼다.`); return '무릎 보호대가 아직 어색하다.'; } me.trust -= 5; return '2군에서 조금 더 버텨야 한다.'; } },
     { id: 'toOF', cat: '포지션', who: '감독', cond: (st, me) => me.stage === 'pro' && me.role === 'B' && GROUP[me.pos] === 'IF' && me.age >= 28, text: '"내야 수비 범위가 예전 같지 않다. 코너 외야로 가자."', ch: ['수락한다', '내야를 고집한다'], safe: 0,

@@ -1144,7 +1144,7 @@
   let CRC = null;
   const crMk = {
     career: 1, get BAT() { return Sim.BAT; }, get PIT() { return Sim.PIT; }, get KO() { return Sim.LABEL; }, get SUM() { return Sim.BAL.startSum; }, get until() { return Sim.BAL.trainFocus.untilAge - 1; }, disp: v => Sim.disp(v), isP: p => p === 'P',
-    POS: [['P', '투수'], ['C', '포수'], ['1B', '1루수'], ['2B', '2루수'], ['3B', '3루수'], ['SS', '유격수'], ['LF', '좌익수'], ['CF', '중견수'], ['RF', '우익수'], ['DH', '지명타자']],
+    POS: [['P', '투수'], ['C', '포수'], ['1B', '1루수'], ['2B', '2루수'], ['3B', '3루수'], ['SS', '유격수'], ['LF', '좌익수'], ['CF', '중견수'], ['RF', '우익수']],   // 지명타자로는 시작하지 못한다: 나이가 들거나 수비가 약해지면 감독이 제안한다 (sim.js toDH)
     ovr: () => Sim.disp(Sim.ovrAt(App.create.r, simPos(App.create.pos))),
     c() {
       const a = App.create; if (CRC && CRC.a === a) return CRC;
@@ -1161,7 +1161,7 @@
   function viewCreate() {
     const c = App.create;
     const keys = c.role === 'P' ? Sim.PIT : Sim.BAT;
-    const posList = c.role === 'P' ? ['SP'] : ['C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF', 'DH'];
+    const posList = c.role === 'P' ? ['SP'] : ['C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF'];
     return `
       <div class="topbar"><button class="btn small" data-act="home">← 홈</button><span class="title">새 인생</span><span class="spacer"></span>${devToggle()}</div>
       <div class="panel" style="margin-top:6px">
@@ -1176,7 +1176,7 @@
         <label class="f">투수 / 타자</label>
         <div class="seg">${[['B', '타자'], ['P', '투수']].map(([v, t]) => `<button class="${c.role === v ? 'on' : ''}" data-act="cr-role" data-v="${v}">${t}</button>`).join('')}</div>
         <label class="f">포지션</label>
-        ${c.role === 'P' ? '<div class="tiny muted" style="margin-top:2px">고교 시절은 선발로 던진다. 보직(선발·불펜·마무리)은 고교를 졸업할 때 고른다.</div>' : `<div class="seg pos9">${posList.map(p => `<button class="${c.pos === p ? 'on' : ''}" data-act="cr-pos" data-v="${p}">${{ C: '포수', '1B': '1루', '2B': '2루', '3B': '3루', SS: '유격', OF: '외야', LF: '좌익', CF: '중견', RF: '우익', DH: '지명', SP: '선발', RP: '불펜', CL: '마무리' }[p]}</button>`).join('')}</div>${/^(LF|CF|RF)$/.test(c.pos) ? '<div class="tiny muted" style="margin-top:4px">좌익수·중견수·우익수는 이름만 다르고 능력치 계산과 기록은 모두 같은 외야수로 친다.</div>' : c.pos === 'DH' ? '<div class="tiny muted" style="margin-top:4px">지명타자는 수비를 하지 않고 타격만 한다. 수비 기여가 없어서 같은 성적이라도 WAR가 낮게 나온다.</div>' : ''}`}
+        ${c.role === 'P' ? '<div class="tiny muted" style="margin-top:2px">고교 시절은 선발로 던진다. 보직(선발·불펜·마무리)은 고교를 졸업할 때 고른다.</div>' : `<div class="seg pos9">${posList.map(p => `<button class="${c.pos === p ? 'on' : ''}" data-act="cr-pos" data-v="${p}">${{ C: '포수', '1B': '1루', '2B': '2루', '3B': '3루', SS: '유격', OF: '외야', LF: '좌익', CF: '중견', RF: '우익', DH: '지명', SP: '선발', RP: '불펜', CL: '마무리' }[p]}</button>`).join('')}</div>${/^(LF|CF|RF)$/.test(c.pos) ? '<div class="tiny muted" style="margin-top:4px">좌익수·중견수·우익수는 이름만 다르고 능력치 계산과 기록은 모두 같은 외야수로 친다.</div>' : ''}`}
         <div class="grid2">
           <div><label class="f">투타</label><select class="t" id="cr-hand">${HANDS.map((h, i) => `<option value="${i}" ${c.hand === i ? 'selected' : ''}>${h[2]}</option>`).join('')}</select></div>
           <div><label class="f">고등학교</label><select class="t" id="cr-hs">${GAME_DATA.eliteSchools.map(s => `<option value="${esc(s.name)}" ${c.hsName === s.name ? 'selected' : ''}>${esc(s.name)} (${s.rg || GAME_DATA.regions[s.team]})</option>`).join('')}</select></div>
@@ -1930,17 +1930,20 @@
         ${games ? `<div class="games">${games}</div>` : ''}
         ${done ? `<div class="ps-res"><b>${esc(Sim.teamName(st, r.win))}</b> 시리즈 승리 (${Math.max(a, b)}-${Math.min(a, b)})${r.win === myT ? (i === post.rounds.length - 1 ? ' · 우승!' : ' · 다음 라운드로!') : r.lose === myT ? ' · 우리 팀의 가을은 여기까지' : ''}</div>` : ''}
         ${myTxt}
-        ${!done && !ps.playing ? (i === ps.idx && (r.hi === myT || r.lo === myT) && myLine && cgCanPlay() && r.games[ps.shown || 0] && r.games[ps.shown || 0].k != null ? `<div class="row" style="gap:6px;margin-top:10px"><button class="btn go" style="flex:1" data-act="cg-ps-play">⚾ ${(ps.shown || 0) + 1}차전 직접 하기</button><button class="btn" style="flex:1" data-act="ps-play">${ps.shown ? '나머지 결과 보기' : '결과만 보기'} ▶</button></div><div class="tiny muted" style="margin-top:4px">직접 하면 내 타석·내 투구를 인생모드처럼 공 하나씩 고른다. 그 경기 결과가 시리즈에 들어간다</div>` : `<button class="btn go block" data-act="ps-play" style="margin-top:10px">${esc(r.name)} ${ps.shown ? '나머지 ' : ''}진행 ▶</button>`) : ''}
+        ${!done && !ps.playing ? (r.hi === myT || r.lo === myT ? '' : `<button class="btn go block" data-act="ps-play" style="margin-top:10px">${esc(r.name)} ${ps.shown ? '나머지 ' : ''}진행 ▶</button>`) : ''}
       </div>`;
     }).join('');
     const over = ps.idx >= post.rounds.length;
     const jumpTo = psMyRound(post, myT, ps.idx);
+    // 우리 팀 시리즈는 아래에 늘 보이는 두 단추로 한 경기씩: 직접 하기 · 경기 스킵 (2027-01-01 사용자 요청, 앱에서 옮김)
+    const cr = post.rounds[ps.idx], gi = ps.shown || 0, cm = cr && (cr.hi === myT || cr.lo === myT) && cr.games[gi], w0 = cm ? cr.games.slice(0, gi).filter(g => g.win === myT).length + (cr.hi === myT ? cr.adv || 0 : 0) : 0, l0 = cm ? cr.games.slice(0, gi).filter(g => g.win !== myT).length + (cr.lo === myT ? cr.adv || 0 : 0) : 0;
+    const mineDock = cm && !ps.playing ? `<div class="small" style="text-align:center;margin-bottom:6px"><b>${esc(cr.name)} ${gi + 1}차전</b> <span class="muted">${w0}승 ${l0}패</span></div><div class="row" style="gap:6px">${myLine && cgCanPlay() && cm.k != null ? '<button class="btn go" style="flex:1" data-act="cg-ps-play">⚾ 직접 하기</button>' : ''}<button class="btn" style="flex:1" data-act="ps-play">경기 스킵</button></div>` : '';
     const champ = over ? `<div class="panel reveal champ-banner ${post.champion === myT ? 'mine' : ''}"><div class="tiny muted">${res.year} ${esc(post.champName || '한국시리즈')} 우승</div><div class="champ-name">${esc(Sim.teamName(st, post.champion))}</div>${post.champion === myT ? '<div class="small">우리가 해냈다! 우승 반지를 낀다.</div>' : myLine && myLine.result ? `<div class="small">우리 팀: ${esc(myLine.result)}</div>` : ''}</div>` : '';
     return `
-      <div class="topbar"><span class="title">${res.year} 포스트시즌</span><span class="spacer"></span>${!over && !ps.playing && jumpTo > ps.idx ? '<button class="btn small go" data-act="ps-mine">내 팀 경기로 직행</button> ' : ''}${!over && !ps.playing ? '<button class="btn small" data-act="ps-all">한 번에 진행</button>' : ''}</div>
+      <div class="topbar"><span class="title">${res.year} 포스트시즌</span><span class="spacer"></span>${!over && !ps.playing && jumpTo > ps.idx ? '<button class="btn small go" data-act="ps-mine">내 팀 경기로 직행</button> ' : ''}${!over && !ps.playing && jumpTo < ps.idx ? '<button class="btn small" data-act="ps-all">한 번에 진행</button>' : ''}</div>
       ${champ}
       <div class="panel">${rounds}</div>
-      <div class="dock"><div class="in">${over ? '<button class="btn go block" data-act="ps-done">시즌 결산 보기</button>' : `<button class="btn block" disabled>${ps.playing ? '경기 진행 중…' : '시리즈를 진행하세요'}</button>`}</div></div>`;
+      <div class="dock"><div class="in">${over ? '<button class="btn go block" data-act="ps-done">시즌 결산 보기</button>' : mineDock || `<button class="btn block" disabled>${ps.playing ? '경기 진행 중…' : '시리즈를 진행하세요'}</button>`}</div></div>`;
   }
   // ================================================================
   // 빌드 103 (사용자 요청): 커리어 직접 경기 — 가을야구 우리 팀 경기 · 국제대회 결승(동메달 결정전)을 인생모드처럼 공 하나씩.
@@ -2009,7 +2012,7 @@
         { const p2 = App.res.league.post; if (pk && box.win === myT && p2.champion === myT && ps.idx === p2.rounds.length - 1 && r2 && gi === r2.games.length - 1) awardNow('ppChamp', st.me.name, 300); }   // 우승이 정해진 경기
         ps.shown = gi + 1; ps.playing = false;
         if (!r2 || ps.shown >= r2.games.length) { ps.idx++; ps.shown = 0; }
-        App.view = 'post'; render(); window.scrollTo(0, 0);
+        App.view = 'post'; render(); psSee();
       } });
   }
   // 국제대회 결승·동메달 결정전
@@ -2039,14 +2042,17 @@
         App.view = 'intl'; App.intlInn = 9; render(); window.scrollTo(0, 0); intlNext(600);
       } });
   }
+  // 지금 시리즈가 보이게 내린다 (끝났으면 우승 칸이 있는 맨 위)
+  function psSee() { const c = document.querySelector('.ps-round.cur'), k = document.querySelector('.dock'); if (!c) { window.scrollTo(0, 0); return; } const r = c.getBoundingClientRect(), b = k ? k.getBoundingClientRect().top : innerHeight; window.scrollTo(0, Math.max(0, Math.min(r.top - 10, r.bottom + 14 - b) + window.scrollY)); }
   function psPlay() {
     const ps = App.ps, r = App.res.league.post.rounds[ps.idx];
-    if (!r || ps.playing) return;
+    if (!r || ps.playing) return; const my = App.st.me.team, one = r.hi === my || r.lo === my;   // 우리 팀 시리즈는 한 경기씩만 넘긴다
     ps.playing = true; ps.shown = ps.shown || 0; render();
     const step = () => {
       if (App.view !== 'post') return;
       ps.shown++;
-      if (ps.shown >= r.games.length) { ps.shown = r.games.length; render(); setTimeout(() => { ps.playing = false; ps.idx++; ps.shown = 0; render(); }, 700); return; }
+      if (one && ps.shown < r.games.length) { ps.playing = false; render(); psSee(); return; }
+      if (ps.shown >= r.games.length) { ps.shown = r.games.length; render(); setTimeout(() => { ps.playing = false; ps.idx++; ps.shown = 0; render(); psSee(); }, 700); return; }
       render(); setTimeout(step, 650);
     };
     setTimeout(step, 450);
@@ -3258,7 +3264,7 @@
       case 'res-next': goAfterSeason(); break;
       case 'ps-start': App.view = 'post'; render(); window.scrollTo(0, 0); break;
       case 'ps-play': psPlay(); break;
-      case 'ps-mine': { const j = psMyRound(App.res.league.post, App.st.me.team, App.ps.idx); if (j > App.ps.idx) { App.ps.idx = j; App.ps.shown = 0; App.ps.playing = false; } render(); window.scrollTo(0, 0); break; }
+      case 'ps-mine': { const j = psMyRound(App.res.league.post, App.st.me.team, App.ps.idx); if (j > App.ps.idx) { App.ps.idx = j; App.ps.shown = 0; App.ps.playing = false; } render(); psSee(); break; }
       case 'ps-all': App.ps.idx = App.res.league.post.rounds.length; App.ps.playing = false; render(); window.scrollTo(0, 0); break;
       case 'ps-skip': case 'ps-done': App.view = 'result'; render(); window.scrollTo(0, 0); break;
       case 'of-open': { const i = +v, o = (Sim.offerList(App.st) || []).find(x => x.i === i); if (o) { App.of = { i, o, sel: {}, D: Sim.offerOpen(App.st, i) }; showOffer(); } break; }
